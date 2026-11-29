@@ -3634,10 +3634,47 @@ def check_llm_prompt(model, user_text, extra_text, res):
     return res, notes
 
 
+def _patch_flux3_upsampler():
+    """FLUX.3'ün ayrı 9B prompt-upsampler modelini (flux-3-image-klein-pup) indirmiyoruz; o yüzden modular
+    pipeline o adımı çalıştırınca processor None olup 'apply_chat_template' ile çöküyor. Buradaki yama,
+    upsample_prompt'u model/işlemci yokken (ya da hata olursa) prompt'u DEĞİŞTİRMEDEN döndürecek hale getirir."""
+    try:
+        import diffusers.modular_pipelines.flux3.prompt_upsampler as pu
+    except Exception:
+        return
+    if getattr(pu, "_ails_patched", False):
+        return
+    orig = getattr(pu, "upsample_prompt", None)
+    if orig is None:
+        return
+
+    def _req(args, kw):
+        if isinstance(kw.get("request"), str):
+            return kw["request"]
+        if isinstance(kw.get("prompt"), str):
+            return kw["prompt"]
+        for x in args:
+            if isinstance(x, str):
+                return x
+        return ""
+
+    def safe_upsample(*args, **kw):
+        mdl = kw.get("prompt_upsampler", args[0] if len(args) > 0 else None)
+        proc = kw.get("prompt_upsampler_processor", args[1] if len(args) > 1 else None)
+        if mdl is None or proc is None:
+            return _req(args, kw)
+        try:
+            return orig(*args, **kw)
+        except Exception:
+            return _req(args, kw)
+    pu.upsample_prompt = safe_upsample
+    pu._ails_patched = True
+
+
 def strip_prompt_upsampler(pipe):
-    """FLUX.3 modular pipeline'ından prompt-upsampler adımını çıkarır. Ayrı 9B modeli (flux-3-image-klein-pup)
-    indirmediğimiz için blok çalışınca processor None olup 'apply_chat_template' ile çöküyor. Diffusers'ın yolu:
-    blocks.sub_blocks.pop('prompt_upsampler'); anahtar değişebildiği için 'upsampl' içeren bloğu arayıp atıyoruz."""
+    """Önce upsample_prompt'u güvenli hale getirir (garanti), sonra mümkünse upsampler bloğunu pipeline'dan atar."""
+    _patch_flux3_upsampler()
+
     def _strip(container):
         sb = getattr(container, "sub_blocks", None)
         if sb is None:
@@ -3660,12 +3697,13 @@ def strip_prompt_upsampler(pipe):
             except Exception:
                 pass
         return False
-    try:
-        blocks = getattr(pipe, "blocks", None)
-        if blocks is not None:
-            _strip(blocks)
-    except Exception:
-        pass
+    for attr in ("blocks", "_blocks"):
+        try:
+            b = getattr(pipe, attr, None)
+            if b is not None:
+                _strip(b)
+        except Exception:
+            pass
 
 
 # =============================================================================
@@ -6254,7 +6292,7 @@ def _custom_dir_entry(paths, folder, rel, cls_name, modular=False):
         size = 0.0
     base = "Base" in cls_name                         # dağıtık (distilled) 16 adım/guidance yok; base 50 adım/3.5
     steps = {"fast": 50, "balanced": 50, "detailed": 50, "ultra": 50} if base else \
-            {"fast": 16, "balanced": 16, "detailed": 20, "ultra": 24}
+            {"fast": 8, "balanced": 12, "detailed": 16, "ultra": 16}      # distilled ~16 adım için tasarlı
     return {
         "key": CUSTOM_PREFIX + rel, "name": os.path.basename(folder.rstrip("/\\")) or rel, "family": "flow",
         "custom": True, "diffusers_dir": True, "modular": modular, "class_name": cls_name, "file": folder,

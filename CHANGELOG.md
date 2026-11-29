@@ -5,6 +5,13 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.7
+
+- **FLUX.3 prompt-upsampler crash fixed for good.** In addition to removing the upsampler block, the app now patches
+  the upsampler call so that when the ~9B upsampler model isn't present it simply returns the prompt unchanged — so it
+  can't crash with `apply_chat_template` regardless of the diffusers build. Distilled FLUX.3 also uses ~16 steps max
+  (was up to 24), so it's faster on small GPUs.
+
 ## 1.9.6
 
 - **FLUX.3 generation no longer crashes on the prompt upsampler.** FLUX.3's modular pipeline runs a prompt-upsampler
