@@ -592,6 +592,7 @@
   "v2_base_note_sdxl": "Trainiert mit 1024 px. Die LoRA funktioniert mit SDXL und eigenen SDXL-Modellen.",
   "v2_base_note_flux2_klein_4b": "Trainiert auf FLUX.2 [klein] base 4B (einmaliger Download, ~7,8 GB, Apache-2.0); die LoRA wird mit dem schnellen FLUX.2 [klein] 4B verwendet.",
   "v2_base_note_zimage_turbo": "Trainiert auf Z-Image base (einmaliger Download, ~12,3 GB, Apache-2.0); die LoRA wird mit Z-Image-Turbo verwendet (bei schwacher Wirkung Stärke 1,2–1,5).",
+  "v2_base_note_flux3": "Trainiert mit deinem FLUX.3-[klein]-base-Ordner (kein Download); die LoRA funktioniert mit FLUX.3 [klein] base und dem schnellen FLUX.3 [klein].",
   "v2_base_vram": "⛔ {name}-Training braucht eine NVIDIA-Karte mit mindestens {need:.1f} GB VRAM (dieser PC: {have:.1f} GB).",
   "v2_base_vram_q": "{name}-Training braucht eine NVIDIA-Karte mit mindestens {need:.1f} GB Grafikspeicher; dieser PC hat {have:.1f} GB.\n\nEs würde hier nicht laufen, daher wird es nicht gestartet. Wähle SD 1.5 (läuft auch auf der CPU) — oder trainiere auf einem PC mit NVIDIA-Karte und kopiere die LoRA-Datei in den Ordner loras.",
   "train_base_item": "{name} — nur fürs Training (Transformer), {lic}",

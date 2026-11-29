@@ -15,7 +15,7 @@ import platform
 import importlib
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.7"
+APP_VERSION = "1.9.8"
 
 
 def _app_dir():
@@ -66,10 +66,7 @@ import tkinter.font as tkfont                     # noqa: E402
 
 import ails_core as core                          # noqa: E402
 
-# PRO modülleri: ✏️ görsel düzenleyici, 🎬 görselden video, ✨ AI büyütme — her biri ayrı dosya. Dosya yoksa
-# (ücretsiz sürüm) program onsuz çalışır; bozuk bir modül atlanır, hatası günlüğe yazılır, program düşmez.
-# Her modül aynı arayüzü sunar: PREFIX, attach, feature_text, gallery_text, open_window, current_window,
-# manage_items, on_download, job_download, on_delete.
+# PRO modülleri: ✏️ görsel düzenleyici, 🎬 görselden video, ✨ AI büyütme — her biri ayrı dosya.
 PRO_MODULE_NAMES = ("ails_editor", "ails_video", "ails_upscale")
 PRO_MODULES = []
 PRO_ERRORS = []
@@ -94,18 +91,12 @@ def pro_module_for(item):
 
 
 def ensure_std_streams():
-    """Konsol tanıtıcısı sorunlarının tek merkezden çözümü ails_core.harden_std_streams()'tedir (modül import
-    edilince çalışır). Bu, geri uyumluluk için ince bir sarmalayıcı; bazı yerler (dataset studio dâhil) bu adla
-    çağırıyor."""
+    """Konsol tanıtıcısı sorunlarının tek merkezden çözümü ails_core.harden_std_streams()'tedir"""
     core.harden_std_streams()
 
 
 class _ProNS:
-    """PRO modüllerine (ails_video / ails_editor / ails_upscale) paylaşılan global'leri (tk, BG, t, JobFail…)
-    sunan canlı namespace. Paketlenmiş (armored) build'de giriş modülü ayrı bir globals sözlüğünde '__main__'
-    olarak çalışır; orada `sys.modules[__module__]` giriş global'lerini DEĞİL bootstrap'ı verir ve pencere
-    açılınca NameError'la çökerdi. Bu sarmalayıcı doğrudan giriş modülünün canlı globals()'ını okur: hem
-    normal hem paketlenmiş build'de çalışır."""
+    """PRO modüllerine paylaşılan global'leri (tk, BG, t, JobFail…) verir."""
     __slots__ = ("_g",)
 
     def __init__(self, g):
@@ -135,10 +126,7 @@ UI_FONT = "Segoe UI" if IS_WIN else "DejaVu Sans"
 
 LANGS = {"English": "en", "Türkçe": "tr", "한국어": "ko", "Deutsch": "de"}
 
-# =============================================================================
 # Çoklu dil — İngilizce gömülü (yedek), diğerleri lang/*.json
-# Yeni dil eklemek için: lang/xx.json oluştur + LANGS sözlüğüne ekle.
-# =============================================================================
 EN = {
     # ilk açılış: konum seçimi
     "loc_title": "AI Local Image Studio — Storage Location",
@@ -749,6 +737,7 @@ EN = {
     "v2_base_note_sdxl": "Trains at 1024 px. The LoRA works with SDXL and your own SDXL models.",
     "v2_base_note_flux2_klein_4b": "Trains on FLUX.2 [klein] base 4B (downloaded once, ~7.8 GB, Apache-2.0); the LoRA is used with the fast FLUX.2 [klein] 4B.",
     "v2_base_note_zimage_turbo": "Trains on Z-Image base (downloaded once, ~12.3 GB, Apache-2.0); the LoRA is used with Z-Image-Turbo (raise its weight to 1.2–1.5 if the effect is weak).",
+    "v2_base_note_flux3": "Trains on your FLUX.3 [klein] base folder (nothing is downloaded); the LoRA works with FLUX.3 [klein] base and the fast FLUX.3 [klein].",
     "v2_base_vram": "⛔ {name} training needs an NVIDIA card with at least {need:.1f} GB of VRAM (this PC: {have:.1f} GB).",
     "v2_base_vram_q": "{name} training needs an NVIDIA card with at least {need:.1f} GB of graphics memory; this PC has {have:.1f} GB.\n\nIt would not run here, so it is not started. Choose SD 1.5 (also works on the CPU) — or train on a PC with an NVIDIA card and copy the LoRA file into the loras folder.",
     "train_base_item": "{name} — for training only (transformer), {lic}",
@@ -921,9 +910,7 @@ def detect_lang():
             "Deutsch" if loc.startswith(("de", "german")) else "English")
 
 
-# =============================================================================
 # Konum işaretçisi (veri klasörü nerede?) ve ayarlar
-# =============================================================================
 def _pointer_path():
     if core.is_writable_dir(APP_DIR):
         return os.path.join(APP_DIR, "location.json")
@@ -1116,9 +1103,7 @@ def friendly_error(e):
     return t("err_generic", err=f"{name}: {msg}")
 
 
-# =============================================================================
 # BAŞLATICI — yalnızca standart kütüphane (henüz hiçbir paket kurulu olmayabilir)
-# =============================================================================
 def _dark_tk(title, geometry=None):
     root = tk.Tk()
     root.title(title)
@@ -1199,8 +1184,7 @@ class TaskWindow:
                             self.pg.start(12)
                         self.lbl.config(text="")
                 elif kind == "done":
-                    # Önce çubuğun animasyonu durdurulur; yoksa Tk kapandıktan sonra bekleyen 'after' komutu
-                    # konsola "application has been destroyed" hatası basar.
+                    # Önce çubuğun animasyonu durdurulur (Tk kapandıktan sonra bekleyen 'after' komutu kalmasın)
                     try:
                         self.pg.stop()
                     except Exception:
@@ -1309,11 +1293,7 @@ def _fill_license_text(txt, base_font):
 
 
 def license_dialog(cfg):
-    """
-    İlk açılışta (ve koşullar değişince bir kez) lisansları ve kullanım kısıtlamalarını gösterir; kabul edilmeden
-    program açılmaz. OpenRAIL-M / OpenRAIL++-M kullanım kısıtlamalarının kullanıcıya bağlayıcı biçimde iletilmesi
-    (lisansın 4. ve 5. maddeleri) böyle sağlanır. Dönüş: True = kabul edildi.
-    """
+    """İlk açılışta (ve koşullar değişince bir kez) lisansları ve kullanım kısıtlamalarını gösterir"""
     root = _dark_tk(t("lic_dlg_title"), "860x700")
     root.minsize(700, 560)
     state = {"ok": False}
@@ -1547,10 +1527,7 @@ def _prep_error_text(val):
 
 
 def _prepare_runtime(paths, choice=None, force_new=False):
-    """
-    Programın kendi ortamını (runtime\\venv) hazırlar. Her adım ve pip'in tüm çıktısı logs\\setup.log'a yazılır.
-    Bilgisayardaki Python'la olmazsa programa özel Python (3.12) önerilir.
-    """
+    """Programın kendi ortamını (runtime\\venv) hazırlar."""
     core.setup_log(paths, "=== %s %s — setup" % (APP_NAME, APP_VERSION))
     core.setup_log(paths, core.python_report())
     choice = choice or _runtime_choice(paths)
@@ -1694,16 +1671,11 @@ def launcher_main():
     py = paths.venv_pythonw if use_w and os.path.exists(paths.venv_pythonw) else paths.venv_python
     env = os.environ.copy()
     env.update(paths.env())
-    # Not: çocuk süreç konsolsuz (pythonw) başlatılınca ebeveynin geçersiz stdout/stderr'ini miras alabilir;
-    # ama çocuk ilk iş olarak ails_core'u import ettiğinde core.harden_std_streams() devreye girip akışları
-    # güvenli sarmalayıcıya çevirir (ağır kütüphaneler/tqdm yazmadan ÖNCE). Bu yüzden burada ayrıca yönlendirme
-    # gerekmiyor — ve bu satır zırhlı paketleyici tarafından aynen değiştirildiği için sade tutulmalı.
+    # Konsolsuz (pythonw) çocuk süreç ebeveynin geçersiz stdout/stderr'ini miras alabilir
     return subprocess.call([py, os.path.abspath(__file__), "--ails-child"], env=env, cwd=APP_DIR)
 
 
-# =============================================================================
 # ARAYÜZ yardımcıları
-# =============================================================================
 class Fonts:
     def __init__(self, root):
         fam = UI_FONT
@@ -1832,11 +1804,7 @@ class JobFail(Exception):
     """Mesajı zaten log'a yazılmış, sessizce biten iş hatası."""
 
 
-# =============================================================================
-# v2 hazırlık penceresi — Stil Öğrenme / Görsel Analiz
-#   Şimdilik: veri seti oluşturma, bilgisayardan görsel alma, (izinle) internetten görsel ekleme,
-#   analiz ayarları ve eklenti (LoRA) klasörü. Analiz motoru v2'de gelecek.
-# =============================================================================
+# Stil Öğrenme / Görsel Analiz penceresi
 class StyleStudioWindow:
     MIN_SIDES = ("0", "256", "384", "512", "768", "1024")
     CHECKPOINTS = ("10", "15", "30", "60")
@@ -2180,8 +2148,7 @@ class StyleStudioWindow:
         self.update_state()
 
     def _apply_train_hint(self, slug, data):
-        """AI Local Dataset Studio'da hazırlanan veri seti: önerilen model, süre ve ara kayıt aralığı bir kez
-        (veri seti seçilince) doldurulur; sonra kullanıcı istediği gibi değiştirir."""
+        """Dataset Studio'nun önerdiği model, süre ve ara kayıt aralığını bir kez uygular."""
         hint = data.get("train_hint") if isinstance(data.get("train_hint"), dict) else None
         if not hint or getattr(self, "_hint_slug", None) == slug:
             return
@@ -2277,7 +2244,7 @@ class StyleStudioWindow:
         if mode == "deep":
             if base != "sd15":
                 gpu = base_ok
-            note = t("v2_base_note_" + base)
+            note = t("v2_base_note_" + core.train_note_key(base))
             if base_why == "swap":
                 note += "  " + t("v2_base_swap_note", need=core.TRAIN_SPECS[base]["vram"], have=hw.vram_gb)
             elif base_why == "ram":
@@ -2855,8 +2822,6 @@ class StyleStudioWindow:
                 el = live["elapsed"] + (time.time() - live["at"])
                 show(live["frac"], live["steps"], el)
                 # örnek görseller eğitmende başlangıçtan itibaren her checkpoint_min dk'da bir üretilir.
-                # Geri sayımı bu takvime sabitliyoruz (örnek GÖSTERİM anına göre değil) — yoksa örnek üretim
-                # süresi + değişken adım süreleri yüzünden sayaç kayıp "kafasına göre" atıyordu.
                 if self.alive() and self._tr_sample_on and self._tr_ckpt_min > 0:
                     ck = self._tr_ckpt_min * 60.0
                     remain = ck - ((time.time() - self._tr_start) % ck)
@@ -3015,13 +2980,7 @@ class StyleStudioWindow:
         return messagebox.askyesno(APP_NAME, t("v2_videos_q", n=n, gb=size_gb, k=k), parent=parent)
 
     def _ask_collage(self, previews, n_total, n_new, can_cancel):
-        """
-        Kolaj penceresi. Her görsel için: karelere tıklayınca o kare alınmaz / geri alınır; alttaki düğme
-        ✂ Kes → 🖼 Kesme (tek görsel kalsın) → ✕ Çıkar arasında geçer.
-        previews: [(ad, küçük görsel, kare sayısı, kutular, ölçek, dosya)] — önizlemesi olmayanlar için görsel None.
-        Dönüş: 'exclude' | 'keep' (hepsi) | {"split": {dosya: [kutular]}, "keep": [...], "exclude": [...]}
-               | None (pencere kapatıldı / eğitimi başlatma).
-        """
+        """Kolaj penceresi."""
         parent = self.w if self.alive() else self.app.r
         from PIL import ImageTk
         f = self.f
@@ -3259,10 +3218,7 @@ class StyleStudioWindow:
         return result["v"]
 
     def _collage_check(self, slug, can_cancel):
-        """
-        Kolaj / bölünmüş ekran gibi görünen görselleri bulur ve kullanıcıya sorar (iş thread'inde çalışır).
-        Dönüş: 'cancel' (eğitim başlatılmasın) | 'split' (kareler eklendi, açıklanmaları gerekir) | 'ok'.
-        """
+        """Kolaj / bölünmüş ekran gibi görünen görselleri bulur ve kullanıcıya sorar (iş thread'inde çalışır)."""
         app = self.app
         app.status("v2_status_collage")
         try:
@@ -3394,9 +3350,7 @@ class StyleStudioWindow:
         self.app.status("status_done")
 
 
-# =============================================================================
 # LoRA / stil seçme penceresi — dışarıdan eklenenler + programın ürettikleri + stil kartları
-# =============================================================================
 class LoraPickerWindow:
     FILTERS = ("compatible", "all", "own", "external", "cards")
     MAX_SEL = 6
@@ -3637,15 +3591,9 @@ class LoraPickerWindow:
         self.w.destroy()
 
 
-# =============================================================================
 # Ana uygulama
-# =============================================================================
 class ApiBackend:
-    """
-    Ağ sunucusunun arka ucu: istekleri programın kendi üretim yoluna (job_generate) bağlar. Böylece ağdan gelen
-    görseller de aynı kalite ayarlarından, LoRA'lardan, bellek korumasından ve çökme önlemlerinden geçer.
-    Ağdan gelen istek hiçbir şeyi indirmez: model / motor kurulu değilse açık bir hata döner.
-    """
+    """Ağ sunucusunun arka ucu: istekleri programın kendi üretim yoluna (job_generate) bağlar."""
 
     def __init__(self, app):
         self.app = app
@@ -4065,8 +4013,7 @@ class ImageStudio:
         self.edit_win = None
         self.video_win = None
         self.aiup_win = None
-        # PRO modüllerine giriş modülünün CANLI global'lerini ver (globals()); paketlenmiş build'de
-        # sys.modules[__module__] yanlış namespace'i döndürüp pencere açılınca çökmeye yol açıyordu.
+        # PRO modüllerine giriş modülünün CANLI global'lerini ver (globals())
         _pro_ns = _ProNS(globals())
         for _m in PRO_MODULES:
             _m.attach(_pro_ns)
@@ -4885,8 +4832,7 @@ class ImageStudio:
         nxt, self.after_job = self.after_job, None
         if nxt is not None and ok:
             self.r.after(200, nxt)
-        # görsel üretimi ve eğitim / görsel okuma (analiz) başarıyla bitince; kullanıcı durdurduysa ya da hata
-        # olduysa kapatılmaz. Sırada bekleyen bir iş varsa (ör. içe aktarmadan sonra okuma) o bitince kapatılır.
+        # görsel üretimi ve eğitim / görsel okuma (analiz) başarıyla bitince
         if kind in ("generate", "analysis", "video", "vtrain", "vup", "aiup") and ok and self.v_shutdown.get() and \
                 nxt is None:
             self._trigger_shutdown()
@@ -5379,10 +5325,7 @@ class ImageStudio:
     # download plan (UI thread)
     def _plan(self, engine=False, model=None, upscaler=False, llm=None, detailer=False, peft=False, captioner=False,
               cv2=False, train_base=None, extra=None):
-        """
-        Neyin indirileceğini listeler ve TEK bir onay ister. Dönüş: plan sözlüğü ya da None (iptal).
-        extra: PRO modüllerinin kendi indirmeleri [(ad, boyut, hedef klasör, plan anahtarı)] — yalnızca eksik olanlar.
-        """
+        """Neyin indirileceğini listeler ve TEK bir onay ister."""
         items, plan = [], {}
         if engine and not core.engine_status(self.paths):
             dl, disk = core.ENGINE_SIZE[core.engine_kind(self.hw)]
@@ -6214,6 +6157,7 @@ class ImageStudio:
 
         for i in range(n):
             seed = (base_seed + i) % (2 ** 31 - 1)
+            reloads = 0
             while True:
                 wd = core.RamWatchdog(self.abort, self.hw.ram_total_gb)
                 try:
@@ -6261,6 +6205,11 @@ class ImageStudio:
                     raise JobFail()
                 except core.EngineBrokenError:
                     raise
+                except core.EngineNotLoaded:
+                    if reloads:
+                        raise
+                    reloads += 1
+                    self.engine.unload()
                 except Exception as e:
                     if not core.is_oom_error(e):
                         raise
@@ -6999,8 +6948,7 @@ class ImageStudio:
 
     def restart_program(self):
         self.save()
-        # Başlatıcı, programı ilk açan Python'la (veri klasörünün DIŞINDAKİ) yeniden açılır: veri klasörü taşınacaksa
-        # programa özel Python'un dosyaları kullanımda olmasın.
+        # Başlatıcı, programı veri klasörünün dışındaki Python'la yeniden açar
         py = None
         lp = load_pointer().get("launcher_python")
         for cand in (lp, core.base_python(), sys.executable):
@@ -7158,13 +7106,9 @@ class ImageStudio:
         os._exit(0)
 
 
-# =============================================================================
 # Giriş noktaları
-# =============================================================================
 def _install_gui_guard(root, paths=None):
-    """Konsolsuz (windowed) exe'de sys.stderr None olur; bir pencere açılırken (ör. 🎬 video) oluşan bir hatada
-    Tk'nin varsayılan raporlayıcısı None'a yazmaya çalışıp programı SESSİZCE ÇÖKERTİR. Bu yakalayıcı hatayı
-    dosyaya yazar ve kullanıcıya mesaj gösterir; program açık kalır."""
+    """Konsolsuz (windowed) exe'de sys.stderr None olabilir; Tk hata çıktısı güvenli hale getirilir."""
     def handler(exc, val, tb):
         try:
             txt = "".join(traceback.format_exception(exc, val, tb))
@@ -7205,9 +7149,7 @@ def gui_main():
 
 
 def _set_app_user_model_id():
-    """Windows'ta taskbar ikonu: kaynaktan (pythonw) çalışırken pencere pythonw.exe altında gruplanır ve
-    taskbar onun ikonunu gösterir. Ayrı bir AppUserModelID verince Windows programı kendi uygulaması sayar
-    ve pencerenin kendi ikonunu (iconbitmap → simge.ico) taskbar'da da gösterir. exe'de gerekmez ama zararsız."""
+    """Görev çubuğunda programın kendi simgesi için ayrı AppUserModelID."""
     if IS_WIN:
         try:
             import ctypes

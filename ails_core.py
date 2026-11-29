@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
-# Çekirdek modül (arayüzden bağımsız). Import anında yalnızca standart kütüphane; torch/diffusers vb.
-# ihtiyaç anında içe aktarılır.
+# Çekirdek modül (arayüzden bağımsız).
 import os
 import sys
 import json
@@ -34,9 +33,7 @@ os.environ.setdefault("DIFFUSERS_VERBOSITY", "error")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 
-# Hugging Face sunucusu hesapsız indirmelerde 'X-HF-Warning' başlığıyla "unauthenticated requests ... set a HF_TOKEN"
-# notu gönderiyor; huggingface_hub bunu konsola uyarı olarak basıyor. Hata değil (indirme hesapsız da çalışır),
-# kullanıcıyı korkutmasın diye gizlenir. Kullanıcı isterse kendi HF_TOKEN ortam değişkenini tanımlayabilir.
+# Hesapsız indirmedeki HF_TOKEN uyarısı gizlenir (hata değildir)
 import logging as _logging
 
 
@@ -54,12 +51,7 @@ HF_NOISE_FILTER = _HfNoiseFilter()
 for _name in ("huggingface_hub.utils._http", "huggingface_hub.file_download", "huggingface_hub"):
     _logging.getLogger(_name).addFilter(HF_NOISE_FILTER)
 
-# Konsol tanıtıcısı sorunları (TÜM program için tek merkezden çözüm):
-# pythonw / pencereli exe'de ya da bozuk bir tanıtıcıda stdout/stderr'e yazmak programı çökertir —
-# None ise AttributeError, geçersiz tanıtıcı ise 'OSError [Errno 22] Invalid argument' (ör. diffusers model
-# yüklerken tqdm'in \r yazması). Aşağıdaki sarmalayıcı her iki durumu da yutar. ails_core her programın (Image
-# Studio, Dataset Studio, PRO çocuk süreçleri) EN ERKEN import ettiği modül olduğundan, bu düzeltme ağır
-# kütüphaneler yüklenmeden önce, tek noktadan devreye girer.
+# Konsol tanıtıcısı sorunları için tek merkezden çözüm (pythonw / pencereli exe)
 class _SafeStream:
     """stdout/stderr yerine geçer; write/flush hatalarını sessizce yutar."""
     def __init__(self, fp):
@@ -99,8 +91,7 @@ class _SafeStream:
 
 
 def harden_std_streams():
-    """sys.stdout/sys.stderr None ise veya yazması hata veriyorsa güvenli bir sarmalayıcıyla değiştirir.
-    Idempotent; birden çok kez çağrılabilir."""
+    """sys.stdout/sys.stderr None ise veya yazması hata veriyorsa güvenli bir sarmalayıcıyla değiştirir."""
     for name in ("stdout", "stderr"):
         fp = getattr(sys, name, None)
         if isinstance(fp, _SafeStream):
@@ -135,9 +126,7 @@ def no_window_kwargs():
     return {"startupinfo": si, "creationflags": subprocess.CREATE_NO_WINDOW}
 
 
-# =============================================================================
 # Hata türleri
-# =============================================================================
 class AbortedError(Exception):
     """Kullanıcı durdurdu ya da Bellek Koruyucu işi güvenle kesti."""
     def __init__(self, reason="user"):
@@ -168,6 +157,10 @@ class EngineBrokenError(Exception):
     """Görsel motoru (PyTorch) bozuk ya da bu süreçte artık yüklenemiyor."""
 
 
+class EngineNotLoaded(RuntimeError):
+    """Üretim anında pipeline boş (yeniden yüklenmesi gerekiyor)."""
+
+
 ENGINE_BROKEN_HINTS = ("winerror 127", "winerror 126", "dll load failed", "c10_cuda.dll", "c10.dll",
                        "can only be initialized once", "error loading", "procedure could not be found",
                        "specified module could not be found")
@@ -189,9 +182,7 @@ def import_torch():
         raise EngineBrokenError(f"{type(e).__name__}: {str(e)[:300]}") from e
 
 
-# =============================================================================
 # Veri konumu — programın indirdiği HER ŞEY kullanıcının seçtiği klasöre gider
-# =============================================================================
 DEFAULT_ROOT_NAME = "AI Local Image Studio"
 
 
@@ -231,8 +222,7 @@ class DataPaths:
         """Program ve alt süreçleri (pip vb.) için ortam: önbellek ve geçici dosyalar da seçilen diske."""
         return {"HF_HOME": self.hf_home, "TORCH_HOME": self.torch_home,
                 "TMP": self.tmp, "TEMP": self.tmp, "TMPDIR": self.tmp,
-                # Ağı yormamak için: Xet, her dosyayı aynı anda çok sayıda bağlantıyla parça parça indirir; bazı ev
-                # modemlerinde bu, bilgisayarın tüm internetini kesiyor. Düz HTTP: dosya başına tek bağlantı.
+                # Ağı yormamak için: Xet, her dosyayı aynı anda çok sayıda bağlantıyla parça parça indirir
                 "HF_HUB_DISABLE_XET": "1", "HF_HUB_DOWNLOAD_TIMEOUT": "60", "HF_HUB_ETAG_TIMEOUT": "30",
                 "PIP_NO_CACHE_DIR": "1", "PYTHONNOUSERSITE": "1", "AILS_DATA_ROOT": self.root}
 
@@ -260,9 +250,7 @@ def sub_env(paths=None, drop_ours=False):
     return env
 
 
-# =============================================================================
 # Disk
-# =============================================================================
 def _existing_parent(path):
     p = os.path.abspath(path)
     while not os.path.exists(p):
@@ -387,9 +375,7 @@ def clean_dir(path):
             pass
 
 
-# =============================================================================
 # Donanım tespiti
-# =============================================================================
 class Hardware:
     def __init__(self):
         self.vendor = "none"        # "nvidia" | "none"
@@ -504,19 +490,12 @@ def pagefile_free_gb():
 
 
 def ram_reserve_gb(total_gb):
-    """
-    Eski sürümlerde Windows için toplam RAM'in %20'si sabit pay olarak ayrılıyordu; bu, RAM boşken bile büyük
-    modelleri engelliyordu. Windows bekleyen/önbellek belleği kendisi boşaltır ve gerekirse sayfa dosyasını
-    kullanır. Artık yalnızca küçük bir güvenlik payı kalır.
-    """
+    """Sistem için ayrılan küçük RAM güvenlik payı (GB)."""
     return 1.0
 
 
 def ram_can_load(need_gb, total_gb=None):
-    """
-    (yüklenebilir_mi, kullanılabilir_GB, sıkışık_mı). Sınır: boş RAM + sayfa dosyasındaki boş yer (Windows'un
-    gerçekten verebileceği bellek). Boş RAM'den fazlası gerekiyorsa yine yüklenir; Windows yer açar ('sıkışık').
-    """
+    """(yüklenebilir_mi, kullanılabilir_GB, sıkışık_mı)."""
     avail = ram_available_gb()
     pf = pagefile_free_gb()
     usable = avail + max(0.0, pf) - ram_reserve_gb(total_gb or 0)
@@ -543,9 +522,7 @@ def detect_hardware():
     return hw
 
 
-# =============================================================================
 # Bellek Koruyucu — profiller
-# =============================================================================
 PROFILES = ["full", "normal", "balanced", "low", "cpu"]
 PROFILE_ICON = {"full": "🟢", "normal": "🔵", "balanced": "🟡", "low": "🟠", "cpu": "⚪"}
 
@@ -613,10 +590,7 @@ class RamWatchdog:
         self._stop.set()
 
     def _critical(self):
-        """
-        Gerçekten tehlikeli mi? Boş RAM azaldığında Windows bekleyen belleği boşaltır ve sayfa dosyasına yazar;
-        bu normaldir. Tehlike, sayfa dosyasında da yer kalmadığında (ya da sayfa dosyası yokken) başlar.
-        """
+        """Gerçekten tehlikeli mi?"""
         free = ram_available_gb()
         if free >= self.limit_gb:
             return False, free
@@ -668,9 +642,7 @@ def free_gpu_memory():
         pass
 
 
-# =============================================================================
 # Boyut hesabı
-# =============================================================================
 ASPECTS = {"1:1": (1, 1), "4:3": (4, 3), "3:2": (3, 2), "16:9": (16, 9), "21:9": (21, 9)}
 RES_SCALE = {"low": 0.75, "normal": 1.0, "high": 1.25}
 
@@ -695,9 +667,7 @@ def creativity_to_cfg(creativity):
     return round(11.5 - 0.9 * c, 1)
 
 
-# =============================================================================
 # Model kayıtları — YALNIZCA ticari kullanıma uygun ve onaysız (gated değil) modeller
-# =============================================================================
 IMAGE_MODELS = [
     {
         "key": "sd15", "name": "Stable Diffusion 1.5",
@@ -791,10 +761,7 @@ def resolve_steps(model, quality, manual=0):
 
 
 def refine_steps(model, steps, strength):
-    """
-    img2img'de gerçekte atılan adım ≈ adım × güç. Düzeltme/ikinci geçişin yeterli adım alması için
-    toplam adım, en az 'min_refine' gerçek adım verecek kadar artırılır.
-    """
+    """img2img'de gerçekte atılan adım ≈ adım × güç."""
     need = int(math.ceil(model.get("min_refine", 8) / max(0.05, float(strength))))
     return max(1, min(MAX_STEPS, max(int(steps), need)))
 
@@ -836,9 +803,7 @@ def recommended_model(hw):
     return IMAGE_MODEL_BY_KEY["sd15"]
 
 
-# =============================================================================
 # Görsel modelleri: indirme ve silme (PyTorch gerekmez — sadece huggingface_hub)
-# =============================================================================
 MARKER = ".ails_complete.json"
 
 
@@ -943,8 +908,7 @@ def hf_snapshot_retry(abort_event=None, **kw):
                 time.sleep(0.5)
 
 
-# Lisans metinleri programla gelir (LICENSES klasörü); indirilen her modelin klasörüne lisansının bir kopyası konur
-# (OpenRAIL-M: modeli alan herkese lisansın bir kopyası verilmeli).
+# Lisans metinleri programla gelir (LICENSES klasörü)
 LICENSES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "LICENSES")
 LICENSE_FILES = {"CreativeML OpenRAIL-M": ["CreativeML-OpenRAIL-M.txt"],
                  "CreativeML OpenRAIL++-M": ["CreativeML-OpenRAIL++-M.txt"],
@@ -993,11 +957,7 @@ def ensure_license_copies(models_root, models):
 
 
 def download_image_model(models_root, model, progress_cb, abort_event):
-    """
-    Modeli indirir. progress_cb(done_bytes, total_bytes) her saniye çağrılır.
-    Yarıda kalan indirme bir sonraki denemede kaldığı yerden devam eder.
-    """
-    from huggingface_hub import snapshot_download
+    """Modeli indirir."""
     dest = image_model_dir(models_root, model)
     total = expected_download_bytes(model) or int(model["size_gb"] * GB)
     already = folder_size_bytes(dest) if os.path.isdir(dest) else 0
@@ -1020,8 +980,7 @@ def download_image_model(models_root, model, progress_cb, abort_event):
         if progress_cb:
             progress_cb(folder_size_bytes(dest), total)
         if abort_event is not None and abort_event.is_set():
-            # huggingface_hub indirmeyi iptal etmeyi desteklemiyor; kısmi dosyalar bir sonraki
-            # indirmede kaldığı yerden devam ettirilir.
+            # huggingface_hub indirmeyi iptal etmeyi desteklemiyor
             raise AbortedError("user")
     if result["err"] is not None:
         err = result["err"]
@@ -1084,10 +1043,7 @@ def delete_path(path):
         os.remove(path)
 
 
-# =============================================================================
 # Programın kendi Python ortamı (venv) ve görsel motoru kurulumu
-# Genel Python'a hiçbir şey kurulmaz; her şey veri klasöründeki runtime\venv içine gider.
-# =============================================================================
 BASIC_MODULES = {"PIL": "pillow", "psutil": "psutil", "requests": "requests", "numpy": "numpy",
                  "huggingface_hub": "huggingface_hub"}
 ENGINE_PIP = ["diffusers>=0.37", "transformers", "accelerate", "safetensors", "sentencepiece", "protobuf", "peft"]
@@ -1293,8 +1249,7 @@ def check_python(exe, paths=None, timeout=180):
 
 
 def fetch_url(url, dest_path, sha256=None, progress_cb=None, abort_event=None, timeout=60, expected_size=0):
-    """Yalnızca standart kütüphaneyle indirir (ilk kurulumda 'requests' henüz yok). sha256 tutmazsa dosya
-    kullanılmaz."""
+    """Yalnızca standart kütüphaneyle indirir (ilk kurulumda 'requests' henüz yok)."""
     import hashlib
     import urllib.error
     import urllib.request
@@ -1468,8 +1423,7 @@ def create_venv_uv(paths, python_exe, log_cb=None):
 
 
 def fix_venv_home(new_root, old_root):
-    """Veri klasörü taşındıysa: programa özel Python'u gösteren venv ayarını (pyvenv.cfg) yeni yere çevirir.
-    Böylece taşıma sonrası motorun (PyTorch vb.) yeniden indirilmesi gerekmez."""
+    """Veri klasörü taşındıysa: programa özel Python'u gösteren venv ayarını (pyvenv.cfg) yeni yere çevirir."""
     cfg = os.path.join(new_root, "runtime", "venv", "pyvenv.cfg")
     try:
         with open(cfg, encoding="utf-8") as f:
@@ -1500,8 +1454,7 @@ def fix_venv_home(new_root, old_root):
 
 
 def install_basics(paths, pkgs, log_cb, progress_cb=None):
-    """Programın açılması için gereken temel paketler. Önce pip güncellenir; hazır paket (wheel) tercih edilir,
-    derleme gerektiren kaynak paketlere gidilmez. Antivirüs dosyayı kilitlediyse bir kez daha denenir."""
+    """Programın açılması için gereken temel paketler."""
     st, out = run_pip(paths, ["--upgrade", "pip"], lambda s: None)
     setup_log(paths, "pip upgrade: " + st)
     args = ["--prefer-binary"] + list(pkgs)
@@ -1540,11 +1493,7 @@ _UNIT = {"kb": 1024, "mb": MB, "gb": GB}
 
 
 def run_pip(paths, args, log_cb, abort_event=None, progress_cb=None):
-    """
-    venv içinde pip çalıştırır. Dönüş: (durum, çıktı). durum: ok | nospace | network | nomatch | error
-    progress_cb(done, total): büyük paket indirilirken geçici klasörün büyümesinden hesaplanır;
-    kurulum aşamasında progress_cb(-1, 0) (belirsiz ilerleme) çağrılır.
-    """
+    """venv içinde pip çalıştırır."""
     os.makedirs(paths.tmp, exist_ok=True)
     cmd = [paths.venv_python, "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check",
            "--no-input", "--progress-bar", "off"] + list(args)
@@ -1664,10 +1613,7 @@ def raise_for_pip(status, paths, need_gb, out=None):
 
 
 def torch_index_urls(hw):
-    """
-    Kartın nesline ve sürücü sürümüne göre denenecek PyTorch paket kaynakları (sırayla).
-    Sonraki kaynağa SADECE 'uyumlu paket yok' durumunda geçilir; disk/ağ hatasında durulur.
-    """
+    """Kartın nesline ve sürücü sürümüne göre denenecek PyTorch paket kaynakları (sırayla)."""
     if hw.vendor != "nvidia":
         return ["https://download.pytorch.org/whl/cpu"]
     cc, drv = hw.compute_cap or 0.0, hw.driver_major or 0
@@ -1768,11 +1714,7 @@ def remove_torch(paths):
 
 
 def install_engine(paths, hw, log_cb, msg, progress_cb=None, abort_event=None):
-    """
-    Görsel motorunu (PyTorch + diffusers) programın kendi ortamına kurar ve doğrular.
-    Sıra: yer kontrolü → (gerekirse bozuk torch temizliği) → doğru CUDA derlemesi → doğrulama →
-    diffusers vb. (torch'a dokunmadan) → tekrar doğrulama → işaret dosyası.
-    """
+    """Görsel motorunu (PyTorch + diffusers) programın kendi ortamına kurar ve doğrular."""
     kind = engine_kind(hw)
     need = ENGINE_NEED_GB[kind]
     check_space(paths.root, need)
@@ -1833,9 +1775,7 @@ def install_engine(paths, hw, log_cb, msg, progress_cb=None, abort_event=None):
         clean_dir(paths.tmp)
 
 
-# =============================================================================
 # Veri klasörünü taşıma ve eski sürüm kalıntıları
-# =============================================================================
 MOVE_SKIP = ("tmp", "cache", "ollama", "ollama_models")
 
 
@@ -1858,10 +1798,7 @@ def _copy_file_chunked(src, dst, progress, chunk=8 * MB):
 
 
 def move_data_root(old_root, new_root, progress_cb=None, log_cb=None):
-    """
-    Veri klasörünü taşır (Ollama ve önbellekler hariç). Hata olursa yarım kopya silinir,
-    eski klasör aynen kalır.
-    """
+    """Veri klasörünü taşır (Ollama ve önbellekler hariç)."""
     old_root, new_root = os.path.abspath(old_root), os.path.abspath(new_root)
     if os.path.normcase(old_root) == os.path.normcase(new_root):
         return new_root
@@ -1929,10 +1866,7 @@ def move_data_root(old_root, new_root, progress_cb=None, log_cb=None):
 
 
 def legacy_user_site_torch():
-    """
-    v1.0.0 PyTorch'u genel Python'un kullanıcı klasörüne kuruyordu ve yer bitince bozuk kalabiliyordu.
-    Bozuk (içe aktarılamayan) bir kurulum + pip önbelleği bulunursa boyutlarıyla bildirir.
-    """
+    """v1.0.0 PyTorch'u genel Python'un kullanıcı klasörüne kuruyordu ve yer bitince bozuk kalabiliyordu."""
     try:
         import site
         us = site.getusersitepackages()
@@ -1971,9 +1905,7 @@ def legacy_cleanup(info):
     return before / GB
 
 
-# =============================================================================
 # Ollama — yerel ve ağdaki sunucular
-# =============================================================================
 OLLAMA_PORT = 11434
 LOCAL_HOST = f"127.0.0.1:{OLLAMA_PORT}"
 OLLAMA_WIN_SETUP = "https://ollama.com/download/OllamaSetup.exe"
@@ -2013,11 +1945,7 @@ def model_in_list(name, names):
 
 
 class OllamaClient:
-    """
-    Tek bir Ollama sunucusuyla konuşur. Tüm istekler TEK kalıcı bağlantı havuzundan geçer
-    (her istekte yeni bağlantı açılmaz → port tükenmesi olmaz). Sunucuya ulaşılamazsa yeni
-    denemeler giderek uzayan aralıklarla yapılır (2 → 4 → 8 … en fazla 60 sn).
-    """
+    """Tek bir Ollama sunucusuyla konuşur."""
 
     def __init__(self, host=LOCAL_HOST):
         self.host = host
@@ -2251,10 +2179,7 @@ def set_user_env_var(name, value):
 
 
 def ollama_models_dir():
-    """
-    Yerel Ollama'nın modelleri indirdiği klasör ve kaynağı ('app' | 'env' | 'default').
-    Ollama uygulaması, kendi 'Model location' ayarı doluysa onu, değilse OLLAMA_MODELS'i kullanır.
-    """
+    """Yerel Ollama'nın modelleri indirdiği klasör ve kaynağı ('app' | 'env' | 'default')."""
     s = read_ollama_app_settings()
     if s.get("models") and os.path.isdir(s["models"]):
         return s["models"], "app"
@@ -2279,11 +2204,7 @@ def installed_models_fs(models_dir):
 
 
 def start_local_ollama(paths=None, client=None, wait_sec=45):
-    """
-    Yerel Ollama'yı başlatır. Masaüstü uygulaması varsa ONU başlatır (pencere açmadan), çünkü
-    kullanıcının 'Model location' gibi ayarlarını sunucuya uygulama aktarır. Doğrudan 'ollama serve'
-    sadece uygulama yoksa kullanılır; o durumda da uygulamanın model konumu ayarı aktarılır.
-    """
+    """Yerel Ollama'yı başlatır."""
     client = client or OllamaClient(LOCAL_HOST)
     if client.alive(timeout=1.5, force=True):
         return True
@@ -2426,10 +2347,7 @@ def probe_ollama(host, connect_timeout=0.4, http_timeout=2.0):
 
 
 def discover_lan_ollama(known=(), limit=10, delay=0.3, abort_event=None, probe=probe_ollama, neighbors=None):
-    """
-    Ağı yormayan arama: 254 adresin tamamı taranmaz. Yalnızca daha önce bilinen sunucular ve
-    Windows'un zaten tanıdığı komşu cihazlar (ARP tablosu) SIRAYLA, aralarında beklenerek denenir.
-    """
+    """Ağı yormayan arama: 254 adresin tamamı taranmaz."""
     cands = []
     for h in known:
         h = normalize_host(h)
@@ -2452,15 +2370,7 @@ def discover_lan_ollama(known=(), limit=10, delay=0.3, abort_event=None, probe=p
     return found
 
 
-# =============================================================================
-# Ağ: görsel sunucusu (bu bilgisayarın modelleri ve LoRA'ları ağdan kullanılır) ve istemcisi
-# Sunucu Ollama gibi çalışır: yalnızca kullanıcı açarsa dinler. "Yalnızca bu bilgisayar" (127.0.0.1) ya da
-# "ev/ofis ağı" seçilebilir; ağ modunda erişim anahtarı zorunludur. İnternete hiçbir şey açılmaz (yönlendirme
-# yapılmaz, yalnızca yerel ağ adresleri kabul edilir). Uyumlu uç noktalar:
-#   /api/*            — programın kendi istemcisi (iş kuyruğu, ilerleme, durdurma, LoRA paylaşımı)
-#   /sdapi/v1/*       — Automatic1111 uyumlu (SillyTavern, Open WebUI, Krita eklentileri…)
-#   /v1/images/*      — OpenAI uyumlu görsel üretimi
-# =============================================================================
+# Ağ: görsel sunucusu ve istemcisi
 API_PORT = 7860
 API_MAX_BODY = 32 * MB
 API_MAX_UPLOAD = 2 * GB
@@ -2528,10 +2438,7 @@ _HOSTNAME_RE = re.compile(r"^(?=.{1,253}$)(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.(?!-)[
 
 
 def normalize_server_host(text):
-    """
-    Sunucu adresi: yerel ağ IP'si, bu bilgisayar, genel IP ya da alan adı (internet üzerinden erişim için).
-    'myserver.duckdns.org:7860', '203.0.113.5', 'http://host:7860/' → 'host:port'. Geçersizse None.
-    """
+    """Sunucu adresi: yerel ağ IP'si, bu bilgisayar, genel IP ya da alan adı (internet üzerinden erişim için)."""
     s = re.sub(r"^https?://", "", (text or "").strip(), flags=re.I).strip("/ ")
     if not s:
         return None
@@ -2679,10 +2586,7 @@ class ApiJob:
 
 
 class ApiServer:
-    """
-    Basit, bağımlılıksız HTTP sunucusu (Python'un kendi http.server'ı). İşler sırayla, tek tek çalışır;
-    gerçek üretimi 'backend' yapar (programın kendi iş sistemi — arayüzdeki üretimle aynı yol).
-    """
+    """Basit, bağımlılıksız HTTP sunucusu (Python'un kendi http.server'ı)."""
 
     def __init__(self, backend, lan=False, port=API_PORT, key="", internet=False):
         self.backend = backend
@@ -2931,8 +2835,7 @@ def _make_api_handler(server):
                 self._err(403, "only local network clients are allowed")
                 return False
             if not server.local_request_ok(self.headers.get("Host"), self.headers.get("Origin")):
-                # anahtarsız (yalnızca bu bilgisayar) modda bir web sayfasının tarayıcı üzerinden istek atmasını
-                # (DNS rebinding / siteler arası istek) engeller
+                # yalnızca bu bilgisayar modunda web sayfası kaynaklı istekleri engeller (DNS rebinding)
                 self._err(403, "requests from web pages are not allowed in 'this computer only' mode")
                 return False
             if not server.authorized(self.headers, ip):
@@ -3245,11 +3148,7 @@ class ImageServerClient:
 
     def run_op(self, kind, params, input_png=None, on_image=None, on_progress=None, on_log=None,
                abort_event=None, poll=0.4):
-        """
-        Üretim dışı bir işi (büyütme / video / açıklama / LLM) sunucuda çalıştırır; ilerleme, günlük satırları ve
-        üretilen görselleri geldikçe iletir. Dönüş: {"result": {...}, "images": [(png, meta)], "files": [{...}]}.
-        input_png: tek giriş görseli (PNG bytes) — büyütme / video / açıklama için.
-        """
+        """Üretim dışı bir işi (büyütme / video / açıklama / LLM) sunucuda çalıştırır."""
         import base64
         body = dict(params or {})
         body["_kind"] = kind
@@ -3293,9 +3192,7 @@ class ImageServerClient:
             pass
 
 
-# =============================================================================
 # LLM isteği (prompt hazırlama)
-# =============================================================================
 def parse_json_loose(text):
     text = (text or "").strip()
     try:
@@ -3320,11 +3217,7 @@ def llm_word_limit(model, user_text):
 
 
 def build_llm_request(model, user_text, extra_text, auto_fields):
-    """
-    LLM için sistem talimatı, kullanıcı mesajı ve JSON şeması üretir.
-    auto_fields: LLM'in seçeceği ayarlar kümesi {"aspect","orientation","creativity"}.
-    Kural: kullanıcının yazdığı anlam aynen korunur, uydurma yok, kısa istek kısa prompt.
-    """
+    """LLM için sistem talimatı, kullanıcı mesajı ve JSON şeması üretir."""
     limit = llm_word_limit(model, user_text)
     n_words = max(1, len((user_text or "").split()))
     if model["prompt_style"] == "tags":
@@ -3406,12 +3299,7 @@ def build_llm_cleanup(model, user_text, positive):
 
 
 def llm_make_prompt(client, llm_name, model, user_text, extra_text, auto_fields, park_cb=None, status_cb=None):
-    """
-    Bir görsel istemini LLM ile İngilizce prompt'a çevirir (iki geçiş: yaz → kısa isteğe uzun yazdıysa temizle).
-    Hem arayüz hem ağ sunucusu aynı yoldan geçsin diye buraya toplandı.
-    client: OllamaClient; llm_name: ollama modeli (ör. 'qwen3:4b'); model: görsel modeli sözlüğü.
-    Dönüş: (res, notes, cleaned_from) — cleaned_from: (eski, yeni) kelime sayısı ya da None.
-    """
+    """Bir görsel istemini LLM ile İngilizce prompt'a çevirir (iki geçiş: yaz → kısa isteğe uzun yazdıysa temizle)."""
     status = status_cb or (lambda *a, **k: None)
     if getattr(client, "is_local", False) and park_cb:
         park_cb()
@@ -3456,8 +3344,6 @@ def sanitize_llm_result(d, auto_fields):
 
 
 # LLM'in yazdığını kullanıcının isteğine göre denetleme (milliyet/köken, uzunluk)
-# (İngilizce karşılık, kullanıcı metninde tam kelime kalıbı (tr|en|de), Korece ülke kökleri, LLM çıktısı kalıbı).
-# Dil / yazı adları (Türkçe, Arapça, arabic…) ve renkle karışan kelimeler (siyah, beyaz) bilerek yok.
 _DEMONYMS = [
     ("Asian", r"asyal[ıi]\w*|asians?|asiat\w*", ["아시아", "동양"],
      r"(?:(?:east|south|southeast|south-east|central|west)[ -])?asians?"),
@@ -3575,13 +3461,7 @@ def _trim_words(text, limit, tags):
 
 
 def check_llm_prompt(model, user_text, extra_text, res):
-    """
-    LLM'in prompt'unu kullanıcının yazdığına göre denetler:
-      - istenen milliyet/köken başka biriyle değiştirilmişse geri koyar ("Turkish woman" → "Asian woman"),
-      - kişiler için istenmeyen bir milliyet/köken eklenmişse çıkarır, istenen atlanmışsa ekler,
-      - kısa isteğe uzun prompt yazılmışsa kısaltır (ana konu başta olduğu için sondan).
-    Döner: (res, notlar); not = (tür, alanlar), tür: swap | removed | added | trimmed
-    """
+    """LLM'in prompt'unu kullanıcının yazdığına göre denetler (milliyet/köken, uzunluk)."""
     pos = str(res.get("positive", "")).strip()
     notes = []
     if not pos:
@@ -3635,9 +3515,7 @@ def check_llm_prompt(model, user_text, extra_text, res):
 
 
 def _patch_flux3_upsampler():
-    """FLUX.3'ün ayrı 9B prompt-upsampler modelini (flux-3-image-klein-pup) indirmiyoruz; o yüzden modular
-    pipeline o adımı çalıştırınca processor None olup 'apply_chat_template' ile çöküyor. Buradaki yama,
-    upsample_prompt'u model/işlemci yokken (ya da hata olursa) prompt'u DEĞİŞTİRMEDEN döndürecek hale getirir."""
+    """Upsampler modeli/işlemcisi yoksa upsample_prompt prompt'u değiştirmeden döndürür."""
     try:
         import diffusers.modular_pipelines.flux3.prompt_upsampler as pu
     except Exception:
@@ -3669,6 +3547,105 @@ def _patch_flux3_upsampler():
             return _req(args, kw)
     pu.upsample_prompt = safe_upsample
     pu._ails_patched = True
+
+
+class TextOnlyQwenProcessor:
+    """torchvision'sız Qwen3-VL metin işlemcisi; FLUX.3 yalnızca apply_chat_template ve .tokenizer kullanır."""
+
+    def __init__(self, tokenizer, chat_template=None):
+        self.tokenizer = tokenizer
+        self.chat_template = chat_template
+
+    def apply_chat_template(self, conversation, **kw):
+        if self.chat_template and "chat_template" not in kw:
+            kw["chat_template"] = self.chat_template
+        return self.tokenizer.apply_chat_template(conversation, **kw)
+
+
+def _text_only_processor(folder, subfolder):
+    from transformers import AutoTokenizer
+    sub = os.path.join(folder, subfolder) if subfolder else folder
+    tok = AutoTokenizer.from_pretrained(sub, local_files_only=True)
+    ct = None
+    p = os.path.join(sub, "chat_template.json")
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8") as f:
+            ct = json.load(f).get("chat_template")
+    return TextOnlyQwenProcessor(tok, ct)
+
+
+def modular_component_dirs(folder):
+    """modular_model_index.json'daki bileşen -> alt klasör (upsampler hariç)."""
+    try:
+        with open(os.path.join(folder, "modular_model_index.json"), encoding="utf-8") as f:
+            idx = json.load(f)
+    except Exception:
+        return {}
+    out = {}
+    for name, val in idx.items():
+        if name.startswith("_") or "upsampl" in name or not isinstance(val, list) or len(val) < 3:
+            continue
+        spec = val[2] if isinstance(val[2], dict) else {}
+        out[name] = spec.get("subfolder") or ""
+    return out
+
+
+def modular_load_size_gb(folder):
+    subs = {s for s in modular_component_dirs(folder).values() if s}
+    total = 0
+    for s in subs:
+        p = os.path.join(folder, s)
+        if os.path.isdir(p):
+            total += folder_size_bytes(p)
+    return round(total / GB, 2)
+
+
+def load_modular_components(pipe, folder, dtype):
+    """Bileşenleri yalnızca yerel klasörden yükler (HF'ye çıkmaz); yüklenemeyeni net hatayla bildirir."""
+    torch = import_torch()
+    comps = modular_component_dirs(folder)
+    names = [n for n in pipe.pretrained_component_names if n in comps]
+    procs = [n for n in names if n == "tokenizer" or "processor" in n]
+    models = [n for n in names if n not in procs]
+    if models:
+        pipe.load_components(names=models, pretrained_model_name_or_path=folder, local_files_only=True,
+                             dtype={"vae": torch.float32, "default": dtype})
+    for n in procs:
+        try:
+            pipe.load_components(names=[n], pretrained_model_name_or_path=folder, local_files_only=True)
+        except Exception:
+            pass
+        if getattr(pipe, n, None) is None:
+            pipe.update_components(**{n: _text_only_processor(folder, comps.get(n, ""))})
+    missing = [n for n in names if getattr(pipe, n, None) is None]
+    if missing:
+        raise RuntimeError("model klasöründen yüklenemeyen bileşen(ler): " + ", ".join(missing)
+                           + f" — {folder} içinde ilgili alt klasörleri kontrol edin")
+
+
+def offload_modular(pipe, profile, dev, on_gpu):
+    """Modular pipeline bellek yerleşimi: tam GPU ya da bileşen bazında group offloading."""
+    torch = import_torch()
+    if not on_gpu:
+        pipe.to("cpu")
+        return
+    if profile == "full":
+        pipe.to(dev)
+        return
+    from diffusers.hooks import apply_group_offloading
+    per_group = {"low": 1, "balanced": 2}.get(profile, 4)
+    for name in ("transformer", "text_encoder", "vae"):
+        comp = getattr(pipe, name, None)
+        if not isinstance(comp, torch.nn.Module):
+            continue
+        if name == "transformer":
+            apply_group_offloading(comp, onload_device=dev, offload_device="cpu", offload_type="block_level",
+                                   num_blocks_per_group=per_group)
+        else:
+            apply_group_offloading(comp, onload_device=dev, offload_device="cpu", offload_type="leaf_level")
+    vae = getattr(pipe, "vae", None)
+    if vae is not None and hasattr(vae, "enable_tiling"):
+        vae.enable_tiling()
 
 
 def strip_prompt_upsampler(pipe):
@@ -3706,16 +3683,9 @@ def strip_prompt_upsampler(pipe):
             pass
 
 
-# =============================================================================
 # Görsel üretim motoru
-# =============================================================================
 class ImageEngine:
-    """
-    Tek bir diffusers pipeline'ını yönetir. Aynı model + profil tekrar istenirse yeniden yüklemez.
-    'full' profilde LLM çalışmadan önce pipeline geçici olarak RAM'e taşınır (VRAM çakışması olmasın).
-    İkinci geçiş (hires fix) ve yüz/el düzeltici, AYNI bileşenleri paylaşan bir img2img pipeline'ı kullanır:
-    ek VRAM/RAM gerekmez, model ikinci kez yüklenmez.
-    """
+    """Tek bir diffusers pipeline'ını yönetir."""
 
     def __init__(self):
         self.pipe = None
@@ -3775,9 +3745,7 @@ class ImageEngine:
             try:
                 import diffusers
                 from diffusers import DiffusionPipeline
-                # diffusers'ın KENDİ ilerleme çubuğu (model bileşenlerini yüklerken) ayrı bir tqdm; konsolsuz
-                # çalışmada geçersiz stdout'a yazınca 'OSError 22' ile çökertiyordu. Kapat (HF_HUB env'i yalnızca
-                # indirme çubuğunu kapatır, bunu değil).
+                # diffusers/transformers ilerleme çubukları kapalı (konsolsuz çalışmada OSError 22)
                 try:
                     diffusers.utils.logging.disable_progress_bar()
                 except Exception:
@@ -3794,8 +3762,12 @@ class ImageEngine:
 
             ver = getattr(diffusers, "__version__", "?")
             if model.get("modular"):
-                if not hasattr(diffusers, "ModularPipeline"):
-                    raise EngineBrokenError(f"diffusers {ver} lacks ModularPipeline — FLUX.3 needs a newer diffusers")
+                mcls = str(model.get("class_name") or "")
+                mp = getattr(diffusers, "modular_pipelines", None)
+                if not hasattr(diffusers, "ModularPipeline") or (
+                        mcls and not hasattr(diffusers, mcls) and not hasattr(mp, mcls)):
+                    raise EngineBrokenError(f"diffusers {ver} lacks {mcls or 'ModularPipeline'} — FLUX.3 needs a newer "
+                                            f"diffusers")
             else:
                 check_dir = model["file"] if model.get("diffusers_dir") else (None if model.get("custom") else path)
                 if check_dir:
@@ -3818,12 +3790,9 @@ class ImageEngine:
             dev = hw.device if on_gpu else "cpu"
             if model.get("modular"):
                 from diffusers import ModularPipeline
-                pipe = ModularPipeline.from_pretrained(model["file"])
-                strip_prompt_upsampler(pipe)      # 9B prompt upsampler modeli yoksa (indirmeyiz) o adım çökmesin
-                try:
-                    pipe.load_components(dtype={"vae": torch.float32, "default": dtype})
-                except TypeError:
-                    pipe.load_components(dtype=dtype)
+                pipe = ModularPipeline.from_pretrained(model["file"], local_files_only=True)
+                strip_prompt_upsampler(pipe)
+                load_modular_components(pipe, model["file"], dtype)
             elif model.get("custom") and not model.get("diffusers_dir"):
                 pipe = load_custom_pipeline(model, kwargs)
             else:
@@ -3838,18 +3807,7 @@ class ImageEngine:
                         raise
 
             if model.get("modular"):
-                try:
-                    if not on_gpu:
-                        pipe.to("cpu")
-                    elif profile == "low":
-                        pipe.enable_sequential_cpu_offload(device=dev)
-                    else:
-                        pipe.enable_model_cpu_offload(device=dev)   # büyük modular model: komple GPU'ya YÜKLENMEZ
-                except Exception:
-                    try:
-                        pipe.enable_model_cpu_offload(device=dev)
-                    except Exception:
-                        pipe.to("cpu")
+                offload_modular(pipe, profile, dev, on_gpu)
             elif profile == "full" and on_gpu:
                 pipe.to(dev)
             elif profile in ("normal", "balanced") and on_gpu:
@@ -3899,15 +3857,11 @@ class ImageEngine:
         self._loras = {}
 
     def set_loras(self, specs):
-        """
-        specs: [(kimlik, dosya yolu, güç)] — yalnızca bu modelle uyumlu olanlar.
-        Değişmeyen LoRA'lar yeniden yüklenmez; yalnızca güçleri güncellenir.
-        Dönüş: (uygulananlar [(kimlik, güç)], hatalar [(kimlik, mesaj)]).
-        """
+        """specs: [(kimlik, dosya yolu, güç)] — yalnızca bu modelle uyumlu olanlar."""
         import hashlib
         with self.lock:
             if self.pipe is None:
-                raise RuntimeError("pipeline not loaded")
+                raise EngineNotLoaded("pipeline not loaded")
             want = {}
             for key, path, weight in specs:
                 name = "l" + hashlib.sha1(os.path.abspath(path).encode("utf-8")).hexdigest()[:12]
@@ -3938,7 +3892,6 @@ class ImageEngine:
                     errors.append((key, f"{type(e).__name__}: {str(e)[:180]}"))
                     continue
                 # diffusers, modelde karşılığı olmayan bir LoRA'yı hata vermeden "yükler" ama adaptör oluşturmaz
-                # (başka bir modele ait LoRA, desteklenmeyen biçim…). Bu durumda LoRA atlanır, iş çökmez.
                 if n in self._present_adapters():
                     self._loras[n] = path
                 else:
@@ -3996,9 +3949,10 @@ class ImageEngine:
         with self.lock:
             pipe = self.pipe
             if pipe is None:
-                raise RuntimeError("pipeline not loaded")
+                raise EngineNotLoaded("pipeline not loaded")
             if model.get("modular"):
-                return self._generate_modular(pipe, model, prompt, width, height, steps, cfg, seed, step_cb)
+                return self._generate_modular(pipe, model, prompt, width, height, steps, cfg, seed, step_cb,
+                                              abort_event=abort_event)
             self.apply_sampler(model, sampler)
             self._tiling_for(width, height)
             kwargs = dict(prompt=prompt, width=width, height=height, num_inference_steps=steps,
@@ -4006,37 +3960,59 @@ class ImageEngine:
                           num_images_per_prompt=1, callback_on_step_end=self._make_cb(steps, step_cb, abort_event))
             if model["neg"] and negative:
                 kwargs["negative_prompt"] = negative
-            # no_grad kullanıyoruz, inference_mode DEĞİL: inference_mode'da oluşan tensörler "inference tensor"
-            # olur ve bir daha requires_grad ayarlanamaz. LoRA'lar çalışma anında yükleniyor (load_lora_weights →
-            # PEFT adaptör enjekte ederken requires_grad'a dokunur); inference_mode üretimden sonra bir LoRA
-            # yüklemek "Setting requires_grad=True on inference tensor…" ile patlıyordu.
+            # inference_mode değil no_grad: sonradan LoRA yüklemek inference tensörleriyle hata veriyor
             with torch.no_grad():
                 out = pipe(**kwargs)
             return out.images[0]
 
-    def _generate_modular(self, pipe, model, prompt, width, height, steps, cfg, seed, step_cb, image=None):
-        """Modular Diffusers pipeline (FLUX.3): pipe(prompt=…, output='images')[0]. Düzenleme için image verilir.
-        Adım geri çağrısı / anlık durdurma bu API'de yok; üretim bitince tamamlanmış sayılır."""
+    def _generate_modular(self, pipe, model, prompt, width, height, steps, cfg, seed, step_cb, image=None,
+                          abort_event=None):
+        """Modular (FLUX.3) üretim/düzenleme; ilerleme ve durdurma transformer çağrılarından izlenir."""
         torch = import_torch()
+        g = getattr(pipe, "guider", None)
+        if g is not None and cfg is not None and model.get("fixed_cfg") is not None:
+            try:
+                if abs(float(getattr(g, "guidance_scale", cfg)) - float(cfg)) > 1e-6:
+                    pipe.update_components(guider=g.new(guidance_scale=float(cfg)))
+                    g = pipe.guider
+            except Exception:
+                pass
+        try:
+            per_step = max(1, int(g.num_conditions)) if g is not None else 1
+        except Exception:
+            per_step = 1
+        calls = [0]
+
+        def _pre(_mod, _args, _kwargs):
+            if abort_event is not None and abort_event.is_set():
+                raise AbortedError("user")
+            calls[0] += 1
+            if step_cb and calls[0] % per_step == 0:
+                step_cb(min(int(steps), calls[0] // per_step), int(steps))
+
+        tr = getattr(pipe, "transformer", None)
+        hook = tr.register_forward_pre_hook(_pre, with_kwargs=True) if tr is not None else None
         gen = torch.Generator(device="cpu").manual_seed(int(seed))
         base = dict(prompt=prompt, num_inference_steps=int(steps), generator=gen, output="images")
-        if model.get("cfg"):
-            base["guidance_scale"] = float(cfg)
         if image is not None:
             base["image"] = image
         attempts = [dict(base, height=int(height), width=int(width)), dict(base)]
         out, last = None, None
-        with torch.no_grad():
-            for kw in attempts:
-                try:
-                    out = pipe(**kw)
-                    last = None
-                    break
-                except TypeError as e:
-                    last = e
+        try:
+            with torch.no_grad():
+                for kw in attempts:
+                    try:
+                        out = pipe(**kw)
+                        last = None
+                        break
+                    except TypeError as e:
+                        last = e
+        finally:
+            if hook is not None:
+                hook.remove()
         if last is not None:
             raise last
-        if step_cb:
+        if step_cb and calls[0] // per_step < int(steps):
             step_cb(steps, steps)
         if isinstance(out, (list, tuple)):
             return out[0]
@@ -4073,8 +4049,7 @@ class ImageEngine:
         return bool(model.get("img2img")) and hasattr(diffusers, model["img2img"])
 
     def _img2img(self, model):
-        """Yüklü pipeline'ın bileşenlerini paylaşan img2img pipeline'ı (önbellekli). from_pipe KULLANILMAZ:
-        o, bileşenleri float32'ye çevirip belleği ikiye katlayabilir."""
+        """Yüklü pipeline'ın bileşenlerini paylaşan img2img pipeline'ı (önbellekli)."""
         if self._variant is not None:
             return self._variant
         import inspect
@@ -4099,20 +4074,18 @@ class ImageEngine:
         return v
 
     def refine(self, model, image, prompt, negative, strength, steps, cfg, seed, step_cb, abort_event):
-        """
-        Görseli aynı modelle düşük güçte yeniden çizer (img2img). Görselin boyutu korunur
-        (boyut 16'nın katı olmalı). Model CPU-offload profillerinde iş bitince bileşenler RAM'e geri alınır.
-        """
+        """Görseli aynı modelle düşük güçte yeniden çizer (img2img)."""
         import inspect
         torch = import_torch()
         from PIL import Image
         with self.lock:
             if self.pipe is None:
-                raise RuntimeError("pipeline not loaded")
+                raise EngineNotLoaded("pipeline not loaded")
             if model.get("modular"):
                 w, h = image.size
                 res = self._generate_modular(self.pipe, model, prompt, w, h, steps, cfg, seed,
-                                             step_cb=step_cb, image=[image.convert("RGB")])
+                                             step_cb=step_cb, image=[image.convert("RGB")],
+                                             abort_event=abort_event)
                 if res.size != (w, h):
                     res = res.resize((w, h), Image.LANCZOS)
                 return res
@@ -4146,9 +4119,7 @@ class ImageEngine:
             return res
 
 
-# =============================================================================
 # Real-ESRGAN x2 (RRDBNet) — basicsr'a bağımlı olmadan, karo karo (düşük VRAM dostu)
-# =============================================================================
 _ESRGAN_NET = {"net": None, "device": None}
 
 
@@ -4274,14 +4245,7 @@ def upscale_2x(img, net, device, tile=256, pad=16, progress_cb=None, abort_event
     return Image.fromarray(res)
 
 
-# =============================================================================
-# Yüz / el düzeltici (ADetailer benzeri) — İSTEĞE BAĞLI bileşen, yalnızca kullanıcı onayıyla kurulur
-#   Algılama: OpenCV (Apache-2.0) + YuNet yüz modeli (MIT) + MediaPipe avuç içi modeli (Apache-2.0)
-#             + anime/manga yüz kaskadı lbpcascade_animeface (MIT). Hepsi ticari kullanıma uygundur.
-#   Düzeltme: bulunan her yüz/el kırpılır, modelin doğal çözünürlüğüne büyütülür, aynı görsel modeliyle
-#             düşük güçte yeniden çizilir (img2img) ve yumuşak kenarlı maskeyle yerine yapıştırılır.
-#   Dosyalar commit'e sabitlenmiş adreslerden indirilir ve SHA-256 ile doğrulanır.
-# =============================================================================
+# Yüz / el düzeltici (ADetailer benzeri) — İSTEĞE BAĞLI bileşen
 DETECTOR_PIP = ["opencv-python-headless==4.14.0.94"]   # 5.x serisinde CascadeClassifier yok
 DETECTOR_PIP_FALLBACK = ["opencv-python-headless==4.10.0.84"]   # numpy 1.x olan ortamlar için
 _ZOO = ("https://media.githubusercontent.com/media/opencv/opencv_zoo/"
@@ -4371,8 +4335,7 @@ CV2_SIZE = "~40 MB"
 
 
 def install_cv2(paths, log_cb, msg, progress_cb=None, abort_event=None):
-    """OpenCV'yi (yalnızca bu paket — '--no-deps' ile, motorun numpy/torch'una dokunmaz) programın ortamına kurar.
-    Yüz/el düzeltici ve videodan kare çıkarma bunu kullanır."""
+    """OpenCV'yi (yalnızca bu paket — '--no-deps' ile, motorun numpy/torch'una dokunmaz) programın ortamına kurar."""
     if cv2_installed(paths) and verify_cv2(paths).get("ok"):
         return True
     check_space(paths.root, 0.5)
@@ -4395,9 +4358,7 @@ def install_cv2(paths, log_cb, msg, progress_cb=None, abort_event=None):
 
 
 def install_detector(paths, log_cb, msg, progress_cb=None, abort_event=None):
-    """
-    Yüz/el düzelticiyi kurar: OpenCV + üç küçük algılama modeli. Hepsi veri klasörüne gider.
-    """
+    """Yüz/el düzelticiyi kurar: OpenCV + üç küçük algılama modeli."""
     check_space(paths.root, 0.5)
     try:
         install_cv2(paths, log_cb, msg, progress_cb, abort_event)
@@ -4556,10 +4517,7 @@ def _clip_box(x, y, w, h, W, H):
 
 
 def plan_detail_regions(dets, img_w, img_h, base_px, max_each=6):
-    """
-    Algılanan kutulardan düzeltme bölgeleri üretir: [{"kind", "crop": (x,y,w,h), "mask": (x,y,w,h), "score"}]
-    Çok küçük (<12 px) ya da modelin doğal çözünürlüğünün iki katından büyük bölgeler atlanır.
-    """
+    """Algılanan kutulardan düzeltme bölgeleri (kind, crop, mask) üretir."""
     regions = []
     for kind, ctx, msk in (("face", 1.9, 1.25), ("hand", 1.5, 1.08)):
         ds = sorted((d for d in dets if d[5] == kind), key=lambda d: -(d[2] * d[3]))[:max_each]
@@ -4625,9 +4583,7 @@ def detect_regions(models_root, img, base_px, faces=True, hands=True, max_each=6
     return plan_detail_regions(dets, img.width, img.height, base_px, max_each=max_each)
 
 
-# =============================================================================
 # İkinci geçiş (hires fix) ve yüz/el düzeltme — ImageEngine.refine üzerinden
-# =============================================================================
 HAND_FIX_GENERIC = "detailed, sharp focus, correct anatomy"
 
 
@@ -4645,11 +4601,7 @@ def run_hires(engine, model, img, prompt, negative, steps, cfg, seed, step_cb, a
 
 def run_detailer(engine, model, img, models_root, prompt, negative, steps, cfg, seed, faces=True, hands=True,
                  region_cb=None, step_cb=None, abort_event=None, regions=None):
-    """
-    Yüz/el düzeltici. Dönüş: (görsel, {"face": n, "hand": m}).
-    Algılayıcı yanlışlıkla bir eşyayı el sanarsa ona el çizilmesin diye el bölgelerinde prompt'a
-    "el" kelimesi eklenmez; düzeltmeyi yüksek çözünürlükte yeniden çizim ve negatifler sağlar.
-    """
+    """Yüz/el düzeltici."""
     from PIL import Image
     if regions is None:
         regions = detect_regions(models_root, img, model["base_px"], faces=faces, hands=hands)
@@ -4674,12 +4626,7 @@ def run_detailer(engine, model, img, models_root, prompt, negative, steps, cfg, 
     return out, counts
 
 
-# =============================================================================
-# v2 hazırlığı — Stil Öğrenme / Görsel Analiz veri setleri
-#   Görseller kullanıcının seçtiği klasör/dosyalardan ya da (kullanıcı açıkça izin verirse) doğrudan görsel
-#   adreslerinden alınır; veri klasöründeki datasets\<ad>\images içine kopyalanır. Analiz motoru v2'de gelir.
-#   İnternet kuralları: tek bağlantı, sırayla, istekler arası en az 1 sn, en fazla 500 adres ve 25 MB/görsel.
-# =============================================================================
+# Stil Öğrenme / Görsel Analiz veri setleri
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 DATASET_FILE = "dataset.json"
 WEB_MAX_PER_BATCH = 500
@@ -4700,8 +4647,7 @@ def _nectar_cfg():
 
 
 def nectar_notify(state, name="AI Local Image Studio", project="", detail="", enabled=True, timeout=0.8):
-    """Nectar (kua8) notch'una çalışma durumu bildirir. Nectar açık değilse sessizce hiçbir şey yapmaz; asla
-    hata fırlatmaz ve arayüzü bloklamaz. state: working | tool | needs_input | done | error | clear | idle."""
+    """Nectar (kua8) notch'una çalışma durumu bildirir."""
     if not enabled:
         return
     cfg = _nectar_cfg()
@@ -4722,10 +4668,7 @@ def nectar_notify(state, name="AI Local Image Studio", project="", detail="", en
             pass
     threading.Thread(target=_send, daemon=True).start()
 
-# Openverse (WordPress): Wikimedia, Flickr, müzeler vb. kaynaklardaki AÇIK LİSANSLI görsellerde arama.
-# Anahtarsız kullanım sınırları (Openverse kaynak kodundaki varsayılanlar): sayfa başına en fazla 20 sonuç,
-# bir aramada en fazla 240 sonuç, saatte 5 / günde 100 arama isteği. Sınırları aşmaya çalışılmaz
-# (ör. 'openverse.org' gibi görünmek yasak); 429 gelince arama durur.
+# Openverse: açık lisanslı görsel arama (anahtarsız kullanım sınırlarına uyulur)
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
 OPENVERSE_PAGE = 20
 OPENVERSE_MAX_PAGES = 12
@@ -4847,10 +4790,7 @@ EXCLUDED_DIR = "excluded"
 
 
 def _collage_seams(a, lo=0.15, hi=0.85):
-    """
-    a: gri görüntü (H×W float). Dönüş: (düz çizgi sayısı, dikişler). Düz çizgi: tam genişlikte, tek piksellik
-    keskin sınır. Dikiş: iki yanı da farklı içerik olan düz çizgi.
-    """
+    """Gri görüntüdeki (H×W) düz çizgiler ve dikişler: (çizgi sayısı, dikişler)."""
     import numpy as np
     H, W = a.shape
     if H < 40 or W < 40:
@@ -4939,10 +4879,7 @@ def _collage_img(g):
 
 
 def find_collage_items(paths, slug, progress_cb=None, abort_event=None):
-    """
-    Veri setindeki kolaj gibi görünen öğeler (kullanıcının 'kalsın' dediği öğeler hariç).
-    Sonuç her öğeye işlenir ('collage'), böylece aynı görsel bir daha taranmaz.
-    """
+    """Veri setindeki kolaj gibi görünen öğeler (kullanıcının 'kalsın' dediği öğeler hariç)."""
     data = load_dataset(paths, slug)
     if not data:
         return []
@@ -4974,10 +4911,7 @@ def keep_dataset_items(paths, slug, files):
 
 
 def exclude_dataset_items(paths, slug, files):
-    """
-    Öğeleri veri setinden çıkarır. Programın kopyaladığı dosyalar silinmez, veri setinin 'excluded'
-    klasörüne taşınır; bağlantılı (kullanıcının kendi klasöründeki) dosyalara hiç dokunulmaz.
-    """
+    """Öğeleri veri setinden çıkarır."""
     data = load_dataset(paths, slug)
     if not data:
         return 0
@@ -5046,11 +4980,7 @@ def _line_candidates(a, min_cov=0.3, lo=0.15, hi=0.85):
 
 
 def _complete_grid(a, boxes):
-    """
-    Satırlara (ya da sütunlara) bölünmüş bir kolajda her satırda AYNI yerde düz bir dikey sınır varsa orayı da keser.
-    Seri çekim gibi birbirine çok benzeyen karelerde (2×2 ızgara) orta dikiş tek başına zayıf kalır; ama her satırda
-    aynı x'te çıkması güçlü bir işarettir. boxes: küçük görüntü koordinatları (x0, y0, x1, y1).
-    """
+    """Satır/sütun kolajlarında her satırda aynı yerdeki düz sınırları da keser."""
     import numpy as np
     H, W = a.shape
     for axis in ("rows", "cols"):
@@ -5127,10 +5057,7 @@ def _complete_partial(a, boxes):
 
 
 def collage_boxes(img, min_side=256):
-    """
-    Kesilecek kareler (görselin kendi pikselleriyle). Önizleme, sayım ve kesim hep bunu kullanır, böylece gösterilen
-    kutular ile gerçekte kesilenler aynıdır. Kare hâlâ kolaj gibiyse bir kez daha bölünür.
-    """
+    """Kesilecek kareler (görselin kendi pikselleriyle)."""
     mp = max(64, int(min_side or 0))
     panels = collage_panels(img, min_px=mp)
     final = []
@@ -5143,10 +5070,7 @@ def collage_boxes(img, min_side=256):
 
 
 def collage_grid_boxes(img, rows, cols, min_side=0):
-    """
-    Elle bölme: görseli rows × cols eşit parçaya ayırır; her kesim ±%15 içinde en yakın düz sınıra (dikişe) oturtulur,
-    ayırıcı şeritler kırpılır. Dönüş: kutular (asıl piksellerle), okuma sırasına göre.
-    """
+    """Elle bölme: görseli rows × cols parçaya ayırır, kesimleri en yakın düz sınıra çeker."""
     import numpy as np
     from PIL import Image
     img = img.convert("RGB")
@@ -5183,12 +5107,7 @@ def collage_grid_boxes(img, rows, cols, min_side=0):
 
 
 def collage_panels(img, min_px=128, max_depth=3):
-    """
-    Kolajı karelerine ayırır: [(sol, üst, sağ, alt), ...] — görselin kendi pikselleriyle, okuma sırasına göre.
-    Düz dikişlerden ve tek renkli ayırıcı şeritlerden keser; iç içe düzenler (ör. solda büyük, sağda iki küçük)
-    parça parça yeniden aranır. Ayırıcı şeritler kırpılır; çok küçük ve düz renk parçalar atılır.
-    Ayrılamıyorsa boş liste.
-    """
+    """Kolajı karelerine ayırır: [(sol, üst, sağ, alt), ...] — görselin kendi pikselleriyle, okuma sırasına göre."""
     import numpy as np
     from PIL import Image
     g_full = np.asarray(img.convert("L"), dtype=np.float32)
@@ -5244,13 +5163,7 @@ def collage_panels(img, min_px=128, max_depth=3):
 
 
 def split_collage_items(paths, slug, files, min_side=256, progress_cb=None, abort_event=None, boxes=None):
-    """
-    Kolaj öğelerini karelerine böler: her kare veri setine ayrı görsel olarak eklenir (veri setinin adıyla), asıl
-    görsel 'excluded' klasörüne taşınır (silinmez; bağlantılı dosyaya dokunulmaz).
-    boxes: {dosya: [(x0, y0, x1, y1), ...]} — kullanıcının seçtiği kareler (önizlemede gösterilenlerin alınanları).
-    Verilmezse kareler collage_boxes ile bulunur. Boş liste: hiçbir kare alınmaz, asıl görsel yalnızca çıkarılır.
-    Dönüş: {"split": bölünen, "new": yeni görsel, "failed": [bölünemeyen dosyalar]}.
-    """
+    """Kolaj öğelerini karelerine böler: her kare veri setine ayrı görsel olarak eklenir (veri setinin adıyla)"""
     import io
     from PIL import Image
     data = load_dataset(paths, slug)
@@ -5320,8 +5233,7 @@ def collage_preview_data(path, max_side=200, min_side=256):
 
 
 def collage_preview(path, max_side=220, min_side=256):
-    """Önizleme: küçük görsel + kesim çizgileri (kırmızı kutular). Kesimle aynı kareler kullanılır, böylece
-    gösterilen kare sayısı gerçekte eklenecek sayıyla aynıdır. Dönüş: (PIL görsel, kare sayısı)."""
+    """Önizleme: küçük görsel + kesim çizgileri (kırmızı kutular)."""
     from PIL import ImageDraw
     th, panels, s = collage_preview_data(path, max_side, min_side)
     d = ImageDraw.Draw(th)
@@ -5432,12 +5344,7 @@ def frame_quality(frame):
 
 
 def extract_video_frames(paths, slug, video_path, max_frames=120, min_side=256, progress_cb=None, abort_event=None):
-    """
-    Videodan veri setine kare ekler. Video eşit zaman dilimlerine bölünür; her dilimden birkaç aday kare okunur
-    ve en NET olanı alınır. Kararmış/düz (geçiş) kareler, bulanık dilimler ve bir önceki kareyle neredeyse aynı
-    sahneler atlanır. Kareler veri setinin adıyla kaydedilir (istanbul_sokak_0001.jpg).
-    Dönüş: {'added', 'similar', 'unusable', 'dup', 'small', 'bad', 'bytes', 'seconds'}.
-    """
+    """Videodan veri setine kare ekler."""
     import cv2
     import numpy as np
     st = {"added": 0, "similar": 0, "unusable": 0, "dup": 0, "small": 0, "bad": 0, "bytes": 0, "seconds": 0.0}
@@ -5516,8 +5423,7 @@ def extract_video_frames(paths, slug, video_path, max_frames=120, min_side=256, 
             if problem is None and (best is None or sharp > best[0]):
                 best = (sharp, frame, fidx, thumb)
 
-        # Uzun videoda (dilim > 8 sn) her kare çözülmez: her dilimin 3 noktasına atlanır. 1 saatlik 4K bir video
-        # baştan sona çözülse dakikalar sürerdi. Atlama bu dosyada çalışmazsa baştan sıralı okumaya dönülür.
+        # Uzun videoda (dilim > 8 sn) her kare çözülmez: her dilimin 3 noktasına atlanır.
         seek_mode = n > 0 and seg > fps * 8
         if seek_mode:
             nseg = int(math.ceil(n / float(seg)))
@@ -5621,8 +5527,7 @@ def _next_file_name(paths, slug, data, ext):
 
 
 def _add_item(paths, slug, data, hashes, raw, info, origin, src, copy=True, meta=None):
-    """Tek görseli veri setine ekler. Dönüş: 'added' | 'dup'. meta: lisans/atıf (internet) ya da video/saniye bilgisi.
-    Kopyalanan dosya veri setinin adıyla adlandırılır (istanbul_sokak_0001.jpg)."""
+    """Tek görseli veri setine ekler."""
     import hashlib
     h = hashlib.sha1(raw).hexdigest()
     if h in hashes:
@@ -5650,10 +5555,7 @@ def _add_item(paths, slug, data, hashes, raw, info, origin, src, copy=True, meta
 
 
 def import_images(paths, slug, files, copy=True, min_side=256, progress_cb=None, abort_event=None):
-    """
-    Bilgisayardaki görselleri veri setine ekler. Aynı görsel (içerik özeti aynı) iki kez eklenmez;
-    bozuk ve küçük görseller atlanır. Dönüş: {"added", "dup", "small", "bad", "bytes"}.
-    """
+    """Bilgisayardaki görselleri veri setine ekler."""
     data = load_dataset(paths, slug)
     if data is None:
         raise RuntimeError("dataset not found: " + slug)
@@ -5707,11 +5609,7 @@ def clean_url_list(text, limit=WEB_MAX_PER_BATCH):
 
 def download_images(paths, slug, urls, offline, min_side=256, progress_cb=None, abort_event=None, log_cb=None,
                     delay=WEB_MIN_DELAY, max_mb=WEB_MAX_MB, session=None, sleep=time.sleep):
-    """
-    Doğrudan görsel adreslerini SIRAYLA indirir (tek bağlantı, istekler arası en az 1 sn).
-    Web sayfalarını taramaz, bağlantı izlemez. Üst üste 5 ağ hatasında durur (ağı yormamak için).
-    urls: adres listesi ya da {"url": ..., lisans/atıf alanları} sözlükleri (Openverse sonuçları).
-    """
+    """Doğrudan görsel adreslerini SIRAYLA indirir (tek bağlantı, istekler arası en az 1 sn)."""
     if offline:
         raise OfflineError("offline mode is on")
     import requests
@@ -5806,12 +5704,7 @@ def _rate_available(headers):
 
 def openverse_search(query, max_results=40, licenses="cc0,pdm,by", category="all", min_side=0, session=None,
                      sleep=time.sleep, abort_event=None, api_url=None):
-    """
-    Openverse'te açık lisanslı görsel arar. Dönüş: (sonuçlar, bilgi).
-    Her sonuç: {"url", "title", "creator", "license", "license_version", "license_url", "source_page",
-               "provider", "attribution"} — indirilince veri setine lisans/atıf bilgisiyle kaydedilir.
-    İstekler sırayla ve en az 1 sn arayla yapılır; kullanım sınırına (429) gelinince durur.
-    """
+    """Openverse'te açık lisanslı görsel arar."""
     import requests
     api_url = api_url or OPENVERSE_API
     info = {"pages": 0, "rate_limited": False, "available": None, "total": 0}
@@ -5881,17 +5774,13 @@ def sanitize_search_query(d, fallback):
     return q[:120] if q else (fallback or "").strip()
 
 
-# =============================================================================
-# LoRA'lar — dışarıdan eklenenler (addons\) + programın ürettikleri (loras\) + stil kartları
-#   * LoRA dosyası yüklenmeden önce yalnızca safetensors başlığı okunur (hangi modele ait olduğu anlaşılır).
-#   * Yüklemek ve eğitmek için PEFT (Apache-2.0, ~1 MB) gerekir; yalnızca kullanıcı onayıyla kurulur.
-# =============================================================================
+# LoRA'lar — dışarıdan eklenenler (addons\) + programın ürettikleri
 PEFT_PIP = ["peft==0.22.0"]
 PEFT_SIZE = "~1 MB"
 LORA_MAX_FILES = 2000
 BASE_LABELS = {"sd15": "SD 1.5", "sdxl": "SDXL", "sd2": "SD 2.x", "flux": "FLUX.1", "dit": "DiT", "any": "—",
                "unknown": "?", "flux2_klein_4b": "FLUX.2 4B", "flux2": "FLUX.2 (9B/dev)", "zimage_turbo": "Z-Image",
-               "wan": "Wan (video)", "qwen_image": "Qwen-Image", "flow": "Diffusers", "other": "?"}
+               "wan": "Wan (video)", "qwen_image": "Qwen-Image", "flow": "Diffusers", "flux3": "FLUX.3", "other": "?"}
 
 
 def own_lora_dir(paths):
@@ -5944,8 +5833,7 @@ def install_peft(paths, log_cb, msg, progress_cb=None, abort_event=None):
 
 
 def peft_ready_in_process():
-    """Bu süreçteki diffusers PEFT'i görüyor mu? diffusers, PEFT kurulmadan önce içe aktarıldıysa yeniden
-    başlatma gerekir (bu bilgi diffusers içe aktarılırken bir kez belirlenir)."""
+    """Bu süreçteki diffusers PEFT'i görüyor mu?"""
     if "diffusers" not in sys.modules:
         return True
     try:
@@ -5971,16 +5859,14 @@ def read_safetensors_header(path, limit=64 * MB):
     return meta, shapes
 
 
-# DiT tabanlı modellerin LoRA'ları anahtar adları ve boyutlarıyla birbirinden ayrılır. Yalnızca "DiT" demek yetmez:
-# FLUX.1, FLUX.2, Z-Image, Wan (video), Qwen-Image… LoRA'ları birbirine uymaz.
+# DiT tabanlı modellerin LoRA'ları anahtar adları ve boyutlarıyla birbirinden ayrılır.
 FLUX2_KLEIN_4B = {"double": 5, "single": 20, "hidden": 3072}
 ZIMAGE_ARCH = {"layers": 30, "refiner": 2, "dim": 3840}
 _LORA_PREFIXES = ("base_model.model.", "transformer.", "diffusion_model.", "model.diffusion_model.", "unet.")
 
 
 def _lora_module_names(shapes):
-    """{modül adı: (giriş boyutu, çıkış boyutu)} — LoRA'nın dokunduğu katmanlar (önek ve lora sonekleri atılmış).
-    kohya biçimi (lora_unet_double_blocks_0_img_attn_qkv) noktalı biçime çevrilir."""
+    """{modül adı: (giriş boyutu, çıkış boyutu)} — LoRA'nın dokunduğu katmanlar (önek ve lora sonekleri atılmış)."""
     out = {}
     for k, shp in shapes.items():
         low = k.lower()
@@ -6014,7 +5900,7 @@ def _max_index(names, block):
 
 
 def detect_dit_lora(shapes):
-    """DiT LoRA'sının ait olduğu model: flux2_klein_4b | flux2 | flux | zimage_turbo | wan | qwen_image | None."""
+    """DiT LoRA'sının ait olduğu model: flux2_klein_4b | flux2 | flux | flux3 | zimage_turbo | wan | qwen_image | None."""
     mods = _lora_module_names(shapes)
     if not mods:
         return None
@@ -6026,6 +5912,8 @@ def detect_dit_lora(shapes):
     # Wan (video) ve Qwen-Image: kendi adlandırmaları
     if re.search(r"(^|\s)blocks\.\d+\.(cross_attn|self_attn|ffn)\.", " " + joined):
         return "wan"
+    if "txt_mode_blocks." in joined or re.search(r"(^|\s)mode_blocks\.(image|image_cond)\.\d+\.", " " + joined):
+        return "flux3"
     if "img_mlp.net" in joined or "txt_mlp.net" in joined or ".img_mod.1" in joined:
         return "qwen_image"
     # Z-Image: layers.N.attention / feed_forward, noise_refiner, context_refiner
@@ -6059,8 +5947,7 @@ def detect_dit_lora(shapes):
 
 
 def detect_lora_base(meta, shapes):
-    """LoRA'nın hangi temel modele ait olduğu: sd15 | sdxl | sd2 | flux | flux2_klein_4b | flux2 | zimage_turbo |
-    wan | qwen_image | other | unknown."""
+    """LoRA'nın ait olduğu temel model (sd15, sdxl, flux, flux2, flux3, zimage_turbo, wan …)."""
     own = str(meta.get("ails_base", ""))
     if own in IMAGE_MODEL_BY_KEY:
         return own
@@ -6095,7 +5982,7 @@ def lora_compat(base, model_key):
     """'yes' | 'no' | 'maybe' — LoRA seçili görsel modeliyle (mimarisiyle) çalışır mı?"""
     if base == "any":
         return "yes"
-    if base in ("sd15", "sdxl", "flux2_klein_4b", "zimage_turbo"):
+    if base in ("sd15", "sdxl", "flux2_klein_4b", "zimage_turbo", "flux3"):
         return "yes" if base == model_key else "no"
     if base in ("sd2", "flux", "flux2", "wan", "qwen_image", "other", "dit"):
         return "no"
@@ -6115,11 +6002,7 @@ def _top_tags(meta, n=4):
         return ""
 
 
-# =============================================================================
-# Kullanıcının eklediği ana modeller (checkpoint) — addons\models\ (ya da yanlışlıkla addons\ içine konanlar)
-# Program bunları İNDİRMEZ; yalnızca kullanıcının koyduğu .safetensors dosyalarını okur. .ckpt/.pt (pickle,
-# içinde kod çalıştırabilir) hiç açılmaz. Desteklenen mimariler: SD 1.5 ve SDXL.
-# =============================================================================
+# Kullanıcının eklediği ana modeller (checkpoint) — addons\models\
 CUSTOM_MODELS_SUBDIR = "models"
 CUSTOM_PREFIX = "custom:"
 CUSTOM_FAMILIES = ("sd15", "sdxl")
@@ -6134,10 +6017,7 @@ def custom_models_dir(paths):
 
 
 def classify_safetensors(meta, shapes):
-    """
-    (tür, ayrıntı) — tür: 'lora' | 'sd15' | 'sdxl' | 'unsupported' | 'unknown'.
-    'unsupported' için ayrıntı: 'sd2' | 'refiner' | 'inpaint' | 'flux' | 'sd3' | 'other' | 'novae'.
-    """
+    """(tür, ayrıntı) — tür: 'lora' | 'sd15' | 'sdxl' | 'unsupported' | 'unknown'."""
     keys = [k.lower() for k in shapes]
     if any(m in k for k in keys for m in _LORA_MARKERS):
         return "lora", ""
@@ -6191,10 +6071,7 @@ def _classify_file(path):
 
 
 def scan_custom_models(paths, limit=200):
-    """
-    addons\\models\\ (alt klasörler dahil) ve addons\\ kökündeki tam modeller.
-    Dönüş: (modeller, atlananlar) — atlananlar: [(dosya adı, neden)], neden: unsafe | sd2 | flux | … | unknown.
-    """
+    """addons\\models\\ (alt klasörler dahil) ve addons\\ kökündeki tam modeller."""
     found, skipped = [], []
     seen = set()
     cands = []
@@ -6277,27 +6154,37 @@ def _custom_model_entry(paths, path, rel, family):
 
 
 def _custom_dir_entry(paths, folder, rel, cls_name, modular=False):
-    """Kullanıcının model klasörüne (addons\\models\\ ya da models\\image\\) koyduğu diffusers / modular biçimli
-    model (ör. FLUX.3 Image Klein). İNDİRİLMEZ; yalnızca klasör varsa listede görünür.
-    modular=True: yeni Modular Diffusers biçimi (modular_model_index.json) → ModularPipeline ile yüklenir."""
+    """Kullanıcının koyduğu diffusers / modular model klasörü; indirilmez, yalnızca klasör varsa listelenir."""
     try:
-        size = 0.0
-        for sub in os.listdir(folder):               # yüklenmeyen alternatif kuantizasyonları (variants/) sayma
-            if sub in ("variants", ".cache") or sub.startswith("."):
-                continue
-            pth = os.path.join(folder, sub)
-            size += (folder_size_bytes(pth) if os.path.isdir(pth) else os.path.getsize(pth)) / GB
-        size = round(size, 2) or round(folder_size_bytes(folder) / GB, 2)
+        size = modular_load_size_gb(folder) if modular else 0.0
+        if not size:
+            for sub in os.listdir(folder):
+                if sub in ("variants", ".cache") or sub.startswith("."):
+                    continue
+                pth = os.path.join(folder, sub)
+                size += (folder_size_bytes(pth) if os.path.isdir(pth) else os.path.getsize(pth)) / GB
+            size = round(size, 2) or round(folder_size_bytes(folder) / GB, 2)
     except Exception:
         size = 0.0
-    base = "Base" in cls_name                         # dağıtık (distilled) 16 adım/guidance yok; base 50 adım/3.5
-    steps = {"fast": 50, "balanced": 50, "detailed": 50, "ultra": 50} if base else \
-            {"fast": 8, "balanced": 12, "detailed": 16, "ultra": 16}      # distilled ~16 adım için tasarlı
+    rec, guidance = None, None
+    try:
+        with open(os.path.join(folder, "config.json"), encoding="utf-8") as f:
+            smp = (json.load(f) or {}).get("sampler") or {}
+        rec, guidance = smp.get("steps"), smp.get("guidance")
+    except Exception:
+        pass
+    distilled = "Distilled" in cls_name or (rec is not None and guidance is None and rec <= 24)
+    base = not distilled
+    n = int(rec or (50 if base else 16))
+    steps = {"fast": max(20, round(n * 0.56)), "balanced": round(n * 0.72), "detailed": n, "ultra": n} if base \
+        else {"fast": max(4, n // 2), "balanced": max(6, round(n * 0.75)), "detailed": n, "ultra": n}
     return {
-        "key": CUSTOM_PREFIX + rel, "name": os.path.basename(folder.rstrip("/\\")) or rel, "family": "flow",
+        "key": CUSTOM_PREFIX + rel, "name": os.path.basename(folder.rstrip("/\\")) or rel,
+        "family": "flux3" if "Flux3" in cls_name else "flow",
         "custom": True, "diffusers_dir": True, "modular": modular, "class_name": cls_name, "file": folder,
         "repo": None, "variant": None, "license": "—", "desc": "desc_custom", "dtype": "bf16", "base_px": 1024,
-        "steps": steps, "cfg": bool(base), "neg": False, "fixed_cfg": 3.5 if base else None,
+        "steps": steps, "cfg": False, "neg": False, "fixed_cfg": float(guidance or 3.5) if base else None,
+        "distilled": distilled,
         "prompt_style": "natural", "vram_full": 48.0, "vram_offload": 6.0, "samplers": False, "img2img": None,
         "min_refine": 3, "detail_strength": {"face": 0.35, "hand": 0.4}, "hires_strength": 0.35,
         "hires_max_mp": 2.4, "ignore": [], "load_kwargs": {}, "size_gb": size, "models_root": paths.models,
@@ -6312,14 +6199,12 @@ def refresh_custom_models(paths):
         del IMAGE_MODEL_BY_KEY[k]
     for m in found:
         IMAGE_MODEL_BY_KEY[m["key"]] = m
+    sync_train_bases(found)
     return found, skipped
 
 
 def custom_config_dir(models_root, family):
-    """
-    Tek dosyalık modeli açmak için gereken ayar dosyaları (model ağırlığı değil): aynı mimarideki programın modeli
-    kuruluysa onun klasörü, değilse küçük ayar paketi (models\\configs\\<mimari>). İkisi de yoksa None.
-    """
+    """Tek dosyalık modeli açmak için gereken ayar dosyaları"""
     base = IMAGE_MODEL_BY_KEY[family]
     if is_image_model_installed(models_root, base):
         return image_model_dir(models_root, base)
@@ -6437,8 +6322,7 @@ def trash_dir(paths):
 
 
 def _move_to_trash(src, dst, tries=6):
-    """Windows'ta yeni silinen LoRA dosyası motor tarafından bellek-eşlemeli (mmap) açık olabilir: taşıma
-    'kullanımda' hatası verir. Çöp toplama + GPU bellek boşaltma ile birkaç kez dener."""
+    """Dosyayı taşır; Windows'ta mmap ile açık kalan dosya için birkaç kez dener."""
     import gc
     last = None
     for i in range(tries):
@@ -6458,9 +6342,7 @@ def _move_to_trash(src, dst, tries=6):
 
 
 def trash_own_item(paths, item):
-    """Bir LoRA'yı ya da kelime kartını kalıcı silmez: loras\\.trash\\<tarih-saat>\\ içine taşır (LoRA ise bilgi
-    dosyası ve örnek görselleriyle). Hem programın ürettiği (own) hem de kullanıcının eklediği (external) LoRA'lar
-    için çalışır. Dönüş: (klasör, taşınanlar)."""
+    """Bir LoRA'yı ya da kelime kartını kalıcı silmez: loras\\.trash\\<tarih-saat>\\ içine taşır"""
     d = os.path.join(trash_dir(paths), time.strftime("%Y%m%d-%H%M%S"))
     n = 2
     while os.path.exists(d):
@@ -6495,9 +6377,7 @@ def lora_trigger_text(item):
     return (item.get("trigger") or "").strip() if item.get("origin") in ("own", "network") else ""
 
 
-# =============================================================================
 # Görselleri otomatik okuma (açıklama yazma) — Florence-2 (Microsoft, MIT), transformers'ın kendi sürümü
-# =============================================================================
 CAPTIONER = {"key": "florence2_base_ft", "name": "Florence-2 base (Microsoft)", "repo": "florence-community/Florence-2-base-ft",
              "size": "~0.5–0.9 GB", "size_gb": 0.9, "license": "MIT", "desc": "desc_captioner"}
 CAPTION_TASK = "<DETAILED_CAPTION>"
@@ -6636,9 +6516,7 @@ def caption_dataset(paths, slug, caption_fn, overwrite=False, progress_cb=None, 
     return st
 
 
-# =============================================================================
 # Stil kartı (hafif mod): görsellerin ORTAK tarzını kelimelere döker — kimlik/kişi değil, tarz
-# =============================================================================
 STYLE_WORDS = [
     "watercolor", "oil painting", "acrylic", "gouache", "pastel", "charcoal", "pencil", "sketch", "ink", "line art",
     "lineart", "manga", "anime", "comic", "cartoon", "cel shading", "pixel art", "3d render", "low poly", "vector",
@@ -6824,9 +6702,7 @@ def save_style_card(paths, name, tag, card, dataset_slug, n_images):
     return save_card(paths, name, tag, card, dataset_slug, n_images, "style")
 
 
-# =============================================================================
 # Ödül / ceza: kullanıcı puanları (👍/👎) ve basit otomatik hakem
-# =============================================================================
 PERSON_WORDS = re.compile(r"\b(woman|women|man|men|girl|boy|person|people|portrait|face|faces|hand|hands|child|"
                           r"kid|lady|guy|couple|family|selfie|character|warrior|knight|dancer|model)\b", re.I)
 
@@ -6892,10 +6768,7 @@ def feedback_training_data(paths, model_key="sd15", max_pairs_per_prompt=4):
 
 
 def judge_image(models_root, img, prompt=""):
-    """
-    Basit otomatik hakem (0–1). Yüz netliği (YuNet güveni), el algısı, keskinlik ve pozlamaya bakar.
-    Kesin bir kalite ölçüsü DEĞİLDİR: bariz hataları (bozuk yüz, bulanık, kapkara) cezalandırmak içindir.
-    """
+    """Basit otomatik hakem (0–1)."""
     import numpy as np
     import cv2
     rgb = np.ascontiguousarray(np.asarray(img.convert("RGB")))
@@ -6957,17 +6830,9 @@ DEFAULT_SELF_PROMPTS = [
 ]
 
 
-# =============================================================================
-# LoRA eğitimi (SD 1.5) — stil öğrenme (normal eğitim) ve ödül/ceza (Diffusion-DPO)
-#   4 GB VRAM'e sığacak şekilde: görüntü kodları ve metin gömmeleri önceden hesaplanır, VAE ve metin
-#   kodlayıcı RAM'e alınır; UNet fp16 + gradyan kontrol noktaları; LoRA ağırlıkları fp32.
-#   DPO bellek dostu uygulanır: önce gradyansız ileri geçişlerle katsayı bulunur, sonra kazanan ve
-#   kaybeden için AYRI geri yayılım yapılır (tek seferde ikisini tutmak gerekmez).
-# =============================================================================
+# LoRA eğitimi (SD 1.5) — stil öğrenme (normal eğitim) ve ödül/ceza
 TRAIN_BASES = ("sd15", "sdxl", "flux2_klein_4b", "zimage_turbo")
-# Eğitim modelleri. vram: güvenli çalışması için gereken en az VRAM (GB). FLUX.2 ve Z-Image, LoRA'yı damıtılmış
-# (hızlı) modelde değil, aynı ailenin damıtılmamış "base" modelinde eğitir; eğitilen LoRA hızlı modelde kullanılır.
-# Base modelden yalnızca dönüştürücü (transformer) indirilir; VAE, metin kodlayıcı ve sözlük kurulu modelden alınır.
+# Eğitim modelleri.
 TRAIN_SPECS = {
     "sd15": {"vram": 3.5, "res": 512, "fallback": (384,), "cpu_ok": True, "ram": 8},
     "sdxl": {"vram": 10.0, "res": 1024, "fallback": (768, 512), "cpu_ok": False, "ram": 16, "res_swap": 768},
@@ -6980,14 +6845,44 @@ TRAIN_SPECS = {
 }
 
 
+FLUX3_TRAIN_SPEC = {"vram": 16.0, "res": 512, "fallback": (384,), "cpu_ok": False, "ram": 24, "sample_steps": 20,
+                    "sample_cfg": 3.5}
+_STATIC_TRAIN_BASES = TRAIN_BASES
+
 SWAP_MIN_VRAM = 3.5           # RAM destekli eğitim için en az VRAM (4 GB kartlar)
 
 
+def is_flux3_model(model):
+    return bool(model) and bool(model.get("modular")) and "Flux3" in str(model.get("class_name") or "")
+
+
+def sync_train_bases(models):
+    """Klasörde bulunan FLUX.3 base modellerini eğitim listesine ekler (damıtılmış olanlar eklenmez)."""
+    global TRAIN_BASES
+    for k in [k for k in TRAIN_SPECS if k.startswith(CUSTOM_PREFIX)]:
+        TRAIN_SPECS.pop(k, None)
+        TRAIN_SUFFIX.pop(k, None)
+    extra = []
+    for m in models:
+        if is_flux3_model(m) and not m.get("distilled"):
+            TRAIN_SPECS[m["key"]] = dict(FLUX3_TRAIN_SPEC)
+            TRAIN_SUFFIX[m["key"]] = "flux3"
+            extra.append(m["key"])
+    TRAIN_BASES = _STATIC_TRAIN_BASES + tuple(extra)
+    return TRAIN_BASES
+
+
+def train_lora_base(key):
+    """Eğitilen LoRA'nın kayıtlı mimarisi: FLUX.3 klasör modelleri için ortak 'flux3'."""
+    return "flux3" if is_flux3_model(IMAGE_MODEL_BY_KEY.get(key)) else key
+
+
+def train_note_key(key):
+    return "flux3" if is_flux3_model(IMAGE_MODEL_BY_KEY.get(key)) else key
+
+
 def train_ready(hw, key):
-    """
-    (uygun_mu, durum) — durum: '' (tamamen ekran kartında) | 'swap' (RAM destekli, yavaş) |
-    'vram' (NVIDIA GPU yok ya da 3.5 GB'tan az) | 'ram' (RAM yetmez).
-    """
+    """(uygun_mu, durum): '' | 'swap' | 'vram' | 'ram'."""
     sp = TRAIN_SPECS[key]
     if sp["cpu_ok"]:
         return True, ""
@@ -7067,23 +6962,21 @@ def make_trainer(paths, key, device, rank, lr, resolution=None):
         return LoraTrainer(path, model, device, rank=rank, lr=lr, resolution=resolution)
     if key == "sdxl":
         return SDXLLoraTrainer(path, model, device, rank=rank, lr=lr, resolution=resolution)
+    if is_flux3_model(model):
+        return Flux3LoraTrainer(path, path, model, device, rank=rank, lr=lr, resolution=resolution)
     return FlowLoraTrainer(path, train_base_dir(paths.models, key), model, device, rank=rank, lr=lr,
                            resolution=resolution)
 STYLE_RANK, PREF_RANK = 16, 8
 STYLE_LR, PREF_LR = 1e-4, 1e-5
 
-# Ne öğretiliyor? Her tür kendi ayarlarıyla eğitilir:
-#   views: görselin hangi kesitleri öğretilir — "c" orta kare, "a"/"b" geniş/uzun görselin iki ucu, "f" aynalı orta
-#   (şehir/mekân görüntülerinde yazılar ve trafik yönü ters dönmesin diye ayna yok; geniş video karelerinden
-#   iki uç kesit de alınır. Konu/nesnede logo ve asimetrik detaylar bozulmasın diye ayna yok.)
+# Ne öğretiliyor?
 LEARN_KINDS = ("style", "place", "subject", "anatomy", "face")
 LEARN_PRESETS = {
     "style":   {"icon": "🎨", "rank": 16, "lr": 1e-4, "noise_offset": 0.05, "views": ("c", "f")},
     "place":   {"icon": "🏙️", "rank": 16, "lr": 1e-4, "noise_offset": 0.03, "views": ("c", "a", "b")},
     "subject": {"icon": "🧸", "rank": 16, "lr": 1e-4, "noise_offset": 0.0, "views": ("c",)},
     "anatomy": {"icon": "🧍", "rank": 16, "lr": 5e-5, "noise_offset": 0.0, "views": ("c", "f")},
-    # yüz: her görselden yalnızca en büyük yüz (saçla birlikte) kesilir; ayna yok (ben, saç ayrımı gibi
-    # asimetrik ayrıntılar kimliğin parçası)
+    # yüz: her görselden yalnızca en büyük yüz (saçla birlikte) kesilir; ayna yok
     "face":    {"icon": "👤", "rank": 16, "lr": 1e-4, "noise_offset": 0.0, "views": ("face",)},
 }
 FACE_PROMPT = "close-up face portrait"
@@ -7104,11 +6997,7 @@ def find_people(models_root, img):
 
 
 def hide_people(img, faces, body_weight=None):
-    """
-    Mekân eğitimi için: yüzleri tanınmayacak biçimde bulanıklaştırır ve bir ağırlık haritası döndürür.
-    Yüz (saç/çene payıyla) = 0 → hiç öğretilmez (bulanık yüz de öğretilmez); yüzden tahmin edilen gövde = 0.35 →
-    insanlar az öğretilir; geri kalan çevre = 1 → asıl öğretilen.
-    """
+    """Mekân eğitimi için: yüzleri tanınmayacak biçimde bulanıklaştırır ve bir ağırlık haritası döndürür."""
     import numpy as np
     from PIL import ImageFilter
     W, H = img.size
@@ -7133,8 +7022,7 @@ def hide_people(img, faces, body_weight=None):
 
 
 def face_crop(img, box):
-    """Yüz modu: yüzü saç ve çeneyle birlikte kare olarak keser. Dönüş: (kesit, ağırlık haritası) — yüz+saç 1,
-    geri kalan (arka plan, boyun, kıyafet) FACE_BG_WEIGHT; yani yalnızca yüz okunur."""
+    """Yüz modu: yüzü saç ve çeneyle birlikte kare olarak keser."""
     import numpy as np
     W, H = img.size
     x, y, w, h = box
@@ -7168,11 +7056,7 @@ class TrainVramError(RuntimeError):
 
 
 def pick_lora_path(d, name, slug, learn, rank, base="sd15"):
-    """
-    Eğitimin kaydedileceği dosya. Aynı veri seti + tür + ayarla eğitilmiş bir LoRA varsa ondan devam edilir;
-    yoksa ilk BOŞ ad seçilir (ad, ad_place, ad_place_2 …). Başka bir eğitime ait LoRA asla ezilmez.
-    Dönüş: (yol, önceki_bilgi — devam edilecekse dolu, değilse {}).
-    """
+    """Eğitimin kaydedileceği dosya."""
     cands = [name, f"{name}_{learn}"] + [f"{name}_{learn}_{i}" for i in range(2, 100)]
     free = None
     for c in cands:
@@ -7222,8 +7106,7 @@ def ascii_name(text, maxlen=40):
 
 
 def ascii_trigger(tag, learn="style"):
-    """Metin kodlayıcının iyi anladığı ASCII tetikleyici: stil için 'manga_tarzi style', diğerleri için
-    'istanbul_sokak' (bilinen kelimeler — 'istanbul' gibi — modelin önceki bilgisini de kullanır)."""
+    """Metin kodlayıcının iyi anladığı ASCII tetikleyici: stil için 'manga_tarzi style'"""
     s = ascii_name(tag)
     return s + " style" if learn == "style" else s
 
@@ -7249,8 +7132,7 @@ def tensor_nbytes(obj):
 
 class LoraTrainer:
     def _cache_emb(self, text, emb, force=False):
-        """Metin kodunu önbelleğe alır — toplam boyut sınırı aşılmadıkça (boş metin ve ilk metinler hep alınır:
-        örnek görsel üretirken metin kodlayıcı silinmiş olabilir)."""
+        """Metin kodunu önbelleğe alır — toplam boyut sınırı aşılmadıkça"""
         used = getattr(self, "_emb_cache_bytes", 0)
         b = tensor_nbytes(emb)
         if force or text == "" or len(self._emb_cache) < 2 or used + b <= EMB_CACHE_BYTES:
@@ -7328,8 +7210,7 @@ class LoraTrainer:
         return nw, nh, left, top
 
     def _prep(self, img, view="c"):
-        """Kısa kenar eğitim boyutuna ölçeklenir, kare kesit alınır. view: c=orta, a=sol/üst uç, b=sağ/alt uç,
-        f=aynalanmış orta."""
+        """Kısa kenar eğitim boyutuna ölçeklenir, kare kesit alınır."""
         import numpy as np
         from PIL import Image
         torch = self.torch
@@ -7351,8 +7232,7 @@ class LoraTrainer:
         return self._prep(shown, view), self._prep_weight(wmap, view)
 
     def _prep_weight(self, wmap, view="c"):
-        """Ağırlık haritasını görselle AYNI ölçek/kesit/aynayla dönüştürüp gizli uzay boyutuna (SD 1.5'te 1/8) indirir.
-        Küçültmede en düşük değer alınır: yüzün bir pikseli bile düşen hücre tamamen öğretimden çıkar."""
+        """Ağırlık haritasını görselle aynı ölçek/kesitle gizli uzay boyutuna indirir."""
         import numpy as np
         from PIL import Image
         torch = self.torch
@@ -7368,10 +7248,7 @@ class LoraTrainer:
         return torch.from_numpy(np.ascontiguousarray(m)).view(1, 1, n, n).to(torch.float16)
 
     def encode_images(self, imgs, progress_cb=None, abort_event=None, skip_bad=False, with_weights=False):
-        """imgs: PIL görselleri, dosya yolları, (yol|PIL, kesit) ya da (yol|PIL, kesit, insanlar) üçlüleri.
-        'insanlar' verilirse yüzler bulanıklaştırılır ve ağırlık haritası üretilir (bkz. hide_people).
-        Yollar tek tek açılır (bellekte hepsi tutulmaz). skip_bad=True ise açılamayanlar için None döner.
-        with_weights=True ise (gizli_kodlar, ağırlıklar) döner; ağırlığı olmayanlar için None."""
+        """imgs: PIL görselleri, dosya yolları, (yol|PIL, kesit) ya da (yol|PIL, kesit, insanlar) üçlüleri."""
         from PIL import Image
         torch = self.torch
         out, weights = [], []
@@ -7497,8 +7374,7 @@ class LoraTrainer:
 
     # normal eğitim adımı (stil öğrenme, 👍'lenen tek görseller)
     def step_sft(self, lat, emb, noise=None, t=None, weight=None):
-        """Normal eğitim adımı. weight: (1,1,h,w) ağırlık haritası — 0 olan yerler (ör. gizlenen yüzler) hiç
-        öğretilmez, düşük olanlar (ör. insanlar) daha az öğretilir; böylece mekânda çevre öne çıkar."""
+        """Normal eğitim adımı."""
         torch = self.torch
         lat = lat.to(self.device, self.wdtype)
         emb = emb.to(self.device, self.wdtype)
@@ -7630,13 +7506,7 @@ class LoraTrainer:
 
 
 class ParamSwapper:
-    """
-    RAM destekli çalıştırma ("blok takası"): modelin donmuş ağırlıkları RAM'de durur; bir parça (blok) çalışacağı
-    an ekran kartına kopyalanır, iş bitince RAM'deki kopyasına geri bağlanır. Eğitilen LoRA ağırlıkları, tamponlar ve
-    küçük parçalar hep ekran kartında kalır. Ekran kartında yer kaldıkça baştan itibaren parçalar kalıcı tutulur
-    (kart büyüdükçe hızlanır). Geri yayılım (backward), ileri geçişte kopyalanan GPU tensörlerini kullanır; gradyan
-    kontrol noktaları (checkpointing) her bloğu geri yayılımda yeniden çalıştırdığında kanca yeniden kopyalar.
-    """
+    """RAM destekli çalıştırma (blok takası): donmuş ağırlıklar RAM'de durur, sırası gelince GPU'ya kopyalanır."""
     SMALL = 32 * MB              # bundan küçük parçalar her zaman ekran kartında
     MAX_UNIT = 400 * MB          # bundan büyük parçalar alt parçalarına bölünür
 
@@ -7678,8 +7548,7 @@ class ParamSwapper:
 
         walk(model)
         if pin:
-            # Sabitlenmiş (pinned) bellek kopyayı hızlandırır ama Windows onu diske yazamaz; büyükse Windows diğer
-            # her şeyi sayfa dosyasına iter. Bu yüzden yalnızca RAM'in küçük bir payıysa kullanılır.
+            # Sabitlenmiş (pinned) bellek kopyayı hızlandırır ama Windows onu diske yazamaz
             total = sum(sum(p.numel() * p.element_size() for p in ps) for _m, ps in units)
             pin = (total - budget_bytes) < ram_total_gb() * GB * 0.20
         for b in model.buffers():
@@ -7998,12 +7867,7 @@ class SDXLLoraTrainer(LoraTrainer):
 
 
 class FlowLoraTrainer(LoraTrainer):
-    """
-    Akış eşleştirmeli (flow matching) DiT modelleri için LoRA eğitimi: FLUX.2 [klein] 4B ve Z-Image.
-    Dönüştürücü base (damıtılmamış) modelden, VAE / metin kodlayıcı / sözlük kurulu (hızlı) modelden alınır.
-    Bellek sırası: önce görseller (VAE), sonra metinler (metin kodlayıcı; iş bitince bellekten tamamen silinir),
-    en son dönüştürücü GPU'ya alınır — 12 GB'ta FLUX.2 eğitimi böyle sığar.
-    """
+    """Akış eşleştirmeli (flow matching) DiT modelleri için LoRA eğitimi: FLUX.2 [klein] 4B ve Z-Image."""
 
     def __init__(self, model_path, base_dir, model, device, rank=STYLE_RANK, lr=STYLE_LR, resolution=None):
         torch = import_torch()
@@ -8149,8 +8013,7 @@ class FlowLoraTrainer(LoraTrainer):
             self._te_off(sw)
 
     def encode_texts(self, texts, progress_cb=None, sink=None):
-        """Tüm metinler (ve örnek görselin boş negatif metni) kodlanır; sonra metin kodlayıcı bellekten silinir.
-        sink(i, kod) verilirse kodlar listede biriktirilmez."""
+        """Tüm metinler (ve örnek görselin boş negatif metni) kodlanır; sonra metin kodlayıcı bellekten silinir."""
         sw = self._te_on_device()
         try:
             out = []
@@ -8333,12 +8196,254 @@ class FlowLoraTrainer(LoraTrainer):
         free_gpu_memory()
 
 
+def flux3_recipe(folder):
+    """config.json'daki FLUX.3 örnekleme/kodlama ayarları (yoksa resmi varsayılanlar)."""
+    out = {"shift": 6.93, "rope": 0.5, "layers": (4, 8, 12, 16, 20, 24, 28, 32), "pad": 80}
+    try:
+        with open(os.path.join(folder, "config.json"), encoding="utf-8") as f:
+            c = json.load(f) or {}
+        out["shift"] = float((c.get("sampler") or {}).get("alpha") or out["shift"])
+        out["rope"] = float((c.get("dit") or {}).get("image_rope_scale") or out["rope"])
+        te = c.get("text_encoder") or {}
+        if te.get("layers"):
+            out["layers"] = tuple(int(x) for x in te["layers"])
+        out["pad"] = int(te.get("pad_multiple") or out["pad"])
+    except Exception:
+        pass
+    return out
+
+
+def flux3_patchify(lat):
+    b, c, h, w = lat.shape
+    lat = lat.view(b, c, h // 2, 2, w // 2, 2).permute(0, 1, 3, 5, 2, 4)
+    return lat.reshape(b, c * 4, h // 2, w // 2)
+
+
+def flux3_image_ids(h, w, rope_scale=0.5):
+    torch = import_torch()
+    ids = torch.cartesian_prod(torch.arange(1), torch.arange(h), torch.arange(w), torch.tensor([0])).to(torch.float32)
+    ids[:, 1:3] = ids[:, 1:3] * rope_scale
+    return ids
+
+
+def flux3_text_ids(seq_len):
+    torch = import_torch()
+    return torch.cartesian_prod(torch.arange(1), torch.arange(1), torch.arange(1),
+                                torch.arange(int(seq_len))).to(torch.float32)
+
+
+def flux3_prompt_embeds(text_encoder, tokenizer, prompt, device, max_len=8192, pad=80,
+                        layers=(4, 8, 12, 16, 20, 24, 28, 32)):
+    """Qwen3-VL ara katmanları üst üste: (1, uzunluk, katman×boyut); pencere pad katına sağdan doldurulur."""
+    torch = import_torch()
+    text = tokenizer.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False,
+                                         add_generation_prompt=True)
+    real = tokenizer.tokenizer(text, return_tensors="pt", truncation=True, max_length=max_len)["input_ids"].shape[1]
+    length = min(math.ceil(real / pad) * pad, max_len)
+    enc = tokenizer.tokenizer(text, return_tensors="pt", padding="max_length", padding_side="right", truncation=True,
+                              max_length=length)
+    ids, mask = enc["input_ids"].to(device), enc["attention_mask"].to(device)
+    pos = torch.arange(length, device=device)[None].masked_fill(mask == 0, 1)
+    out = text_encoder(input_ids=ids, attention_mask=mask, position_ids=pos, output_hidden_states=True, use_cache=False)
+    hs = torch.stack([out.hidden_states[k] for k in layers], dim=1).to(dtype=text_encoder.dtype, device=device)
+    b, n, ln, d = hs.shape
+    return hs.permute(0, 2, 1, 3).reshape(b, ln, n * d)
+
+
+class Flux3LoraTrainer(FlowLoraTrainer):
+    """FLUX.3 [klein] base LoRA eğitimi; dönüştürücü metinler kodlanıp metin kodlayıcı silindikten sonra yüklenir."""
+    TARGETS = ["to_q", "to_k", "to_v", "to_out.0", "ff.linear_in", "ff.linear_out"]
+    MAX_TOKENS = 512
+
+    def __init__(self, model_path, base_dir, model, device, rank=STYLE_RANK, lr=STYLE_LR, resolution=None):
+        torch = import_torch()
+        import contextlib
+        import transformers
+        from diffusers import AutoencoderKLFlux2
+        from peft import LoraConfig
+        self.torch, self._ctx = torch, contextlib
+        self.key = model["key"]
+        self.flux = False
+        self.folder = model_path
+        self.device = torch.device(device)
+        self.on_gpu = self.device.type == "cuda"
+        self.wdtype = torch.bfloat16 if self.on_gpu else torch.float32
+        self.res = max(64, int(resolution or TRAIN_SPECS[self.key]["res"]) // 16 * 16)
+        rc = flux3_recipe(model_path)
+        self.shift, self.rope_scale, self.layers, self.pad = rc["shift"], rc["rope"], rc["layers"], rc["pad"]
+        comps = modular_component_dirs(model_path)
+        self._tdir = comps.get("transformer", "transformer")
+        self.tokenizer = _text_only_processor(model_path, comps.get("tokenizer", "text_encoder"))
+        self.text_encoder = transformers.Qwen3VLForConditionalGeneration.from_pretrained(
+            model_path, subfolder=comps.get("text_encoder", "text_encoder"), dtype=self.wdtype, local_files_only=True)
+        self.vae = AutoencoderKLFlux2.from_pretrained(model_path, subfolder=comps.get("vae", "vae"),
+                                                      torch_dtype=torch.float32, local_files_only=True)
+        for m in (self.text_encoder, self.vae):
+            m.requires_grad_(False)
+        self.lora_config = LoraConfig(r=rank, lora_alpha=rank, init_lora_weights="gaussian", target_modules=self.TARGETS)
+        self.lr = lr
+        self.transformer = None
+        self.params, self.opt = [], None
+        self._resume_sd = None
+        self._spipe = None
+        self._on_device = False
+        self.swapper = None
+        self.swap_info = None
+        self.reserve = int(2.0 * GB)
+        self.scaler = None
+        self.pred_type = "flow"
+        self.steps = 0
+        self._emb_cache = {}
+        self.noise_offset = 0.0
+        self.vae_scale = 2 ** (len(self.vae.config.block_out_channels) - 1) * 2
+        from diffusers.modular_pipelines import Flux3ModularPipeline
+        self._pipe_cls = Flux3ModularPipeline
+
+    def _load_transformer(self):
+        from diffusers import Flux3Transformer2DModel
+        from peft import set_peft_model_state_dict
+        torch = self.torch
+        tr = Flux3Transformer2DModel.from_pretrained(self.folder, subfolder=self._tdir, torch_dtype=self.wdtype,
+                                                     local_files_only=True)
+        tr.requires_grad_(False)
+        tr.add_adapter(self.lora_config)
+        if self._resume_sd is not None:
+            set_peft_model_state_dict(tr, self._resume_sd, adapter_name="default")
+            self._resume_sd = None
+        for p in tr.parameters():
+            if p.requires_grad:
+                p.data = p.data.float()
+        self.params = [p for p in tr.parameters() if p.requires_grad]
+        try:
+            tr.enable_gradient_checkpointing()
+        except Exception:
+            pass
+        tr.train()
+        self.transformer = tr
+        self.opt = torch.optim.AdamW(self.params, lr=self.lr, weight_decay=1e-2)
+
+    def _ensure_transformer(self):
+        if self.transformer is None:
+            if self.text_encoder is not None:
+                self.text_encoder = None
+                free_gpu_memory()
+            self._load_transformer()
+        FlowLoraTrainer._ensure_transformer(self)
+
+    def _encode_latent(self, x):
+        torch = self.torch
+        vae = self.vae
+        lat = vae.encode(x.to(self.device, vae.dtype)).latent_dist.mode()
+        lat = flux3_patchify(lat)
+        mean = vae.bn.running_mean.view(1, -1, 1, 1).to(lat.device, lat.dtype)
+        std = torch.sqrt(vae.bn.running_var.view(1, -1, 1, 1) + vae.config.batch_norm_eps).to(lat.device, lat.dtype)
+        return ((lat - mean) / std).to(self.wdtype)
+
+    def _encode_text_on_device(self, text):
+        torch = self.torch
+        if text in self._emb_cache:
+            return self._emb_cache[text]
+        with torch.no_grad():
+            emb = flux3_prompt_embeds(self.text_encoder, self.tokenizer, text, self.device, max_len=self.MAX_TOKENS,
+                                      pad=self.pad, layers=self.layers)
+        emb = emb.to("cpu", self.wdtype)
+        self._cache_emb(text, emb)
+        return emb
+
+    def _sigmas(self, n, seq_len):
+        torch = self.torch
+        u = torch.sigmoid(torch.randn(n, device=self.device)).clamp(1e-4, 1 - 1e-4)
+        return (self.shift * u / (1.0 + (self.shift - 1.0) * u)).clamp(1e-3, 1.0)
+
+    def _predict(self, noisy, sigma, emb):
+        b, c, h, w = noisy.shape
+        tokens = noisy.flatten(2).transpose(1, 2).to(self.wdtype)
+        txt = emb.to(self.device, self.wdtype)
+        if txt.dim() == 2:
+            txt = txt.unsqueeze(0)
+        if txt.shape[0] != b:
+            txt = txt.expand(b, -1, -1)
+        img_ids = flux3_image_ids(h, w, self.rope_scale).to(self.device)
+        txt_ids = flux3_text_ids(txt.shape[1]).to(self.device)
+        out = self.transformer(hidden_states=tokens, encoder_hidden_states=txt, timestep=sigma.to(self.wdtype),
+                               img_ids=img_ids, txt_ids=txt_ids, return_dict=False)[0]
+        return out.transpose(1, 2).reshape(b, c, h, w)
+
+    def lora_state(self):
+        from peft.utils import get_peft_model_state_dict
+        if self.transformer is None:
+            raise RuntimeError("transformer not loaded")
+        return get_peft_model_state_dict(self.transformer)
+
+    def load_state(self, path):
+        from safetensors.torch import load_file
+        sd = load_file(path)
+        sd = {k[len("transformer."):]: v for k, v in sd.items() if k.startswith("transformer.")}
+        if not sd:
+            raise RuntimeError("no transformer LoRA weights: " + os.path.basename(path))
+        if self.transformer is None:
+            self._resume_sd = sd
+            return None
+        return FlowLoraTrainer.load_state(self, path)
+
+    def _sample_pipe(self):
+        if self._spipe is None:
+            from diffusers import ModularPipeline
+            pipe = ModularPipeline.from_pretrained(self.folder, local_files_only=True)
+            strip_prompt_upsampler(pipe)
+            for blocks in (getattr(pipe, "blocks", None), getattr(pipe, "_blocks", None)):
+                subs = getattr(blocks, "sub_blocks", None)
+                if subs is not None and "text_encoder" in subs:
+                    subs.pop("text_encoder")
+            dev = self.device
+            pipe.__class__ = type("AilsFlux3Sample", (type(pipe),), {"_execution_device": property(lambda _s: dev)})
+            self._spipe = pipe
+        return self._spipe
+
+    def sample(self, prompt, negative="", seed=1234, steps=None, cfg=None, size=None):
+        torch = self.torch
+        sp = TRAIN_SPECS.get(self.key) or FLUX3_TRAIN_SPEC
+        steps = int(steps or sp["sample_steps"])
+        cfg = float(sp["sample_cfg"] if cfg is None else cfg)
+        pos = self.encode_text(prompt)
+        neg = self.encode_text(negative or "")
+        self._ensure_transformer()
+        pipe = self._sample_pipe()
+        pipe.update_components(transformer=self.transformer, vae=self.vae)
+        g0 = getattr(pipe, "guider", None)
+        if g0 is not None and abs(float(getattr(g0, "guidance_scale", cfg)) - cfg) > 1e-6:
+            pipe.update_components(guider=g0.new(guidance_scale=cfg))
+        size = int(size or self.res) // 16 * 16
+        ab = getattr(self, "abort_event", None)
+
+        def _pre(_m, _a, _k):
+            if ab is not None and ab.is_set():
+                raise AbortedError("user")
+
+        hook = self.transformer.register_forward_pre_hook(_pre, with_kwargs=True)
+        self.vae.to(self.device)
+        self.transformer.eval()
+        g = torch.Generator("cpu").manual_seed(int(seed))
+        try:
+            with torch.no_grad(), self._autocast():
+                out = pipe(prompt_embeds=pos.to(self.device, self.wdtype),
+                           negative_prompt_embeds=neg.to(self.device, self.wdtype), num_inference_steps=steps,
+                           height=size, width=size, generator=g, output="images")
+        finally:
+            hook.remove()
+            self.transformer.train()
+            self.vae.to("cpu")
+            free_gpu_memory()
+        return out[0] if isinstance(out, (list, tuple)) else out
+
+    def close(self):
+        self._spipe = None
+        self._resume_sd = None
+        FlowLoraTrainer.close(self)
+
+
 class TrainStore:
-    """
-    Eğitim verisi deposu (gizli kodlar, ağırlık haritaları, metin kodları). Önce RAM'de tutulur; ortak RAM bütçesi
-    dolunca sonraki öğeler diske yazılır ve eğitim sırasında tek tek okunur. Böylece binlerce görsellik veri setleri
-    RAM'i doldurmadan eğitilebilir (eskiden ilk 1000 görsel alınıyordu). Disk de dolarsa DiskFullError.
-    """
+    """Eğitim verisi deposu (gizli kodlar, ağırlık haritaları, metin kodları)."""
     MIN_FREE_GB = 2.0
 
     def __init__(self, folder, budget):
@@ -8439,8 +8544,7 @@ def _train_progress(progress_cb, clock, steps):
 
 
 def item_tags_text(item):
-    """Veri seti hazırlayıcısının yazdığı etiketler ('full body, side view, standing'): açıklamada zaten
-    geçenler tekrar eklenmez."""
+    """Veri seti hazırlayıcısının yazdığı etiketler"""
     tags = item.get("tags") or ""
     if isinstance(tags, (list, tuple)):
         tags = ", ".join(str(x) for x in tags)
@@ -8452,8 +8556,7 @@ TRAIN_SPEED_FILE = "train_speed.json"
 
 
 def record_train_speed(paths, model_key, res, sec_per_step, steps, device=""):
-    """Bu bilgisayardaki gerçek eğitim hızı (yalnızca adım süresi; hazırlık ve ara kayıtlar hariç).
-    Veri seti hazırlayıcısı eğitim süresi önerisini bununla hesaplar."""
+    """Bu bilgisayardaki gerçek eğitim hızı (yalnızca adım süresi; hazırlık ve ara kayıtlar hariç)."""
     p = os.path.join(paths.logs, TRAIN_SPEED_FILE)
     try:
         with open(p, encoding="utf-8") as f:
@@ -8477,15 +8580,7 @@ def record_train_speed(paths, model_key, res, sec_per_step, steps, device=""):
 def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sample_each=True, log_cb=None, msg=None,
                        progress_cb=None, abort_event=None, on_sample=None, model_key="sd15", resolution=None,
                        max_images=None, clock=time.time, sample_steps=20, learn=None, hide_faces=False):
-    """
-    Derin mod: veri setindeki görsellerle bir LoRA eğitir. Ne öğretildiği (learn: stil / mekân / konu / anatomi)
-    veri setinden okunur ve eğitim ayarlarını belirler. Durdurulana ya da süre dolana kadar sürer; her ara kayıtta
-    LoRA kaydedilir (istenirse örnek görsel üretilir). Aynı LoRA yeniden eğitilirse kaldığı yerden devam eder;
-    başka bir eğitime ait LoRA asla ezilmez (yeni ad alınır).
-    hide_faces (mekân / anatomi): yüzler bulanıklaştırılır ve öğretilmez. Mekânda insanlar az öğretilir (çevre öne
-    çıkar); anatomide beden tam öğretilir, yalnızca belirli bir yüz öğrenilmez.
-    progress_cb(kesir|None, adım, geçen_sn). Dönüş: bilgi sözlüğü.
-    """
+    """Derin mod: veri setindeki görsellerle bir LoRA eğitir."""
     log = log_cb or (lambda s: None)
     msg = msg or (lambda k, **kw: k)
     model = IMAGE_MODEL_BY_KEY[model_key]
@@ -8501,7 +8596,8 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
     base_name = safe_folder_name(tag, learn) + ("" if model_key == "sd15" else "_" + TRAIN_SUFFIX[model_key])
     lora_dir = own_lora_dir(paths)
     os.makedirs(lora_dir, exist_ok=True)
-    out, prev = pick_lora_path(lora_dir, base_name, slug, learn, preset["rank"], base=model_key)
+    lbase = train_lora_base(model_key)
+    out, prev = pick_lora_path(lora_dir, base_name, slug, learn, preset["rank"], base=lbase)
     name = os.path.splitext(os.path.basename(out))[0]
     hide = bool(hide_faces) and learn in ("place", "anatomy")
     face_mode = learn == "face"
@@ -8558,7 +8654,6 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
             n_with += 1
         cap = it.get("caption", "") or ""
         # Veri seti hazırlayıcısı tetik kelimeyi açıklamanın başına koymuş olabilir ("Karina woman, ...").
-        # O zaman tetiği tekrar başa EKLEME (çift trigger "Karina, Karina woman..." öğrenmeyi bozar).
         trig = "" if (trigger and cap.strip().lower().lstrip(",: ").startswith(trigger.lower())) else trigger
         text = ", ".join(x for x in (trig, cap, item_tags_text(it)) if x)
         for v in image_views(w, h, preset["views"]):
@@ -8628,7 +8723,7 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
         if sw:
             log(msg("tr_log_swap", gpu=sw[0], ram=sw[1]))
     base_steps = int(prev.get("steps", 0))
-    info = {"name": tag, "tag": tag, "trigger": trigger, "base": model_key, "type": learn, "learn": learn,
+    info = {"name": tag, "tag": tag, "trigger": trigger, "base": lbase, "type": learn, "learn": learn,
             "dataset": slug, "images": n_img, "views": len(lat_store), "rank": preset["rank"], "res": trainer.res,
             "faces_hidden": hide, "face_only": face_mode,
             "created": prev.get("created") or time.strftime("%Y-%m-%d %H:%M")}
@@ -8647,6 +8742,8 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
                 sp = os.path.join(d, "step_%06d.png" % info["steps"])
                 seed = _r.randrange(1, 2_000_000_000)
                 prompt = _r.choice(texts) if texts else sample_prompt
+                if prompt in uniq and prompt not in getattr(trainer, "_emb_cache", {prompt: 1}):
+                    trainer._cache_emb(prompt, emb_store[uniq[prompt]], force=True)
                 info["sample_seed"] = seed
                 info["sample_prompt"] = prompt
                 trainer.sample(prompt, seed=seed, steps=sample_steps).save(sp)
@@ -8722,12 +8819,7 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
 def run_preference_training(paths, hw, minutes=None, checkpoint_min=15, sample_each=True, auto_judge=True,
                             prompt_pool=None, log_cb=None, msg=None, progress_cb=None, abort_event=None, on_sample=None,
                             resolution=None, clock=time.time, gen_steps=20, judge_margin=0.05):
-    """
-    Kendi kendine öğrenme (ödül/ceza): 👍 = ödül, 👎 = ceza. Aynı prompt için 👍 ve 👎 alan görseller
-    Diffusion-DPO ile karşılaştırılır; tek kalan 👍'ler normal eğitimle pekiştirilir. Otomatik hakem açıksa
-    program aynı prompt'la iki görsel üretir, hakem puanına göre iyisini ödüllendirip kötüsünü cezalandırır.
-    Sonuç her seferinde birikerek 'ails_tercih_sd15' LoRA'sına kaydedilir.
-    """
+    """Kendi kendine öğrenme (ödül/ceza): 👍 = ödül, 👎 = ceza."""
     log = log_cb or (lambda s: None)
     msg = msg or (lambda k, **kw: k)
     model = IMAGE_MODEL_BY_KEY["sd15"]

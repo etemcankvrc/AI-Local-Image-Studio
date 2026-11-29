@@ -592,6 +592,7 @@
   "v2_base_note_sdxl": "1024 px'te eğitir. LoRA, SDXL ve kendi eklediğin SDXL modelleriyle çalışır.",
   "v2_base_note_flux2_klein_4b": "FLUX.2 [klein] base 4B üzerinde eğitir (bir kez indirilir, ~7.8 GB, Apache-2.0); LoRA hızlı FLUX.2 [klein] 4B ile kullanılır.",
   "v2_base_note_zimage_turbo": "Z-Image base üzerinde eğitir (bir kez indirilir, ~12.3 GB, Apache-2.0); LoRA Z-Image-Turbo ile kullanılır (etkisi zayıfsa gücünü 1.2–1.5 yap).",
+  "v2_base_note_flux3": "Bilgisayarındaki FLUX.3 [klein] base klasöründe eğitir (hiçbir şey indirilmez); LoRA FLUX.3 [klein] base ve hızlı FLUX.3 [klein] ile çalışır.",
   "v2_base_vram": "⛔ {name} eğitimi en az {need:.1f} GB VRAM'li bir NVIDIA ekran kartı ister (bu bilgisayar: {have:.1f} GB).",
   "v2_base_vram_q": "{name} eğitimi en az {need:.1f} GB belleği olan bir NVIDIA ekran kartı ister; bu bilgisayarda {have:.1f} GB var.\n\nBurada çalışmayacağı için başlatılmadı. SD 1.5'i seç (işlemcide de çalışır) — ya da NVIDIA kartı olan bir bilgisayarda eğitip LoRA dosyasını loras klasörüne kopyala.",
   "train_base_item": "{name} — yalnızca eğitim için (dönüştürücü), {lic}",

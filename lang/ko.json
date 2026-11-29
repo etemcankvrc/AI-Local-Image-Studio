@@ -592,6 +592,7 @@
   "v2_base_note_sdxl": "1024px로 학습합니다. LoRA는 SDXL과 직접 추가한 SDXL 모델에서 작동합니다.",
   "v2_base_note_flux2_klein_4b": "FLUX.2 [klein] base 4B로 학습합니다 (한 번 다운로드, 약 7.8GB, Apache-2.0). LoRA는 빠른 FLUX.2 [klein] 4B에서 사용합니다.",
   "v2_base_note_zimage_turbo": "Z-Image base로 학습합니다 (한 번 다운로드, 약 12.3GB, Apache-2.0). LoRA는 Z-Image-Turbo에서 사용합니다 (효과가 약하면 강도를 1.2–1.5로).",
+  "v2_base_note_flux3": "PC에 있는 FLUX.3 [klein] base 폴더로 학습합니다 (다운로드 없음). LoRA는 FLUX.3 [klein] base와 빠른 FLUX.3 [klein]에서 작동합니다.",
   "v2_base_vram": "⛔ {name} 학습에는 VRAM {need:.1f}GB 이상인 NVIDIA 그래픽카드가 필요합니다 (이 PC: {have:.1f}GB).",
   "v2_base_vram_q": "{name} 학습에는 메모리 {need:.1f}GB 이상인 NVIDIA 그래픽카드가 필요하지만 이 PC에는 {have:.1f}GB가 있습니다.\n\n여기서는 실행되지 않으므로 시작하지 않습니다. SD 1.5를 선택하거나(CPU에서도 작동) NVIDIA 그래픽카드가 있는 PC에서 학습한 뒤 LoRA 파일을 loras 폴더로 복사하세요.",
   "train_base_item": "{name} — 학습 전용 (트랜스포머), {lic}",

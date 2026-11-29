@@ -5,6 +5,32 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.8
+
+- **FLUX.3 `apply_chat_template` crash: real cause found and fixed.** FLUX.3's Qwen3-VL processor needs
+  `torchvision`, which the app's engine doesn't install, so the processor silently loaded as nothing. The app now
+  falls back to a text-only processor (same tokenizer and chat template, identical prompt encoding).
+- **FLUX.3 loads only from your folder, offline.** Its index points at the Hugging Face repo; every component is now
+  read from the local folder (no hidden ~20 GB download into the Hugging Face cache). A missing part gives a clear
+  error naming the folder.
+- **Memory optimisation for FLUX.3 actually works.** Modular pipelines don't support the usual CPU-offload calls, so
+  FLUX.3 was quietly running on the CPU. It now uses GPU group offloading (block-level for the transformer,
+  layer-level for the text encoder and VAE) following the memory profile, so it runs on 4 GB cards with system RAM.
+- **FLUX.3 base and distilled are told apart correctly.** Step presets come from the model's own `config.json`
+  (base 28/36/50/50, distilled 8/12/16/16). The base model's guidance (3.5) is applied through the pipeline's guider —
+  the old `guidance_scale` argument was silently ignored.
+- **Live progress and an instant Stop** for FLUX.3 generation, editing and detail passes.
+- **LoRA training on FLUX.3 [klein] base.** A FLUX.3 base folder now appears in the LoRA training list (nothing is
+  downloaded). Training follows the official recipe (stacked Qwen3-VL hidden layers, flow matching with shift 6.93,
+  LoRA on attention and feed-forward layers); the transformer is loaded only after the captions are encoded to keep
+  RAM low. The LoRA works with FLUX.3 base and with the fast distilled model. On 4 GB GPUs it runs RAM-assisted.
+- **FLUX.3 LoRAs** (your own and downloaded ones) are recognised and offered only for FLUX.3 models.
+- **Training fix:** during FLUX.2 / Z-Image training the preview image could stop the run with
+  "text encoder already released" when the dataset had many different captions.
+- **Image editor (PRO) with FLUX.3:** fixed a `KeyError` when a folder model was selected; edited file names no longer
+  contain `:` or `/`.
+- If the engine ever reports "pipeline not loaded", the model is reloaded once automatically.
+
 ## 1.9.7
 
 - **FLUX.3 prompt-upsampler crash fixed for good.** In addition to removing the upsampler block, the app now patches

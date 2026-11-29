@@ -6,7 +6,8 @@ You download the model once, drop the folder in the right place, and it shows up
 If the folder isn't there, nothing extra is listed.
 
 Once a model is detected it can be used for **image generation**, the **hi‑res detail** pass, the **AI upscaler's
-detail step** (PRO) and the **image editor** (PRO).
+detail step** (PRO) and the **image editor** (PRO). A **FLUX.3 [klein] base** folder also shows up in **LoRA
+training**.
 
 ---
 
@@ -81,6 +82,10 @@ That's it — the files land in `…\models\image\flux3_klein`, which is exactly
 - **Distilled** (everyday use, 16 steps, no guidance): `black-forest-labs/flux-3-image-klein`
 - **Base** (for LoRA training, 50 steps, guidance): `black-forest-labs/flux-3-image-klein-base`
 
+The app only uses `modular_model_index.json`, `config.json` and the `transformer\`, `text_encoder\` and `vae\`
+folders. The top-level `model.safetensors`, `ae.safetensors` and the `variants\` folder are not used (about 23 GB);
+you can delete them after the download.
+
 ### 3c. Alternative: download with git
 
 If you prefer git (needs **Git** and **Git LFS** installed — https://git-lfs.com):
@@ -99,7 +104,9 @@ If the repo is gated, git will ask for your username and your **token** as the p
 1. Fully **close and reopen** the app (so it rescans the models folder).
 2. Open the model list — your model appears as **📦 \<folder name\>**.
 3. Pick it and generate. For FLUX.3 the app uses the modular pipeline automatically (distilled: 16 steps, no
-   guidance; base: 50 steps).
+   guidance; base: 50 steps, guidance 3.5).
+4. To train a LoRA on FLUX.3, open the training window and pick the FLUX.3 base folder as the model. The LoRA also
+   works with the distilled model.
 
 ---
 
@@ -107,19 +114,14 @@ If the repo is gated, git will ask for your username and your **token** as the p
 
 - **It doesn't appear at all** → check the folder is in `models\image\` or `addons\models\`, that it contains
   `model_index.json` **or** `modular_model_index.json`, and that you reopened the app.
-- **It appears but fails to load with a message like "diffusers … lacks ModularPipeline / Flux3…"** → your
-  installed **diffusers is too old** for this model. FLUX.3 needs a recent diffusers (the one that includes the
-  FLUX.3 / Modular pipelines). Update diffusers in the app's Python environment, for example:
-
-  ```bat
-  "E:\AI Local Image Studio\runtime\python\python.exe" -m pip install -U "git+https://github.com/huggingface/diffusers.git"
-  ```
-
-  (Adjust the path to your runtime's Python. If you're not sure of the path, ask before running it.)
-- **A large extra download starts when loading FLUX.3** → FLUX.3's modular index references a separate ~9B prompt
-  upsampler (`flux-3-image-klein-pup`). The distilled model normally doesn't run it; if you don't want it fetched,
-  don't download that repo.
-- **Disk space** → these models are large (FLUX.3 klein ≈ 11 GB). Make sure the drive has room.
+- **It appears but fails to load with a message like "diffusers … lacks ModularPipeline / Flux3…"** → the
+  installed **diffusers is too old** for this model (FLUX.3 needs a recent diffusers; 0.43 works). Reinstall / repair the
+  image engine from section 6 of the app; it installs the current diffusers.
+- **Nothing extra is downloaded** → the app loads FLUX.3 only from your folder and skips the separate ~9B prompt
+  upsampler (`flux-3-image-klein-pup`). Older versions could download FLUX.3 parts (including that upsampler) into
+  `<data folder>\cache\huggingface\hub\models--black-forest-labs--flux-3-image-klein*`; those folders can be deleted.
+- **Disk space and memory** → a FLUX.3 klein folder needs about 20 GB on disk (transformer ~11 GB + text encoder
+  ~9 GB) and about 21 GB of RAM. On small GPUs (4 GB) the app offloads automatically — it works, just slower.
 
 ---
 
