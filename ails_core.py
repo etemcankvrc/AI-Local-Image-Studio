@@ -3634,6 +3634,40 @@ def check_llm_prompt(model, user_text, extra_text, res):
     return res, notes
 
 
+def strip_prompt_upsampler(pipe):
+    """FLUX.3 modular pipeline'ından prompt-upsampler adımını çıkarır. Ayrı 9B modeli (flux-3-image-klein-pup)
+    indirmediğimiz için blok çalışınca processor None olup 'apply_chat_template' ile çöküyor. Diffusers'ın yolu:
+    blocks.sub_blocks.pop('prompt_upsampler'); anahtar değişebildiği için 'upsampl' içeren bloğu arayıp atıyoruz."""
+    def _strip(container):
+        sb = getattr(container, "sub_blocks", None)
+        if sb is None:
+            return False
+        try:
+            keys = list(sb.keys())
+        except Exception:
+            return False
+        for k in keys:
+            if "upsampl" in str(k).lower():
+                try:
+                    sb.pop(k)
+                    return True
+                except Exception:
+                    pass
+        for k in keys:
+            try:
+                if _strip(sb[k]):
+                    return True
+            except Exception:
+                pass
+        return False
+    try:
+        blocks = getattr(pipe, "blocks", None)
+        if blocks is not None:
+            _strip(blocks)
+    except Exception:
+        pass
+
+
 # =============================================================================
 # Görsel üretim motoru
 # =============================================================================
@@ -3747,6 +3781,7 @@ class ImageEngine:
             if model.get("modular"):
                 from diffusers import ModularPipeline
                 pipe = ModularPipeline.from_pretrained(model["file"])
+                strip_prompt_upsampler(pipe)      # 9B prompt upsampler modeli yoksa (indirmeyiz) o adım çökmesin
                 try:
                     pipe.load_components(dtype={"vae": torch.float32, "default": dtype})
                 except TypeError:

@@ -5,6 +5,14 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.6
+
+- **FLUX.3 generation no longer crashes on the prompt upsampler.** FLUX.3's modular pipeline runs a prompt-upsampler
+  step that needs a separate ~9B model (`flux-3-image-klein-pup`). The app doesn't download it, so that step crashed
+  with `'NoneType' object has no attribute 'apply_chat_template'`. The upsampler step is now removed from the pipeline
+  at load time (the documented `blocks.sub_blocks.pop(...)`), so generation works without it. Tip: write **detailed,
+  full-caption prompts** for FLUX.3 — without the upsampler, very short prompts give generic results.
+
 ## 1.9.5
 
 - **Big modular models (FLUX.3) no longer blow up memory in upscale / detail.** A detected modular model is now
