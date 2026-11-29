@@ -81,7 +81,20 @@ Download the latest **FREE** release from the **[Releases](https://github.com/et
 > **Windows SmartScreen note:** Because the Windows installer is unsigned, SmartScreen may show a warning on first run. If you prefer not to run prebuilt executables, you can inspect the code and run directly from source below.
 
 ### Option 2: Run from Source (Python 3.10+)
+
+**Quick install (Windows, one command):** open **CMD**, paste this line and press Enter. It downloads the latest source, extracts it and starts the program:
+
+```bat
+curl -L -o AILS.zip https://github.com/etemcankvrc/AI-Local-Image-Studio/archive/refs/heads/main.zip && tar -xf AILS.zip && cd AI-Local-Image-Studio-main && python ai_local_image_studio.py
+```
+
+`curl` and `tar` come with Windows 10 and 11. On first start the app sets up its own Python environment and image engine; models are downloaded from inside the app.
+
+**With Git** (easy updates later with `git pull`):
+
 ```bash
+git clone https://github.com/etemcankvrc/AI-Local-Image-Studio.git
+cd AI-Local-Image-Studio
 python ai_local_image_studio.py
 ```
 
