@@ -5,6 +5,10 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.11
+
+- Round program icon (transparent corners) for the window, taskbar, Start menu and the built EXE.
+
 ## 1.9.10
 
 - **Start menu / taskbar icon.** On first start the program adds an "AI Local Image Studio" shortcut to the Start
