@@ -35,6 +35,7 @@
 
 ### 📦 Custom Models & LoRA Management
 - **Bring your own models:** Drop single-file SD 1.5 or SDXL `.safetensors` models (e.g., from Civitai or Hugging Face) into `addons\models\` to see them in the model list (📦). The app never downloads third-party checkpoints and refuses `.ckpt` / `.pt` files for safety. First-time use needs either the matching built-in model or a ~4 MB config pack (no weights, asked first). Model licenses are your responsibility.
+- **FLUX.3 and other diffusers models:** you can also add full **diffusers** / **Modular Diffusers** models (including **FLUX.3 Image Klein**) — put the model folder in `models\image\` or `addons\models\` and it appears as 📦 (never downloaded by the app). See **[ADDING_MODELS.md](ADDING_MODELS.md)** for step-by-step instructions: folder layout, Hugging Face token, and the `cmd` download commands.
 - **LoRA picker:** Lists LoRAs from `addons\` alongside your trained LoRAs with search, weight sliders, and compatibility checks. Deleted LoRAs move safely to `loras\.trash` without overwriting existing files.
 
 <img width="641" height="474" alt="image" src="https://github.com/user-attachments/assets/ed060cdc-fdfe-43e8-becc-cb23babe91bb" />
