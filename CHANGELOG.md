@@ -5,6 +5,13 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.4
+
+- **FLUX.3 in more places.** A detected FLUX.3 / diffusers-folder model can now also be used for the hi-res detail
+  pass (and, in the PRO build, in the AI upscaler's detail step and the image editor) — it adds detail by editing the
+  image with a prompt. Video and LoRA training still use their own model types (FLUX.3 is an image model, so it can't
+  generate video, and training needs the base checkpoint with a dedicated trainer).
+
 ## 1.9.3
 
 - **FLUX.3 Image Klein (Modular Diffusers) support.** FLUX.3 ships in the new Modular Diffusers format

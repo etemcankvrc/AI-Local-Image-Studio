@@ -3987,6 +3987,8 @@ class ImageEngine:
 
     # img2img (hires fix / düzeltici)
     def supports_refine(self, model):
+        if model.get("modular"):
+            return True                      # modular (FLUX.3): görsel+istem düzenleme ile ayrıntı ekler
         try:
             import diffusers
         except BaseException:  # noqa
@@ -4030,6 +4032,13 @@ class ImageEngine:
         with self.lock:
             if self.pipe is None:
                 raise RuntimeError("pipeline not loaded")
+            if model.get("modular"):
+                w, h = image.size
+                res = self._generate_modular(self.pipe, model, prompt, w, h, steps, cfg, seed,
+                                             step_cb=step_cb, image=[image.convert("RGB")])
+                if res.size != (w, h):
+                    res = res.resize((w, h), Image.LANCZOS)
+                return res
             pipe = self._img2img(model)
             w, h = image.size
             self._tiling_for(w, h)
