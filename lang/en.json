@@ -397,6 +397,7 @@
   "v2_status_train": "Training…",
   "tr_counter": "{steps} steps · {time}",
   "tr_log_load": "Loading SD 1.5 for training ({device})…",
+  "tr_log_load_model": "Loading {model} for training ({device})…",
   "tr_log_resume": "Continuing the previous training ({steps} steps so far).",
   "tr_log_encode": "Preparing {n} image(s)…",
   "tr_log_train": "Training started — trigger word: '{trigger}'. Press ⏹ Stop whenever you like; the latest state is saved.",

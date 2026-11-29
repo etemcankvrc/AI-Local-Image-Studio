@@ -7565,7 +7565,14 @@ class ParamSwapper:
         if pin:
             # Sabitlenmiş (pinned) bellek kopyayı hızlandırır ama Windows onu diske yazamaz
             total = sum(sum(p.numel() * p.element_size() for p in ps) for _m, ps in units)
-            pin = (total - budget_bytes) < ram_total_gb() * GB * 0.20
+            rt = ram_total_gb()
+            cap = 0.20 * rt
+            if rt >= 24:
+                try:
+                    cap = max(cap, min(0.35 * rt, ram_available_gb() - 8.0))
+                except Exception:
+                    pass
+            pin = (total - budget_bytes) < cap * GB
         for b in model.buffers():
             b.data = b.data.to(self.device)
         for p in model.parameters():
@@ -8625,7 +8632,7 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
     if TRAIN_SPECS[model_key].get("base_repo") and not is_train_base_installed(paths.models, model_key):
         raise RuntimeError("training base model is not installed: " + model_key)
     device = train_device(hw) if model_key == "sd15" else hw.device
-    log(msg("tr_log_load", device="GPU" if device != "cpu" else "CPU"))
+    log(msg("tr_log_load_model", model=model["name"], device="GPU" if device != "cpu" else "CPU"))
     log(msg("tr_log_kind", kind=msg("learn_" + learn)))
     log(msg("tr_log_base", base=model["name"]))
     if name != base_name and os.path.exists(os.path.join(lora_dir, base_name + ".safetensors")):

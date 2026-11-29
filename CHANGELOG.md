@@ -5,6 +5,14 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.10
+
+- **Start menu / taskbar icon.** On first start the program adds an "AI Local Image Studio" shortcut to the Start
+  menu with its own icon and app ID, so pinned tiles and the taskbar show the program icon instead of a blank one.
+- **Faster RAM-assisted training on 32 GB PCs.** Swapped weights now use pinned memory when enough RAM is free
+  (faster GPU copies every step).
+- The training log names the actual model being loaded (it always said "SD 1.5").
+
 ## 1.9.9
 
 - **FLUX.3 much faster on small GPUs.** Offloaded weights are now streamed to the GPU ahead of time instead of being

@@ -414,6 +414,7 @@
   "v2_status_train": "Eğitiliyor…",
   "tr_counter": "{steps} adım · {time}",
   "tr_log_load": "Eğitim için SD 1.5 yükleniyor ({device})…",
+  "tr_log_load_model": "Eğitim için {model} yükleniyor ({device})…",
   "tr_log_resume": "Önceki eğitimden devam ediliyor (şimdiye kadar {steps} adım).",
   "tr_log_encode": "{n} görsel hazırlanıyor…",
   "tr_log_train": "Eğitim başladı — tetikleyici kelime: '{trigger}'. İstediğiniz an ⏹ Durdur'a basın; son durum kaydedilir.",

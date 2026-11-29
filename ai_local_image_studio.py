@@ -15,7 +15,7 @@ import platform
 import importlib
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.9"
+APP_VERSION = "1.9.10"
 
 
 def _app_dir():
@@ -530,6 +530,7 @@ EN = {
     "v2_status_train": "Training…",
     "tr_counter": "{steps} steps · {time}",
     "tr_log_load": "Loading SD 1.5 for training ({device})…",
+    "tr_log_load_model": "Loading {model} for training ({device})…",
     "tr_log_resume": "Continuing the previous training ({steps} steps so far).",
     "tr_log_encode": "Preparing {n} image(s)…",
     "tr_log_train": "Training started — trigger word: '{trigger}'. Press ⏹ Stop whenever you like; the latest state is saved.",
@@ -7160,8 +7161,130 @@ def gui_main():
     root = tk.Tk()
     _install_gui_guard(root, paths)
     ImageStudio(root, paths)
+    threading.Thread(target=ensure_start_menu_shortcut, args=(paths,), daemon=True).start()
     root.mainloop()
     return 0
+
+
+APP_USER_MODEL_ID = "GTEtemcan.AILocalImageStudio"
+_LNK_CS = r"""
+using System; using System.Runtime.InteropServices; using System.Text;
+[ComImport, Guid("00021401-0000-0000-C000-000000000046")] class AilsShellLink {}
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+interface IAilsShellLinkW {
+  void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder f, int c, IntPtr fd, uint fl);
+  void GetIDList(out IntPtr p); void SetIDList(IntPtr p);
+  void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder n, int c);
+  void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string n);
+  void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder d, int c);
+  void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string d);
+  void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder a, int c);
+  void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string a);
+  void GetHotkey(out short h); void SetHotkey(short h); void GetShowCmd(out int s); void SetShowCmd(int s);
+  void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder p, int c, out int i);
+  void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string p, int i);
+  void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string p, uint r);
+  void Resolve(IntPtr h, uint f); void SetPath([MarshalAs(UnmanagedType.LPWStr)] string f);
+}
+[StructLayout(LayoutKind.Sequential, Pack = 4)] struct AilsPropKey { public Guid fmtid; public uint pid; }
+[StructLayout(LayoutKind.Explicit)] struct AilsPropVar { [FieldOffset(0)] public ushort vt; [FieldOffset(8)] public IntPtr p; [FieldOffset(16)] public IntPtr p2; }
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")]
+interface IAilsPropertyStore {
+  void GetCount(out uint c); void GetAt(uint i, out AilsPropKey k); void GetValue(ref AilsPropKey k, out AilsPropVar v);
+  void SetValue(ref AilsPropKey k, ref AilsPropVar v); void Commit();
+}
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("0000010b-0000-0000-C000-000000000046")]
+interface IAilsPersistFile {
+  void GetClassID(out Guid g); [PreserveSig] int IsDirty();
+  void Load([MarshalAs(UnmanagedType.LPWStr)] string f, uint m);
+  void Save([MarshalAs(UnmanagedType.LPWStr)] string f, bool r);
+  void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string f);
+  void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string f);
+}
+public static class AilsLnk {
+  public static void Make(string lnk, string target, string args, string wd, string icon, string id, string desc) {
+    var l = (IAilsShellLinkW)new AilsShellLink();
+    l.SetPath(target); l.SetArguments(args); l.SetWorkingDirectory(wd); l.SetIconLocation(icon, 0); l.SetDescription(desc);
+    var ps = (IAilsPropertyStore)l;
+    var k = new AilsPropKey { fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 };
+    var v = new AilsPropVar { vt = 31, p = Marshal.StringToCoTaskMemUni(id) };
+    ps.SetValue(ref k, ref v); ps.Commit();
+    ((IAilsPersistFile)l).Save(lnk, true);
+    Marshal.FreeCoTaskMem(v.p);
+  }
+}
+"""
+
+
+def _launch_target():
+    """Başlat menüsü kısayolunun hedefi: kurulumdaki başlatıcı exe ya da kaynaktan pythonw + betik."""
+    seen = []
+    for d in (APP_DIR, os.getcwd(), os.path.dirname(os.path.abspath(sys.argv[0] or "."))):
+        if d and d not in seen:
+            seen.append(d)
+            exe = os.path.join(d, "AI_Local_Image_Studio.exe")
+            if os.path.isfile(exe):
+                return exe, "", d
+    if getattr(sys, "frozen", False):
+        return sys.executable, "", os.path.dirname(sys.executable)
+    if os.path.isfile(SCRIPT_PATH) and SCRIPT_PATH.endswith(".py"):
+        py = sys.executable
+        pyw = os.path.join(os.path.dirname(py), "pythonw.exe")
+        return (pyw if os.path.isfile(pyw) else py), '"' + SCRIPT_PATH + '"', os.path.dirname(SCRIPT_PATH)
+    return None
+
+
+def ensure_start_menu_shortcut(paths):
+    """Başlat menüsüne programın simgesi ve AppUserModelID'siyle kısayol (görev çubuğu/sabitleme simgesi için)."""
+    if not IS_WIN:
+        return
+    try:
+        tgt, ico = _launch_target(), _icon_file()
+        appdata = os.environ.get("APPDATA")
+        if not tgt or not ico or not appdata:
+            return
+        target, args, wd = tgt
+        lnk = os.path.join(appdata, "Microsoft", "Windows", "Start Menu", "Programs", APP_NAME + ".lnk")
+        mark_path = os.path.join(paths.root, "shortcut.json")
+        mark = {"lnk": lnk, "target": target, "args": args, "icon": ico, "id": APP_USER_MODEL_ID, "v": 1}
+        try:
+            with open(mark_path, encoding="utf-8") as f:
+                if json.load(f) == mark and os.path.exists(lnk):
+                    return
+        except Exception:
+            pass
+
+        def q(x):
+            return "'" + str(x).replace("'", "''") + "'"
+        ps = ("$ErrorActionPreference='Stop'\n"
+              "Add-Type -TypeDefinition @'\n" + _LNK_CS.strip() + "\n'@\n"
+              "[AilsLnk]::Make(" + ",".join(q(x) for x in (lnk, target, args, wd, ico, APP_USER_MODEL_ID, APP_NAME))
+              + ")\n")
+        import tempfile
+        fd, script = tempfile.mkstemp(suffix=".ps1")
+        with os.fdopen(fd, "w", encoding="utf-8-sig") as f:
+            f.write(ps)
+        try:
+            r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        finally:
+            try:
+                os.remove(script)
+            except Exception:
+                pass
+        if r.returncode == 0 and os.path.exists(lnk):
+            with open(mark_path, "w", encoding="utf-8") as f:
+                json.dump(mark, f)
+            try:
+                import ctypes
+                ctypes.windll.shell32.SHChangeNotify(0x08000000, 0, None, None)
+            except Exception:
+                pass
+        else:
+            core.setup_log(paths, "start menu shortcut: " + (r.stderr or b"").decode("utf-8", "replace")[-400:])
+    except Exception as e:
+        core.setup_log(paths, f"start menu shortcut: {type(e).__name__}: {e}")
 
 
 def _set_app_user_model_id():
@@ -7169,7 +7292,7 @@ def _set_app_user_model_id():
     if IS_WIN:
         try:
             import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("GTEtemcan.AILocalImageStudio")
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
         except Exception:
             pass
 

@@ -414,6 +414,7 @@
   "v2_status_train": "학습 중…",
   "tr_counter": "{steps}단계 · {time}",
   "tr_log_load": "학습용 SD 1.5 불러오는 중 ({device})…",
+  "tr_log_load_model": "학습용 {model} 불러오는 중 ({device})…",
   "tr_log_resume": "이전 학습을 이어서 진행합니다 (지금까지 {steps}단계).",
   "tr_log_encode": "이미지 {n}개 준비 중…",
   "tr_log_train": "학습 시작 — 트리거 단어: '{trigger}'. 원할 때 ⏹ 중지를 누르세요. 최신 상태가 저장됩니다.",

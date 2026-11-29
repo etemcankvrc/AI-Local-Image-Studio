@@ -414,6 +414,7 @@
   "v2_status_train": "Training läuft…",
   "tr_counter": "{steps} Schritte · {time}",
   "tr_log_load": "SD 1.5 wird für das Training geladen ({device})…",
+  "tr_log_load_model": "{model} wird für das Training geladen ({device})…",
   "tr_log_resume": "Das vorherige Training wird fortgesetzt (bisher {steps} Schritte).",
   "tr_log_encode": "{n} Bild(er) werden vorbereitet…",
   "tr_log_train": "Training gestartet — Triggerwort: '{trigger}'. Drücken Sie jederzeit ⏹ Stopp; der neueste Stand wird gespeichert.",
