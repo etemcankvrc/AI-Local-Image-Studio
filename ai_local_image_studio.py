@@ -15,7 +15,7 @@ import platform
 import importlib
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.1"
+APP_VERSION = "1.9.2"
 
 
 def _app_dir():
