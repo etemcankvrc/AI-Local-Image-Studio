@@ -1,7 +1,5 @@
 # 🎨 AI Local Image Studio (Open Source)
 
-# 🎨 AI Local Image Studio (Open Source)
-
 [![Watch the promotional video](https://img.shields.io/badge/▶-Watch%20Promotional%20Video-red?style=for-the-badge)](https://github.com/etemcankvrc/AI-Local-Image-Studio/raw/refs/heads/main/AI_Local_Image_Studio_FREE_promo_30s_v3.mp4)
 
 **100% local AI image generator with built-in LoRA training.** Generate images with Stable Diffusion 1.5, SDXL, Z-Image-Turbo, and FLUX.2 [klein] on your own PC — no cloud, no API keys. A local LLM [...]
