@@ -15,7 +15,7 @@ import platform
 import importlib
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.8"
+APP_VERSION = "1.9.9"
 
 
 def _app_dir():
@@ -943,7 +943,7 @@ def save_pointer(cfg):
 DEFAULT_SETTINGS = {
     "lang": None, "model": "sdxl", "llm": core.DEFAULT_LLM, "llm_host": "local", "known_hosts": [],
     "profile": "auto", "use_llm": True, "show_prompt": False,
-    "aspect": "auto", "orient": "auto", "res": "auto", "quality": "auto",
+    "aspect": "auto", "orient": "auto", "res": "auto", "quality": "auto", "quality_by_model": {},
     "creativity": 5, "creativity_auto": True, "seed_random": True, "seed": "12345", "count": "1",
     "output_dir": None, "ollama_offer_done": False,
     # v1.0.2 — kalite: elle adım, örnekleyici, ikinci geçiş, yüz/el düzeltici, anatomi negatifleri
@@ -998,6 +998,10 @@ def load_settings(paths):
         s["llm"] = core.DEFAULT_LLM
     if s.get("quality") not in ("auto",) + core.QUALITIES:
         s["quality"] = "auto"
+    qb = s.get("quality_by_model")
+    s["quality_by_model"] = {k: v for k, v in qb.items() if v in ("auto",) + core.QUALITIES} \
+        if isinstance(qb, dict) else {}
+    s["quality"] = s["quality_by_model"].get(s["model"], s["quality"])
     if s.get("sampler") not in core.SAMPLERS:
         s["sampler"] = "auto"
     if s.get("hires") not in ("auto", "on", "off"):
@@ -4089,9 +4093,21 @@ class ImageStudio:
         for v in (self.v_model, self.v_profile, self.v_res):
             v.trace_add("write", lambda *a: self.update_profile_info())
         self.v_model.trace_add("write", lambda *a: self.update_lora_label())
+        self._qmodel = self.v_model.get()
+        self.v_model.trace_add("write", lambda *a: self._swap_quality())
         self.v_shutdown.trace_add("write", lambda *a: (not self.v_shutdown.get()) and self._cancel_shutdown())
 
+    def _swap_quality(self):
+        new = self.v_model.get()
+        if new == self._qmodel:
+            return
+        qb = self.st.setdefault("quality_by_model", {})
+        qb[self._qmodel] = self.v_quality.get()
+        self._qmodel = new
+        self.v_quality.set(qb.get(new, "auto"))
+
     def _collect_settings(self):
+        self.st.setdefault("quality_by_model", {})[self.v_model.get()] = self.v_quality.get()
         self.st.update({
             "lang": self.v_lang.get(), "model": self.v_model.get(), "llm": self.v_llm.get(),
             "llm_host": self.v_llm_host.get() if self.v_llm_host.get() != "manual" else self._prev_host,

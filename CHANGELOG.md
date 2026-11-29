@@ -5,6 +5,15 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.9
+
+- **FLUX.3 much faster on small GPUs.** Offloaded weights are now streamed to the GPU ahead of time instead of being
+  copied back and re-allocated in system RAM after every layer, which made a 1344×768 image take ~84 s per step on a
+  4 GB card.
+- **Quality is remembered per model.** An "Ultra" chosen for a fast model (FLUX.2: 8 steps) no longer makes FLUX.3
+  base start with 50 steps; each model keeps its own quality setting (default: Auto).
+- FLUX.3 base step presets: 20 / 28 / 40 / 50 (fast / balanced / detailed / ultra).
+
 ## 1.9.8
 
 - **FLUX.3 `apply_chat_template` crash: real cause found and fixed.** FLUX.3's Qwen3-VL processor needs

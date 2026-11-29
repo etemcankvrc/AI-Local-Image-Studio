@@ -3624,7 +3624,7 @@ def load_modular_components(pipe, folder, dtype):
 
 
 def offload_modular(pipe, profile, dev, on_gpu):
-    """Modular pipeline bellek yerleşimi: tam GPU ya da bileşen bazında group offloading."""
+    """Modular pipeline bellek yerleşimi: tam GPU ya da akışlı (ön yüklemeli) group offloading."""
     torch = import_torch()
     if not on_gpu:
         pipe.to("cpu")
@@ -3634,15 +3634,27 @@ def offload_modular(pipe, profile, dev, on_gpu):
         return
     from diffusers.hooks import apply_group_offloading
     per_group = {"low": 1, "balanced": 2}.get(profile, 4)
+    stream = torch.device(dev).type == "cuda"
     for name in ("transformer", "text_encoder", "vae"):
         comp = getattr(pipe, name, None)
         if not isinstance(comp, torch.nn.Module):
             continue
+        kw = dict(onload_device=dev, offload_device="cpu")
         if name == "transformer":
-            apply_group_offloading(comp, onload_device=dev, offload_device="cpu", offload_type="block_level",
-                                   num_blocks_per_group=per_group)
+            kw.update(offload_type="block_level", num_blocks_per_group=per_group)
         else:
-            apply_group_offloading(comp, onload_device=dev, offload_device="cpu", offload_type="leaf_level")
+            kw.update(offload_type="leaf_level")
+        if stream:
+            try:
+                apply_group_offloading(comp, use_stream=True, low_cpu_mem_usage=True, **kw)
+                continue
+            except Exception:
+                try:
+                    from diffusers.hooks.hooks import HookRegistry
+                    HookRegistry.check_if_exists_or_initialize(comp).remove_hook("group_offloading", recurse=True)
+                except Exception:
+                    pass
+        apply_group_offloading(comp, **kw)
     vae = getattr(pipe, "vae", None)
     if vae is not None and hasattr(vae, "enable_tiling"):
         vae.enable_tiling()
@@ -6176,8 +6188,11 @@ def _custom_dir_entry(paths, folder, rel, cls_name, modular=False):
     distilled = "Distilled" in cls_name or (rec is not None and guidance is None and rec <= 24)
     base = not distilled
     n = int(rec or (50 if base else 16))
-    steps = {"fast": max(20, round(n * 0.56)), "balanced": round(n * 0.72), "detailed": n, "ultra": n} if base \
-        else {"fast": max(4, n // 2), "balanced": max(6, round(n * 0.75)), "detailed": n, "ultra": n}
+    if base:
+        steps = {"fast": max(16, round(n * 0.4)), "balanced": max(20, round(n * 0.56)), "detailed": round(n * 0.8),
+                 "ultra": n}
+    else:
+        steps = {"fast": max(4, n // 2), "balanced": max(6, round(n * 0.75)), "detailed": n, "ultra": n}
     return {
         "key": CUSTOM_PREFIX + rel, "name": os.path.basename(folder.rstrip("/\\")) or rel,
         "family": "flux3" if "Flux3" in cls_name else "flow",
