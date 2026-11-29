@@ -3691,7 +3691,8 @@ class ImageEngine:
                 return False
             self.unload()
 
-            disk_gb = folder_size_bytes(path) / GB
+            disk_gb = (model.get("size_gb") or (folder_size_bytes(path) / GB)) if model.get("modular") \
+                else folder_size_bytes(path) / GB         # modular: yüklenen bileşenler (variants hariç) sayılır
             need = model_ram_need_gb(model, profile, disk_gb)
             ok, usable, tight = ram_can_load(need, hw.ram_total_gb)
             if not ok:
@@ -3765,14 +3766,17 @@ class ImageEngine:
 
             if model.get("modular"):
                 try:
-                    if profile == "full" and on_gpu:
-                        pipe.to(dev)
-                    elif on_gpu:
-                        pipe.enable_model_cpu_offload(device=dev)
-                    else:
+                    if not on_gpu:
                         pipe.to("cpu")
+                    elif profile == "low":
+                        pipe.enable_sequential_cpu_offload(device=dev)
+                    else:
+                        pipe.enable_model_cpu_offload(device=dev)   # büyük modular model: komple GPU'ya YÜKLENMEZ
                 except Exception:
-                    pipe.to(dev if on_gpu else "cpu")
+                    try:
+                        pipe.enable_model_cpu_offload(device=dev)
+                    except Exception:
+                        pipe.to("cpu")
             elif profile == "full" and on_gpu:
                 pipe.to(dev)
             elif profile in ("normal", "balanced") and on_gpu:
@@ -6204,7 +6208,13 @@ def _custom_dir_entry(paths, folder, rel, cls_name, modular=False):
     model (ör. FLUX.3 Image Klein). İNDİRİLMEZ; yalnızca klasör varsa listede görünür.
     modular=True: yeni Modular Diffusers biçimi (modular_model_index.json) → ModularPipeline ile yüklenir."""
     try:
-        size = round(folder_size_bytes(folder) / GB, 2)
+        size = 0.0
+        for sub in os.listdir(folder):               # yüklenmeyen alternatif kuantizasyonları (variants/) sayma
+            if sub in ("variants", ".cache") or sub.startswith("."):
+                continue
+            pth = os.path.join(folder, sub)
+            size += (folder_size_bytes(pth) if os.path.isdir(pth) else os.path.getsize(pth)) / GB
+        size = round(size, 2) or round(folder_size_bytes(folder) / GB, 2)
     except Exception:
         size = 0.0
     base = "Base" in cls_name                         # dağıtık (distilled) 16 adım/guidance yok; base 50 adım/3.5
@@ -6215,7 +6225,7 @@ def _custom_dir_entry(paths, folder, rel, cls_name, modular=False):
         "custom": True, "diffusers_dir": True, "modular": modular, "class_name": cls_name, "file": folder,
         "repo": None, "variant": None, "license": "—", "desc": "desc_custom", "dtype": "bf16", "base_px": 1024,
         "steps": steps, "cfg": bool(base), "neg": False, "fixed_cfg": 3.5 if base else None,
-        "prompt_style": "natural", "vram_full": 14.0, "vram_offload": 9.0, "samplers": False, "img2img": None,
+        "prompt_style": "natural", "vram_full": 48.0, "vram_offload": 6.0, "samplers": False, "img2img": None,
         "min_refine": 3, "detail_strength": {"face": 0.35, "hand": 0.4}, "hires_strength": 0.35,
         "hires_max_mp": 2.4, "ignore": [], "load_kwargs": {}, "size_gb": size, "models_root": paths.models,
         "misplaced": False,

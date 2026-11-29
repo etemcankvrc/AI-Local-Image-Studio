@@ -5,6 +5,13 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.5
+
+- **Big modular models (FLUX.3) no longer blow up memory in upscale / detail.** A detected modular model is now
+  always loaded with CPU offload (never fully onto the GPU), and its memory estimate ignores the unused alternate
+  quantizations in `variants/`. This fixes the AI upscaler and hi-res detail pass asking for far more VRAM/RAM than
+  the model actually needs.
+
 ## 1.9.4
 
 - **FLUX.3 in more places.** A detected FLUX.3 / diffusers-folder model can now also be used for the hi-res detail
