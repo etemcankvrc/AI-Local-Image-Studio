@@ -15,7 +15,7 @@ import platform
 import importlib
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.0"
+APP_VERSION = "1.9.1"
 
 
 def _app_dir():
@@ -3767,7 +3767,7 @@ class ApiBackend:
         m = self._resolve_model(want)
         if m is None or not core.is_image_model_installed(app.paths.models, m):
             raise core.ApiError(400, f"model not installed on this server: {want}")
-        if m.get("custom") and not core.custom_config_dir(app.paths.models, m["family"]):
+        if m.get("custom") and not m.get("diffusers_dir") and not core.custom_config_dir(app.paths.models, m["family"]):
             raise core.ApiError(400, "this model's settings pack is not installed on the server")
         try:
             seed = int(body.get("seed", -1))
@@ -5394,7 +5394,7 @@ class ImageStudio:
                     return None
                 self.st["custom_license_ok"] = True
                 self.save()
-            if not core.custom_config_dir(self.paths.models, model["family"]):
+            if not model.get("diffusers_dir") and not core.custom_config_dir(self.paths.models, model["family"]):
                 base = core.IMAGE_MODEL_BY_KEY[model["family"]]
                 items.append((t("custom_cfg_name", base=base["name"]), core.CONFIG_PACK_SIZE,
                               os.path.join(self.paths.models, "configs", model["family"])))
@@ -6090,7 +6090,7 @@ class ImageStudio:
             if not core.is_image_model_installed(self.paths.models, m):
                 self.log(t("log_custom_missing", path=m["file"]))
                 raise JobFail()
-            if not core.custom_config_dir(self.paths.models, m["family"]):
+            if not m.get("diffusers_dir") and not core.custom_config_dir(self.paths.models, m["family"]):
                 if not plan.get("model_config"):
                     raise JobFail()
                 self.status("status_download")

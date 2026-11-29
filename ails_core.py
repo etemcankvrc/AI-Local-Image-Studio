@@ -854,6 +854,8 @@ def upscaler_path(models_root):
 
 def is_image_model_installed(models_root, model):
     if model.get("custom"):
+        if model.get("diffusers_dir"):
+            return os.path.isdir(model["file"]) and os.path.isfile(os.path.join(model["file"], "model_index.json"))
         return os.path.isfile(model["file"])
     return os.path.exists(os.path.join(image_model_dir(models_root, model), MARKER))
 
@@ -3713,9 +3715,13 @@ class ImageEngine:
             except BaseException as e:  # noqa
                 raise EngineBrokenError(f"diffusers: {type(e).__name__}: {str(e)[:200]}") from e
 
-            if not model.get("custom"):
-                with open(os.path.join(path, "model_index.json"), encoding="utf-8") as f:
-                    cls_name = json.load(f).get("_class_name", "")
+            check_dir = model["file"] if model.get("diffusers_dir") else (None if model.get("custom") else path)
+            if check_dir:
+                try:
+                    with open(os.path.join(check_dir, "model_index.json"), encoding="utf-8") as f:
+                        cls_name = json.load(f).get("_class_name", "")
+                except Exception:
+                    cls_name = ""
                 if cls_name and not hasattr(diffusers, cls_name):
                     raise EngineBrokenError(f"diffusers {getattr(diffusers, '__version__', '?')} lacks {cls_name}")
 
@@ -3727,15 +3733,16 @@ class ImageEngine:
             kwargs = dict(torch_dtype=dtype)
             kwargs.update(model.get("load_kwargs", {}))
             variant = model.get("variant")
-            if model.get("custom"):
+            if model.get("custom") and not model.get("diffusers_dir"):
                 pipe = load_custom_pipeline(model, kwargs)
             else:
+                folder = model["file"] if model.get("diffusers_dir") else path
                 try:
-                    pipe = DiffusionPipeline.from_pretrained(path, variant=variant, **kwargs) if variant \
-                        else DiffusionPipeline.from_pretrained(path, **kwargs)
+                    pipe = DiffusionPipeline.from_pretrained(folder, variant=variant, **kwargs) if variant \
+                        else DiffusionPipeline.from_pretrained(folder, **kwargs)
                 except (ValueError, OSError) as e:
                     if variant and "variant" in str(e).lower():
-                        pipe = DiffusionPipeline.from_pretrained(path, **kwargs)
+                        pipe = DiffusionPipeline.from_pretrained(folder, **kwargs)
                     else:
                         raise
 
@@ -5740,7 +5747,7 @@ PEFT_SIZE = "~1 MB"
 LORA_MAX_FILES = 2000
 BASE_LABELS = {"sd15": "SD 1.5", "sdxl": "SDXL", "sd2": "SD 2.x", "flux": "FLUX.1", "dit": "DiT", "any": "—",
                "unknown": "?", "flux2_klein_4b": "FLUX.2 4B", "flux2": "FLUX.2 (9B/dev)", "zimage_turbo": "Z-Image",
-               "wan": "Wan (video)", "qwen_image": "Qwen-Image", "other": "?"}
+               "wan": "Wan (video)", "qwen_image": "Qwen-Image", "flow": "Diffusers", "other": "?"}
 
 
 def own_lora_dir(paths):
@@ -6047,10 +6054,15 @@ def scan_custom_models(paths, limit=200):
     found, skipped = [], []
     seen = set()
     cands = []
+    dir_models = []
     md = custom_models_dir(paths)
     if os.path.isdir(md):
         for root, dirs, files in os.walk(md):
             dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+            if "model_index.json" in files:          # diffusers biçimli model klasörü (ör. FLUX.3): bütün al
+                dir_models.append(root)
+                dirs[:] = []                          # içindeki shard'ları tek tek tarama
+                continue
             cands += [os.path.join(root, f) for f in sorted(files)]
     ad = addons_dir(paths)
     if os.path.isdir(ad):
@@ -6074,6 +6086,21 @@ def scan_custom_models(paths, limit=200):
             skipped.append((os.path.basename(p), why or kind))
         if len(found) >= limit:
             break
+    for d in dir_models:
+        rel = os.path.relpath(d, ad).replace("\\", "/")
+        if rel in seen:
+            continue
+        try:
+            with open(os.path.join(d, "model_index.json"), encoding="utf-8") as f:
+                cls_name = json.load(f).get("_class_name", "")
+        except Exception:
+            cls_name = ""
+        if not cls_name:
+            continue
+        seen.add(rel)
+        found.append(_custom_dir_entry(paths, d, rel, cls_name))
+        if len(found) >= limit:
+            break
     return found, skipped
 
 
@@ -6088,6 +6115,26 @@ def _custom_model_entry(paths, path, rel, family):
         "load_kwargs": dict(base.get("load_kwargs", {})),
     })
     return m
+
+
+def _custom_dir_entry(paths, folder, rel, cls_name):
+    """Kullanıcının addons\\models\\ içine koyduğu diffusers biçimli model klasörü (ör. FLUX.3 Image Klein).
+    İNDİRİLMEZ; yalnızca klasör varsa listede görünür ve genel from_pretrained ile yüklenir."""
+    try:
+        size = round(folder_size_bytes(folder) / GB, 2)
+    except Exception:
+        size = 0.0
+    return {
+        "key": CUSTOM_PREFIX + rel, "name": os.path.basename(folder.rstrip("/\\")) or rel, "family": "flow",
+        "custom": True, "diffusers_dir": True, "class_name": cls_name, "file": folder, "repo": None,
+        "variant": None, "license": "—", "desc": "desc_custom", "dtype": "bf16", "base_px": 1024,
+        "steps": {"fast": 16, "balanced": 20, "detailed": 28, "ultra": 40},
+        "cfg": False, "neg": False, "fixed_cfg": 1.0, "prompt_style": "natural",
+        "vram_full": 14.0, "vram_offload": 9.0, "samplers": False, "img2img": None, "min_refine": 3,
+        "detail_strength": {"face": 0.35, "hand": 0.4}, "hires_strength": 0.35, "hires_max_mp": 2.4,
+        "ignore": [], "load_kwargs": {}, "size_gb": size, "models_root": paths.models,
+        "misplaced": False,
+    }
 
 
 def refresh_custom_models(paths):

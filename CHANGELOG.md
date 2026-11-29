@@ -5,6 +5,14 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.1
+
+- **Local diffusers-format models (e.g. FLUX.3 Image Klein).** Drop a complete diffusers model folder (one with a
+  `model_index.json`, FLUX.3 and similar) into `addons\models\` and it appears in the model list, marked 📦. The app
+  never downloads these — they show up only when the folder is present, and nothing extra is listed otherwise. They
+  load through the standard diffusers pipeline; if the installed diffusers version is too old for that model, you get
+  a clear message instead of a crash.
+
 ## 1.9.0
 
 - **Training preview now varies.** The live sample during LoRA training was locked to a fixed seed and the first
