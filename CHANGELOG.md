@@ -5,6 +5,19 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.0
+
+- **Training preview now varies.** The live sample during LoRA training was locked to a fixed seed and the first
+  caption, so every preview looked the same. It now picks a random seed and a random caption from the dataset at each
+  checkpoint, so the preview reflects real progress.
+- **Preview image shows at full size.** The training-screen preview box was clamped to a tiny area and the sample was
+  barely visible; it now fills the box.
+- **Window / taskbar icon fixed.** The app icon could be missing from the title bar and taskbar (it showed only on the
+  .exe). The icon is now applied app-wide and falls back cleanly, so it shows in the title bar and taskbar too.
+- **Nectar notch integration (optional).** If the [Nectar](https://github.com/kua8/Nectar) notch app (kua8) is running,
+  the app reports its status there — working while generating or training, done when finished — shown with Nectar's own
+  colors/mascot. It is best-effort and does nothing if Nectar is not running; toggle it in the network settings.
+
 ## 1.8.7
 
 - **Training preview fixed.** The "next sample" countdown was resetting to when each sample *appeared*, which drifted

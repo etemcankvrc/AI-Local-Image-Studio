@@ -666,6 +666,7 @@
   "net_key_new": "새 키",
   "net_key_copy": "복사",
   "net_uploads": "다른 기기에서 보낸 LoRA 받기 (addons\\network에 저장; .safetensors LoRA만)",
+  "net_nectar": "Nectar(kua8) 노치 앱이 실행 중이면 상태 표시",
   "net_compat": "호환: 이 프로그램의 자체 클라이언트, Automatic1111 API (/sdapi/v1/txt2img — Open WebUI, SillyTavern, Krita…; LoRA는 <lora:이름:0.8>), OpenAI 이미지 API (/v1/images/generations). 키는 'Bearer' 토큰 또는 비밀번호로 사용합니다 (사용자 이름은 무관). 이 컴퓨터가 바쁠 때(예: 학습)는 요청이 대기열에서 기다립니다.",
   "net_state_on": "✅ 실행 중 — 주소:\n{urls}",
   "net_state_off": "꺼짐.",

@@ -1178,9 +1178,6 @@ def missing_basic(paths):
         return list(BASIC_MODULES.values())
 
 
-# -----------------------------------------------------------------------------
-# İlk kurulum günlüğü (logs\setup.log) — ilk açılışta henüz ana program yok; her şey buraya yazılır
-# -----------------------------------------------------------------------------
 _SETUP_LOG_LOCK = threading.Lock()
 
 
@@ -1234,12 +1231,6 @@ def system_python_problem():
     return None
 
 
-# -----------------------------------------------------------------------------
-# Programa özel Python (isteğe bağlı, onayla): uv aracı PyPI'den, Python 3.12 'python-build-standalone'
-# derlemesi uv ile indirilir. Hepsi veri klasöründeki runtime\ içine gider; kayıt defterine, PATH'e ya da
-# kullanıcı klasörüne bir şey yazılmaz. Böylece bilgisayardaki Python'un sürümü / Microsoft Store güncellemeleri
-# programın ortamını bozamaz.
-# -----------------------------------------------------------------------------
 UV_WHEELS = {
     "amd64": {"version": "0.13.9", "size": 15662317,
               "url": "https://files.pythonhosted.org/packages/dd/ef/ceeabf3631117f7354787d9fb1ffe943899e59ed4b887a696ed"
@@ -2157,7 +2148,7 @@ class OllamaClient:
         return names
 
 
-# --- yerel Ollama: kurulum yeri, kendi ayarları, başlatma ---
+# yerel Ollama: kurulum yeri, kendi ayarları, başlatma
 def _localappdata():
     return os.environ.get("LOCALAPPDATA", "")
 
@@ -2352,7 +2343,7 @@ def install_ollama_windows(paths, log_cb, progress_cb, abort_event):
     return start_local_ollama(paths, wait_sec=90)
 
 
-# --- ağdaki Ollama sunucuları: ağı yormadan bulma ---
+# ağdaki Ollama sunucuları: ağı yormadan bulma
 _MAC_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[-:]){5}[0-9a-fA-F]{2}\b")
 _IP_RE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
 
@@ -2705,7 +2696,7 @@ class ApiServer:
         self.current = None
         self.requests = 0
 
-    # ---- yaşam döngüsü
+    # yaşam döngüsü
     def start(self):
         from http.server import ThreadingHTTPServer
         bind = "0.0.0.0" if self.lan else "127.0.0.1"
@@ -2748,7 +2739,7 @@ class ApiServer:
             local.append(f"http://<genel-adres>:{self.port}")
         return local
 
-    # ---- kimlik
+    # kimlik
     def authorized(self, headers, client_ip):
         if not self.key:
             return True
@@ -2798,7 +2789,7 @@ class ApiServer:
             return True
         return ip in ("127.0.0.1", "::1") or is_private_lan_ip(ip)
 
-    # ---- işler
+    # işler
     def submit(self, params, source):
         job = ApiJob(params, source)
         with self.lock:
@@ -2868,7 +2859,7 @@ class ApiServer:
             raise ApiError(409, job.error or "stopped")
         return job
 
-    # ---- istek → parametre dönüştürücüler
+    # istek → parametre dönüştürücüler
     def a1111_params(self, body):
         prompt, loras = parse_a1111_loras(body.get("prompt", ""))
         ov = body.get("override_settings") or {}
@@ -3002,10 +2993,10 @@ def _make_api_handler(server):
                     params = b.prepare(self._body(), source=self.client_address[0], kind="ails")
                     job = server.wait(server.submit(params, self.client_address[0]))
                     return self._send(200, job.public(0))
-                # ---- Automatic1111 uyumlu
+                # Automatic1111 uyumlu
                 if path.startswith("/sdapi/v1/"):
                     return self._a1111(method, path[len("/sdapi/v1/"):])
-                # ---- OpenAI uyumlu
+                # OpenAI uyumlu
                 if method == "GET" and path == "/v1/models":
                     return self._send(200, {"object": "list", "data": [
                         {"id": m["key"], "object": "model", "owned_by": "local", "name": m["name"]}
@@ -3458,7 +3449,7 @@ def sanitize_llm_result(d, auto_fields):
     return out
 
 
-# --- LLM'in yazdığını kullanıcının isteğine göre denetleme (milliyet/köken, uzunluk) ---
+# LLM'in yazdığını kullanıcının isteğine göre denetleme (milliyet/köken, uzunluk)
 # (İngilizce karşılık, kullanıcı metninde tam kelime kalıbı (tr|en|de), Korece ülke kökleri, LLM çıktısı kalıbı).
 # Dil / yazı adları (Türkçe, Arapça, arabic…) ve renkle karışan kelimeler (siyah, beyaz) bilerek yok.
 _DEMONYMS = [
@@ -3781,7 +3772,7 @@ class ImageEngine:
             self._loras = {}
             return True
 
-    # ------------------------------------------------------------------ LoRA
+    # LoRA
     def _present_adapters(self):
         """Pipeline'da gerçekten yüklü olan LoRA adaptörlerinin adları."""
         try:
@@ -3855,7 +3846,7 @@ class ImageEngine:
                 self._unload_all_loras()
             return [(want[n][2], want[n][1]) for n in names], errors
 
-    # ------------------------------------------------------------------ örnekleyici (sampler)
+    # örnekleyici (sampler)
     def apply_sampler(self, model, name):
         """SD 1.5 / SDXL için örnekleyiciyi ayarlar. Dönüş: gerçekten kullanılan örnekleyici adı."""
         with self.lock:
@@ -3888,7 +3879,7 @@ class ImageEngine:
             self.sampler = name
             return name
 
-    # ------------------------------------------------------------------ üretim
+    # üretim
     def generate(self, model, prompt, negative, width, height, steps, cfg, seed, step_cb, abort_event,
                  sampler="auto"):
         torch = import_torch()
@@ -3929,7 +3920,7 @@ class ImageEngine:
             return kw
         return _cb
 
-    # ------------------------------------------------------------------ img2img (hires fix / düzeltici)
+    # img2img (hires fix / düzeltici)
     def supports_refine(self, model):
         try:
             import diffusers
@@ -4323,7 +4314,7 @@ class FaceHandDetector:
         self.anime = None if cas.empty() else cas
         self.anchors = _palm_anchors()
 
-    # ---- yüzler (gerçekçi + anime) ----
+    # yüzler (gerçekçi + anime)
     def faces(self, rgb, score=0.5):
         cv2 = self.cv2
         h, w = rgb.shape[:2]
@@ -4347,7 +4338,7 @@ class FaceHandDetector:
                 dets.append((float(x), float(y), float(bw), float(bh), 0.45, "face"))
         return _suppress(dets, 0.4)
 
-    # ---- eller (avuç içi algılama → tüm eli kapsayan kare bölge) ----
+    # eller (avuç içi algılama → tüm eli kapsayan kare bölge)
     def _palm_pass(self, rgb, score):
         cv2, np = self.cv2, self.np
         th, tw = rgb.shape[:2]
@@ -4544,7 +4535,41 @@ WEB_MAX_PER_BATCH = 500
 WEB_MAX_MB = 25
 WEB_MIN_DELAY = 1.0
 # Wikimedia vb. sunucular, kim olduğunu ve iletişim adresini söyleyen bir User-Agent ister.
-APP_UA = "AILocalImageStudio/1.6.3 (+https://github.com/etemcankvrc/AI-Local-Image-Studio; one request per second)"
+APP_UA = "AILocalImageStudio (+https://github.com/etemcankvrc/AI-Local-Image-Studio; one request per second)"
+
+
+def _nectar_cfg():
+    base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".config")
+    try:
+        with open(os.path.join(base, "com.kua8.nectar", "agent.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        return int(d["port"]), str(d["token"])
+    except Exception:
+        return None
+
+
+def nectar_notify(state, name="AI Local Image Studio", project="", detail="", enabled=True, timeout=0.8):
+    """Nectar (kua8) notch'una çalışma durumu bildirir. Nectar açık değilse sessizce hiçbir şey yapmaz; asla
+    hata fırlatmaz ve arayüzü bloklamaz. state: working | tool | needs_input | done | error | clear | idle."""
+    if not enabled:
+        return
+    cfg = _nectar_cfg()
+    if not cfg:
+        return
+    port, token = cfg
+    body = json.dumps({"state": state, "name": name[:40], "project": str(project)[:40],
+                       "detail": str(detail)[:600]}).encode("utf-8")
+
+    def _send():
+        import urllib.request
+        req = urllib.request.Request("http://127.0.0.1:%d/activity" % port, data=body,
+                                     headers={"Authorization": "Bearer " + token,
+                                              "Content-Type": "application/json"})
+        try:
+            urllib.request.urlopen(req, timeout=timeout).read()
+        except Exception:
+            pass
+    threading.Thread(target=_send, daemon=True).start()
 
 # Openverse (WordPress): Wikimedia, Flickr, müzeler vb. kaynaklardaki AÇIK LİSANSLI görsellerde arama.
 # Anahtarsız kullanım sınırları (Openverse kaynak kodundaki varsayılanlar): sayfa başına en fazla 20 sonuç,
@@ -4662,12 +4687,6 @@ def list_datasets(paths):
     return out
 
 
-# -----------------------------------------------------------------------------
-# Kolaj / bölünmüş ekran algılama: birden fazla kare yan yana ya da üst üste konmuş görseller.
-# Model bu düzeni de öğrenir ve görselleri bölmeli çizer; eğitimden önce kullanıcıya sorulur.
-# Yalnızca Pillow + numpy (ek model yok). Görüntünün ortasında tam boy, tek piksellik düz bir
-# sınır arar; iki yanı farklı içerikse "dikiş" sayar. Tuğla/satranç gibi tekrar eden desenler elenir.
-# -----------------------------------------------------------------------------
 COLLAGE_SIDE = 320
 COLLAGE_EDGE = 16          # komşu satırlar arası parlaklık farkı (0-255)
 COLLAGE_SIDE_DIFF = 25     # dikişin iki yanındaki şeritlerin ortalama farkı: farklı kareler = yüksek
@@ -7075,7 +7094,7 @@ class LoraTrainer:
         except Exception:
             self.vae_scale = 8
 
-    # ---- yardımcılar
+    # yardımcılar
     def _autocast(self):
         if self.on_gpu:
             return self.torch.autocast("cuda", dtype=self.torch.float16)
@@ -7261,7 +7280,7 @@ class LoraTrainer:
         self.opt.zero_grad(set_to_none=True)
         self.steps += 1
 
-    # ---- normal eğitim adımı (stil öğrenme, 👍'lenen tek görseller)
+    # normal eğitim adımı (stil öğrenme, 👍'lenen tek görseller)
     def step_sft(self, lat, emb, noise=None, t=None, weight=None):
         """Normal eğitim adımı. weight: (1,1,h,w) ağırlık haritası — 0 olan yerler (ör. gizlenen yüzler) hiç
         öğretilmez, düşük olanlar (ör. insanlar) daha az öğretilir; böylece mekânda çevre öne çıkar."""
@@ -7289,7 +7308,7 @@ class LoraTrainer:
         self._opt_step()
         return float(loss.detach())
 
-    # ---- ödül/ceza adımı (Diffusion-DPO), bellek dostu
+    # ödül/ceza adımı (Diffusion-DPO), bellek dostu
     def dpo_terms(self, lat_w, lat_l, emb, noise, t):
         torch = self.torch
         noisy_w = self.noise_scheduler.add_noise(lat_w, noise, t)
@@ -7332,7 +7351,7 @@ class LoraTrainer:
             self._opt_step()
         return loss, 1.0 if float(z) > 0 else 0.0
 
-    # ---- kaydet / devam et / örnek görsel
+    # kaydet / devam et / örnek görsel
     def lora_state(self):
         from peft.utils import get_peft_model_state_dict
         from diffusers.utils import convert_state_dict_to_diffusers
@@ -7834,7 +7853,7 @@ class FlowLoraTrainer(LoraTrainer):
         vs = 2 ** (len(self.vae.config.block_out_channels) - 1)
         self.vae_scale = vs * 2 if self.flux else vs        # ağırlık haritası: FLUX.2'de 2×2 yamalı token ızgarası
 
-    # ---- yardımcılar
+    # yardımcılar
     def _autocast(self):
         if self.on_gpu:
             return self.torch.autocast("cuda", dtype=self.torch.bfloat16)
@@ -8015,7 +8034,7 @@ class FlowLoraTrainer(LoraTrainer):
     def step_dpo(self, *a, **k):
         raise NotImplementedError("preference training is SD 1.5 only")
 
-    # ---- kaydet / devam et / örnek görsel
+    # kaydet / devam et / örnek görsel
     def lora_state(self):
         from peft.utils import get_peft_model_state_dict
         return get_peft_model_state_dict(self.transformer)
@@ -8411,7 +8430,11 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
                 d = os.path.join(own_lora_dir(paths), name + "_samples")
                 os.makedirs(d, exist_ok=True)
                 sp = os.path.join(d, "step_%06d.png" % info["steps"])
-                trainer.sample(sample_prompt, seed=1234, steps=sample_steps).save(sp)
+                seed = _r.randrange(1, 2_000_000_000)
+                prompt = _r.choice(texts) if texts else sample_prompt
+                info["sample_seed"] = seed
+                info["sample_prompt"] = prompt
+                trainer.sample(prompt, seed=seed, steps=sample_steps).save(sp)
                 info["sample"] = sp
                 if on_sample:
                     on_sample(sp, info)
@@ -8541,7 +8564,10 @@ def run_preference_training(paths, hw, minutes=None, checkpoint_min=15, sample_e
                 d = os.path.join(own_lora_dir(paths), PREF_LORA_NAME + "_samples")
                 os.makedirs(d, exist_ok=True)
                 sp = os.path.join(d, "step_%06d.png" % info["steps"])
-                trainer.sample(pool[0], seed=777, steps=gen_steps).save(sp)
+                seed = _r.randrange(1, 2_000_000_000)
+                prompt = _r.choice(pool) if pool else pool[0]
+                info["sample_seed"] = seed
+                trainer.sample(prompt, seed=seed, steps=gen_steps).save(sp)
                 info["sample"] = sp
                 if on_sample:
                     on_sample(sp, info)

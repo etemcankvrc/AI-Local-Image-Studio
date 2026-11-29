@@ -666,6 +666,7 @@
   "net_key_new": "Yeni anahtar",
   "net_key_copy": "Kopyala",
   "net_uploads": "Diğer cihazlardan gönderilen LoRA'ları kabul et (addons\\network'e kaydedilir; yalnızca .safetensors LoRA)",
+  "net_nectar": "Nectar (kua8) çentik uygulaması açıksa durum orada gösterilsin",
   "net_compat": "Uyumlu: bu programın kendi istemcisi, Automatic1111 API (/sdapi/v1/txt2img — Open WebUI, SillyTavern, Krita…; LoRA <lora:ad:0.8> yazımıyla) ve OpenAI görsel API'si (/v1/images/generations). Anahtar 'Bearer' token ya da parola olarak kullanılır (kullanıcı adı fark etmez). Bu bilgisayar meşgulken (ör. eğitim) istekler sırada bekler.",
   "net_state_on": "✅ Çalışıyor — adresler:\n{urls}",
   "net_state_off": "Kapalı.",

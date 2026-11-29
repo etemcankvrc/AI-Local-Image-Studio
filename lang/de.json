@@ -666,6 +666,7 @@
   "net_key_new": "Neuer Schlüssel",
   "net_key_copy": "Kopieren",
   "net_uploads": "Von anderen Geräten gesendete LoRAs annehmen (gespeichert in addons\\network; nur .safetensors-LoRAs)",
+  "net_nectar": "Status auf dem Nectar-Notch (kua8) anzeigen, falls es läuft",
   "net_compat": "Kompatibel: der eigene Client dieses Programms, Automatic1111-API (/sdapi/v1/txt2img — Open WebUI, SillyTavern, Krita…; LoRA als <lora:name:0.8>) und OpenAI-Bild-API (/v1/images/generations). Schlüssel als 'Bearer'-Token oder als Passwort (beliebiger Benutzername). Ist dieser Computer beschäftigt (z. B. Training), warten Anfragen in der Warteschlange.",
   "net_state_on": "✅ Läuft — Adressen:\n{urls}",
   "net_state_off": "Aus.",

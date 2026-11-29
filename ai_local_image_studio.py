@@ -15,7 +15,7 @@ import platform
 import importlib
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.8.7"
+APP_VERSION = "1.9.0"
 
 
 def _app_dir():
@@ -25,6 +25,37 @@ def _app_dir():
 
 
 APP_DIR = _app_dir()
+
+
+def _icon_file():
+    seen = []
+    for d in (APP_DIR, os.getcwd(), os.path.dirname(os.path.abspath(sys.argv[0] or ".")),
+              getattr(sys, "_MEIPASS", "")):
+        if d and d not in seen:
+            seen.append(d)
+            p = os.path.join(d, "simge.ico")
+            if os.path.exists(p):
+                return p
+    return None
+
+
+def apply_window_icon(win):
+    p = _icon_file()
+    if not p:
+        return
+    try:
+        win.iconbitmap(default=p)
+    except Exception:
+        try:
+            win.iconbitmap(p)
+        except Exception:
+            pass
+    try:
+        from PIL import Image, ImageTk
+        win._icon_photo = ImageTk.PhotoImage(Image.open(p))
+        win.iconphoto(True, win._icon_photo)
+    except Exception:
+        pass
 SCRIPT_PATH = sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__)
 if APP_DIR not in sys.path:
     sys.path.insert(0, APP_DIR)
@@ -95,7 +126,7 @@ LICENSES_DIR = os.path.join(APP_DIR, "LICENSES")
 # Kullanım koşulları değişirse bu artırılır: herkes bir sonraki açılışta yeniden okuyup onaylar.
 LICENSE_ACK_VERSION = "1"
 
-# --- SRT projesiyle birebir aynı renk paleti ---
+# SRT projesiyle birebir aynı renk paleti
 BG, FRM, TXT, LBL, BTN = "#121212", "#1e1e1e", "#ffffff", "#cccccc", "#333333"
 BLUE, ORANGE, RED, WARN, GREEN = "#00aaff", "#D83B01", "#b71c1c", "#ffb74d", "#00e676"
 DEV_BG, DEV_BORDER = "#161925", "#2b3248"
@@ -109,7 +140,7 @@ LANGS = {"English": "en", "Türkçe": "tr", "한국어": "ko", "Deutsch": "de"}
 # Yeni dil eklemek için: lang/xx.json oluştur + LANGS sözlüğüne ekle.
 # =============================================================================
 EN = {
-    # --- ilk açılış: konum seçimi ---
+    # ilk açılış: konum seçimi
     "loc_title": "AI Local Image Studio — Storage Location",
     "loc_intro": "Choose where the program stores its files. The image engine (~6 GB), every model (2–21 GB each), caches and your images all go into this folder — large files are never written anywhere else. Pick the drive with the most free space.",
     "loc_lang": "Language:",
@@ -135,7 +166,7 @@ EN = {
     "cleanup_title": "Free up space",
     "cleanup_msg": "The previous version left a broken PyTorch installation and a download cache on drive {drive} (~{size:.1f} GB). They are not used anymore.\n\nDelete them to free up space?",
     "cleanup_done": "{size:.1f} GB freed.",
-    # --- ana pencere ---
+    # ana pencere
     "btn_style": "🧠 TRAINING / IMAGE ANALYSIS",
     "dev_lbl": "🖥️ Hardware:",
     "hw_gpu": "GPU: {name} ({vram:.1f} GB VRAM)",
@@ -355,7 +386,7 @@ EN = {
     "lic_rail": "CreativeML OpenRAIL-M / OpenRAIL++-M (SD 1.5, SDXL and models derived from them, e.g. InstructPix2Pix): commercial use is allowed, but the license's use-based restrictions (Attachment A) apply to every user and must be respected. Full texts: LICENSES folder of the program.",
     "lic_addons": "Add-ons (LoRA) that you place into the add-ons folder yourself are under your own license responsibility (v2).",
     "prompt_copied": "Prompt copied to clipboard.",
-    # --- v1.0.2: kalite, yüz/el düzeltici, v2 hazırlık penceresi ---
+    # v1.0.2: kalite, yüz/el düzeltici, v2 hazırlık penceresi
     "use_detailer": "🩹 Fix faces & hands",
     "kind_detailer": "Fixer",
     "detailer_name": "Face & Hand Fixer",
@@ -486,7 +517,7 @@ EN = {
     "v2_log_web_stopped": "⚠️ Stopped after 5 failed connections in a row (the network is not being forced).",
     "v2_log_created": "Dataset created: {name} → {path}",
     "v2_log_tag": "Tag '{tag}' saved for {name}.",
-    # --- v1.1.0: LoRA, görsel okuma, öğrenme ---
+    # v1.1.0: LoRA, görsel okuma, öğrenme
     "v2_mode_self": "🧠 Self-learning — reward/penalty (👍/👎)",
     "v2_mode_self_info": "Learns from your 👍 (reward) and 👎 (penalty) in the gallery; with the auto-judge it also generates images itself and rewards the better one. Result: the 'AILS tercih' LoRA (SD 1.5).",
     "v2_captions": "Descriptions:",
@@ -580,7 +611,7 @@ EN = {
     "adv_pref_info": "✔ Trained: {steps} steps, {judged} auto-judged pairs ({date}).",
     "adv_pref_none": "Not trained yet — Training window → mode 🧠 Self-learning.",
     "adv_pref_sd15_only": "Only used with SD 1.5.",
-    # --- v1.0.3: Openverse araması ---
+    # v1.0.3: Openverse araması
     "v2_search_lbl": "🔎 Search:",
     "v2_search_btn": "🔎 Search & add",
     "v2_search_max": "Max:",
@@ -605,7 +636,7 @@ EN = {
     "v2_log_no_llm": "ℹ️ No running LLM — the search text is used as typed (English words find more).",
     "v2_log_search_fail": "⚠️ Openverse search failed: {err}",
     "v2_status_search": "Searching Openverse…",
-    # --- v1.2.0: kurulum, video kareleri, öğretilen tür ---
+    # v1.2.0: kurulum, video kareleri, öğretilen tür
     "rt_title": "Program environment",
     "rt_ask": "AI Local Image Studio sets up its own Python environment once.\n\nRecommended: download the program's own Python {pyv} (~{size} MB: the 'uv' tool + Python; licences MIT/Apache-2.0 and PSF). It goes into the data folder ({path}) — nothing is written to Windows, PATH or the registry — and it does not depend on the Python installed on this computer ({ver}) or its updates.\n\nYes: the program's own Python (recommended)\nNo: use this computer's Python {ver}",
     "rt_need_new": "The Python on this computer ({ver}) is too new: the image engine's packages (PyTorch etc.) are not available for it yet.\n\nThe program can download its own Python {pyv} (~{size} MB) into the data folder ({path}). Download it?",
@@ -801,6 +832,7 @@ EN = {
     "net_key_new": "New key",
     "net_key_copy": "Copy",
     "net_uploads": "Accept LoRAs sent from other devices (saved to addons\\network; only .safetensors LoRAs)",
+    "net_nectar": "Show status on the Nectar notch (kua8) if it is running",
     "net_compat": "Compatible: this program's own client, Automatic1111 API (/sdapi/v1/txt2img — Open WebUI, SillyTavern, Krita…; LoRA as <lora:name:0.8>) and OpenAI images API (/v1/images/generations). Use the key as 'Bearer' token or as the password (any user name). Requests wait while this computer is busy (e.g. training).",
     "net_state_on": "✅ Running — addresses:\n{urls}",
     "net_state_off": "Off.",
@@ -937,6 +969,7 @@ DEFAULT_SETTINGS = {
     "editor": {},
     # Ağ: bu bilgisayarın sunucusu ve kullanılan görsel motoru (bu bilgisayar ya da ağdaki bir sunucu)
     "api": {}, "image_host": "local", "image_hosts": [],
+    "nectar": True,
 }
 API_DEFAULTS = {"enabled": False, "lan": False, "internet": False, "port": 7860, "key": "", "uploads": True}
 V2_DEFAULTS = {
@@ -1098,12 +1131,7 @@ def _dark_tk(title, geometry=None):
         st.configure("TCombobox", font=(UI_FONT, 9))
     except Exception:
         pass
-    for p in (os.path.join(APP_DIR, "simge.ico"),):
-        if os.path.exists(p):
-            try:
-                root.iconbitmap(p)
-            except Exception:
-                pass
+    apply_window_icon(root)
     return root
 
 
@@ -1859,7 +1887,7 @@ class StyleStudioWindow:
         w.update_idletasks()
         w.minsize(w.winfo_reqwidth(), w.winfo_reqheight())
 
-    # ------------------------------------------------------------------ UI
+    # UI
     def _lf(self, parent, key, row):
         lf = ttk.LabelFrame(parent, text=t(key))
         lf.grid(row=row, column=0, sticky="nsew", pady=(0, 8))
@@ -2106,7 +2134,7 @@ class StyleStudioWindow:
         self.b_stop.pack(side="left")
         ttk.Button(btns, text=t("adv_close"), command=self.close).pack(side="right")
 
-    # ------------------------------------------------------------------ yardımcılar
+    # yardımcılar
     def alive(self):
         try:
             return bool(self.w.winfo_exists())
@@ -2295,7 +2323,7 @@ class StyleStudioWindow:
             with Image.open(path) as im:
                 im.thumbnail((300, 300))
                 self.prev_ref = ImageTk.PhotoImage(im.copy())
-            self.prev_canvas.config(image=self.prev_ref, text="")
+            self.prev_canvas.config(image=self.prev_ref, text="", width=0, height=0)
         except Exception:
             return
         if steps is not None:
@@ -2351,7 +2379,7 @@ class StyleStudioWindow:
         self.refresh_datasets(select=slug)
         return slug
 
-    # ------------------------------------------------------------------ eylemler
+    # eylemler
     def on_new(self):
         name = simpledialog.askstring(t("v2_new_title"), t("v2_new_prompt"), parent=self.w)
         if name and name.strip():
@@ -2652,7 +2680,7 @@ class StyleStudioWindow:
         self.app.start_job("analysis", self.job_analysis, mode, slug, plan, opts)
         self.update_state()
 
-    # ------------------------------------------------------------------ analiz / eğitim işleri (arka plan)
+    # analiz / eğitim işleri (arka plan)
     def job_analysis(self, mode, slug, plan, opts):
         app = self.app
         m15 = core.IMAGE_MODEL_BY_KEY["sd15"]
@@ -2801,7 +2829,7 @@ class StyleStudioWindow:
         def reset_preview():
             if self.alive():
                 self.prev_ref = None
-                self.prev_canvas.config(image="", text=t("v2_prev_idle"))
+                self.prev_canvas.config(image="", text=t("v2_prev_idle"), width=44, height=16)
                 self.prev_status.config(text=t("v2_prev_off") if not self._tr_sample_on else "—")
         app.post(reset_preview)
 
@@ -2902,7 +2930,7 @@ class StyleStudioWindow:
         if info.get("stop_reason") == "stop":
             app.log(t("tr_log_stopped_saved"))
 
-    # ------------------------------------------------------------------ işler (arka plan)
+    # işler (arka plan)
     def _prog(self, done, total, text):
         self.app.progress(done * 100.0 / max(1, total), f"{done}/{total}")
         self.app.post(self.set_progress, done, total, text)
@@ -3629,7 +3657,7 @@ class ApiBackend:
     def version(self):
         return APP_VERSION
 
-    # ---- bilgi
+    # bilgi
     def models(self):
         out = []
         for m in list(core.IMAGE_MODEL_BY_KEY.values()):
@@ -3684,7 +3712,7 @@ class ApiBackend:
                 return it["path"]
         return None
 
-    # ---- LoRA yükleme
+    # LoRA yükleme
     def allow_upload(self):
         return self.uploads
 
@@ -3715,7 +3743,7 @@ class ApiBackend:
         self.app.log(t("api_log_lora_in", name=os.path.basename(dest)))
         return {"sha1": sha1, "name": os.path.splitext(os.path.basename(dest))[0], "existed": False}
 
-    # ---- istek → üretim parametreleri
+    # istek → üretim parametreleri
     def _resolve_model(self, name):
         name = str(name or "").strip()
         ms = [m for m in core.IMAGE_MODEL_BY_KEY.values()]
@@ -3802,7 +3830,7 @@ class ApiBackend:
         p["lora_specs"], p["lora_skipped"] = specs, skipped
         return p
 
-    # ---- genel iş hazırlama (üretim dışı: büyütme / video / açıklama / LLM)
+    # genel iş hazırlama (üretim dışı: büyütme / video / açıklama / LLM)
     def prepare_op(self, body, source=""):
         kind = str(body.get("_kind") or "").strip()
         if kind not in ("llm", "caption", "upscale"):
@@ -3852,7 +3880,7 @@ class ApiBackend:
             f.write(raw)
         return path
 
-    # ---- çalıştırma (sunucunun iş thread'inde)
+    # çalıştırma (sunucunun iş thread'inde)
     def run(self, job):
         if job.kind == "llm":
             return self._run_llm(job)
@@ -4077,7 +4105,7 @@ class ImageStudio:
         if self.st["image_host"] != "local":
             self.r.after(2500, self._auto_connect_image_host)
 
-    # ------------------------------------------------------------------ vars
+    # vars
     def _init_vars(self):
         s = self.st
         self.v_lang = tk.StringVar(value=s["lang"])
@@ -4141,15 +4169,9 @@ class ImageStudio:
     def save(self):
         save_settings(self.paths, self._collect_settings())
 
-    # ------------------------------------------------------------------ build
+    # build
     def _set_icon(self):
-        for p in (os.path.join(APP_DIR, "simge.ico"), os.path.join(getattr(sys, "_MEIPASS", APP_DIR), "simge.ico")):
-            if os.path.exists(p):
-                try:
-                    self.r.iconbitmap(p)
-                    return
-                except Exception:
-                    pass
+        apply_window_icon(self.r)
 
     def _labelframe(self, parent, row, sticky="ew", pady=3, weight=None):
         lf = ttk.LabelFrame(parent)
@@ -4172,7 +4194,7 @@ class ImageStudio:
         right.grid_columnconfigure(0, weight=1)
         right.grid_rowconfigure(0, weight=1)
 
-        # --- başlık ---
+        # başlık
         hdr = tk.Frame(left, bg=BG)
         hdr.grid(row=0, column=0, pady=6)
         self.hdr_lbl = tk.Label(hdr, text=f" 🎨 {APP_NAME.upper()} v{APP_VERSION}{APP_EDITION}", font=self.f.b18, bg=BG,
@@ -4181,7 +4203,7 @@ class ImageStudio:
         tk.Button(hdr, text="📜", bg=BG, fg="#aaaaaa", bd=0, font=self.f.n10, cursor="hand2",
                   activebackground=BG, command=self.show_licenses).pack(side="left", padx=(10, 0))
 
-        # --- donanım çubuğu (SRT video çevirmendeki GPU/CPU çubuğu tarzında) ---
+        # donanım çubuğu (SRT video çevirmendeki GPU/CPU çubuğu tarzında)
         dev = tk.Frame(left, bg=DEV_BG, highlightthickness=1, highlightbackground=DEV_BORDER)
         dev.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 6))
         dev.grid_columnconfigure(2, weight=1)
@@ -4197,7 +4219,7 @@ class ImageStudio:
         self.lbl_prof_info = tk.Label(dev, bg=DEV_BG, fg=WARN, font=self.f.b9, anchor="w", justify="left", wraplength=430)
         self.lbl_prof_info.grid(row=1, column=2, sticky="w", padx=(8, 8), pady=5)
 
-        # --- turuncu özellik butonları (v2 / v3 pencereleri) ---
+        # turuncu özellik butonları (v2 / v3 pencereleri)
         feat = tk.Frame(left, bg=BG)
         feat.grid(row=2, column=0, sticky="ew", padx=12, pady=(0, 6))
         feat.grid_columnconfigure(0, weight=1)
@@ -4216,7 +4238,7 @@ class ImageStudio:
             self.pro_btns.append((m, b))
         self.btn_edit = next((b for m, b in self.pro_btns if m is EDITOR), None)
 
-        # --- 1. prompt ---
+        # 1. prompt
         self.l1 = self._labelframe(left, 3, sticky="nsew", weight=2)
         opt = tk.Frame(self.l1, bg=BG)
         opt.pack(side="bottom", fill="x", padx=6, pady=(0, 3))
@@ -4236,7 +4258,7 @@ class ImageStudio:
                                   wrap="word", relief="flat")
         self.txt_prompt.pack(fill="both", expand=True, padx=10, pady=(4, 2))
 
-        # --- 2. çıktı klasörü ---
+        # 2. çıktı klasörü
         self.l2 = self._labelframe(left, 4)
         self.lbl_out = ttk.Label(self.l2, textvariable=self.v_outdir)
         self.lbl_out.pack(side="left", padx=10, pady=4)
@@ -4245,7 +4267,7 @@ class ImageStudio:
         self.b_out = ttk.Button(self.l2, command=self.choose_outdir)
         self.b_out.pack(side="right", padx=4, pady=3)
 
-        # --- 3. boyut ve adet ---
+        # 3. boyut ve adet
         self.l3 = self._labelframe(left, 5)
         row3 = tk.Frame(self.l3, bg=BG)
         row3.pack(fill="x", padx=6, pady=4)
@@ -4272,7 +4294,7 @@ class ImageStudio:
         self.b_adv = ttk.Button(row3, command=self.open_advanced)
         self.b_adv.pack(side="right", padx=4)
 
-        # --- 4. yapay zeka ayarları ---
+        # 4. yapay zeka ayarları
         self.l4 = self._labelframe(left, 6)
         row4 = tk.Frame(self.l4, bg=BG)
         row4.pack(fill="x", padx=6, pady=(4, 2))
@@ -4312,7 +4334,7 @@ class ImageStudio:
         self.lbl_net = tk.Label(row4c, bg=BG, fg="#888888", font=self.f.n9, anchor="w")
         self.lbl_net.pack(side="left", padx=(6, 2), fill="x", expand=True)
 
-        # --- 5. özel talimat / negatif ---
+        # 5. özel talimat / negatif
         self.l5 = self._labelframe(left, 7, sticky="nsew", weight=1)
         self.lbl_hint5 = tk.Label(self.l5, bg=BG, fg="#888888", font=self.f.n9, anchor="w", justify="left", wraplength=680)
         self.lbl_hint5.pack(side="bottom", fill="x", padx=10, pady=(0, 3))
@@ -4320,7 +4342,7 @@ class ImageStudio:
                                  wrap="word", relief="flat")
         self.txt_extra.pack(fill="both", expand=True, padx=10, pady=(4, 1))
 
-        # --- 6. indir / sil ---
+        # 6. indir / sil
         self.l6 = self._labelframe(left, 8)
         row6 = tk.Frame(self.l6, bg=BG)
         row6.pack(fill="x", padx=6, pady=4)
@@ -4334,13 +4356,13 @@ class ImageStudio:
         self.kc_manage.cb.pack(side="left", fill="x", expand=True, padx=(4, 4))
         self.combos.append(self.kc_manage)
 
-        # --- 7. arayüz dili ---
+        # 7. arayüz dili
         self.l7 = self._labelframe(left, 9)
         self.cb_lang = ttk.Combobox(self.l7, textvariable=self.v_lang, values=list(LANGS.keys()), state="readonly", width=22)
         self.cb_lang.pack(side="left", padx=10, pady=4)
         self.cb_lang.bind("<<ComboboxSelected>>", lambda e: self.on_lang())
 
-        # --- ilerleme ---
+        # ilerleme
         stf = ttk.Frame(left)
         stf.grid(row=10, column=0, sticky="ew", padx=12, pady=3)
         self.pg = ttk.Progressbar(stf, length=100, mode="determinate", maximum=100)
@@ -4354,7 +4376,7 @@ class ImageStudio:
         ttk.Label(info, textvariable=self.v_status, foreground=BLUE, font=self.f.b10, anchor="center").pack(
             side="left", fill="x", expand=True)
 
-        # --- başlat / durdur ---
+        # başlat / durdur
         act = tk.Frame(left, bg=BG)
         act.grid(row=11, column=0, sticky="ew", padx=12, pady=4)
         self.bs = tk.Button(act, bg=BTN, fg="white", font=self.f.b12, command=self.on_start, cursor="hand2",
@@ -4364,7 +4386,7 @@ class ImageStudio:
         self.chk_shutdown.configure(font=self.f.b10)
         self.chk_shutdown.pack(side="right", padx=10)
 
-        # --- log ---
+        # log
         self.log_fr = self._labelframe(left, 12, sticky="nsew", pady=(3, 10), weight=3)
         # Uzun satırlı fontlarda (ör. Korece) bile metin kutuları ve log kaybolmasın.
         left.grid_rowconfigure(3, minsize=140)
@@ -4377,7 +4399,7 @@ class ImageStudio:
         sb.pack(side="right", fill="y", pady=5)
         self.txt_log.pack(side="left", fill="both", expand=True, padx=(5, 0), pady=5)
 
-        # --- sağ: galeri ---
+        # sağ: galeri
         self.gal_fr = ttk.LabelFrame(right)
         self.gal_fr.grid(row=0, column=0, sticky="nsew")
         self.gal_fr.grid_columnconfigure(0, weight=1)
@@ -4436,7 +4458,7 @@ class ImageStudio:
         for w in (self.th_canvas, self.th_inner):
             w.bind("<MouseWheel>", lambda e: self.th_canvas.yview_scroll(int(-e.delta / 120), "units"))
 
-    # ------------------------------------------------------------- item lists
+    # item lists
     def _profile_items(self):
         return [("auto", t("prof_auto"))] + [(p, t("prof_" + p)) for p in core.PROFILES]
 
@@ -4563,7 +4585,7 @@ class ImageStudio:
         self._update_llm_loc()
         self.lbl_hw.config(text=self._hw_text())
 
-    # ------------------------------------------------------------- language
+    # language
     def on_lang(self):
         T.set(LANGS.get(self.v_lang.get(), "en"))
         self.f.apply_lang(T.code)
@@ -4635,7 +4657,7 @@ class ImageStudio:
             self._adv_close()
             self.open_advanced()
 
-    # ------------------------------------------------------------- hardware / status texts
+    # hardware / status texts
     def _hw_text(self):
         parts = []
         if self.hw.vendor == "nvidia":
@@ -4704,7 +4726,7 @@ class ImageStudio:
             txt = ""
         self.lbl_llm_loc.config(text=txt)
 
-    # ------------------------------------------------------------- thread-safe UI
+    # thread-safe UI
     def post(self, fn, *a, **kw):
         self.q.put((fn, a, kw))
 
@@ -4796,7 +4818,7 @@ class ImageStudio:
             self.clients[key] = c
         return c
 
-    # ------------------------------------------------------------- jobs
+    # jobs
     def running(self):
         # İş, thread'i bittikten sonra da "bitti" sinyali arayüzde işlenene kadar çalışıyor sayılır.
         return self.job is not None
@@ -4819,6 +4841,7 @@ class ImageStudio:
             return False
         self.abort.clear()
         self._set_running_ui(True)
+        core.nectar_notify("working", project=kind, enabled=bool(self.st.get("nectar", True)))
 
         def wrapper():
             ok = False
@@ -4854,6 +4877,7 @@ class ImageStudio:
             return
         self.job = None
         self._gen_ticker_owner = None
+        core.nectar_notify("done" if ok else "clear", project=kind, enabled=bool(self.st.get("nectar", True)))
         self._set_running_ui(False)
         if str(self.pg["mode"]) != "determinate":
             self.set_progress(100 if ok else 0, "")
@@ -4874,7 +4898,7 @@ class ImageStudio:
         if messagebox.askyesno(t("restart_title"), t("err_engine_broken") + "\n\n" + t("restart_q"), parent=self.r):
             self.restart_program()
 
-    # ------------------------------------------------------------- setup (açılış: indirme YOK)
+    # setup (açılış: indirme YOK)
     def job_setup(self):
         self.status("status_setup")
         info = self.engine_info
@@ -4963,7 +4987,7 @@ class ImageStudio:
             else:
                 self.start_job("check", self._check_remote, v)
 
-    # ------------------------------------------------------------- ağ: görsel motoru seçimi (istemci)
+    # ağ: görsel motoru seçimi (istemci)
     def _image_host_items(self):
         items = [("local", t("img_host_local"))]
         items += [(h["host"], "🌐 " + h["host"]) for h in self.st.get("image_hosts", [])]
@@ -5090,7 +5114,7 @@ class ImageStudio:
             self.log(t("img_log_no_models"))
         self.status("status_ready")
 
-    # ------------------------------------------------------------- ağ: bu bilgisayarın sunucusu
+    # ağ: bu bilgisayarın sunucusu
     def start_api_server(self):
         self.stop_api_server(quiet=True)
         api = self.st["api"]
@@ -5170,6 +5194,7 @@ class ImageStudio:
         v_mode = tk.IntVar(value=2 if api.get("internet") else (1 if api["lan"] else 0))
         v_port = tk.StringVar(value=str(api["port"]))
         v_up = tk.BooleanVar(value=api["uploads"])
+        v_nectar = tk.BooleanVar(value=bool(self.st.get("nectar", True)))
         v_key = tk.StringVar(value=api["key"])
         tk.Label(dlg, text=t("net_intro"), bg=CARD_BG, fg=TXT, font=f.n10, justify="left", wraplength=620,
                  anchor="w").pack(fill="x", padx=14, pady=(12, 6))
@@ -5202,6 +5227,7 @@ class ImageStudio:
         ttk.Button(g, text=t("net_key_new"), command=new_key).grid(row=1, column=2, padx=2)
         ttk.Button(g, text=t("net_key_copy"), command=copy_key).grid(row=1, column=3, padx=2)
         ttk.Checkbutton(dlg, text=t("net_uploads"), variable=v_up).pack(anchor="w", padx=30, pady=2)
+        ttk.Checkbutton(dlg, text=t("net_nectar"), variable=v_nectar).pack(anchor="w", padx=14, pady=2)
         lbl_state = tk.Label(dlg, bg=CARD_BG, fg=GREEN, font=f.b9, justify="left", wraplength=620, anchor="w")
         lbl_state.pack(fill="x", padx=14, pady=(8, 2))
         tk.Label(dlg, text=t("net_compat"), bg=CARD_BG, fg="#999999", font=f.n9, justify="left", wraplength=620,
@@ -5233,6 +5259,7 @@ class ImageStudio:
                 return
             api.update(enabled=bool(v_on.get()), lan=lan, internet=internet, port=port,
                        uploads=bool(v_up.get()), key=v_key.get())
+            self.st["nectar"] = bool(v_nectar.get())
             self.save()
             if api["enabled"]:
                 if not self.start_api_server():
@@ -5247,7 +5274,7 @@ class ImageStudio:
         self.net_win = dlg
         return dlg
 
-    # ------------------------------------------------------------- ağ: LoRA listesi (yerel + sunucudaki)
+    # ağ: LoRA listesi (yerel + sunucudaki)
     def lora_items(self):
         items = core.scan_loras(self.paths)
         if self.image_remote():
@@ -5262,7 +5289,7 @@ class ImageStudio:
                               "created": "", "sample": "", "sha1": x["sha1"]})
         return items
 
-    # ------------------------------------------------------------- ağ: uzak üretim (istemci, iş thread'i)
+    # ağ: uzak üretim (istemci, iş thread'i)
     def job_generate_remote(self, p):
         import base64
         import io
@@ -5349,7 +5376,7 @@ class ImageStudio:
         self.progress(100)
         self.status("status_done")
 
-    # ------------------------------------------------------------- download plan (UI thread)
+    # download plan (UI thread)
     def _plan(self, engine=False, model=None, upscaler=False, llm=None, detailer=False, peft=False, captioner=False,
               cv2=False, train_base=None, extra=None):
         """
@@ -5443,7 +5470,7 @@ class ImageStudio:
         lines += ["", t("confirm_q")]
         return messagebox.askyesno(t("confirm_title"), "\n".join(lines), parent=self.r)
 
-    # ------------------------------------------------------------- installs / downloads (worker)
+    # installs / downloads (worker)
     def _install_engine(self):
         self.status("status_install")
         self.log(t("log_engine_install", path=self.paths.runtime))
@@ -5546,7 +5573,7 @@ class ImageStudio:
             pass
         core.free_gpu_memory()
 
-    # ------------------------------------------------------------- LoRA seçimi
+    # LoRA seçimi
     def open_lora_picker(self):
         if self.lora_win is not None and self.lora_win.alive():
             self.lora_win.w.lift()
@@ -5604,7 +5631,7 @@ class ImageStudio:
         self.lbl_loras.config(text="🧩 " + ", ".join(parts) + ("   " + t("lora_incompat_note") if bad else ""),
                               fg=WARN if bad else BLUE)
 
-    # ------------------------------------------------------------- ödül / ceza (👍 / 👎)
+    # ödül / ceza (👍 / 👎)
     def on_rate(self, r):
         it = self.selected_item()
         if not it:
@@ -5732,7 +5759,7 @@ class ImageStudio:
             self.log(t("log_download_done", name=name))
         return c
 
-    # ------------------------------------------------------------- download / delete buttons
+    # download / delete buttons
     def on_download(self):
         item = self.v_manage.get()
         if not item:
@@ -5888,7 +5915,7 @@ class ImageStudio:
         if messagebox.askyesno(t("restart_title"), t("restart_q"), parent=self.r):
             self.restart_program()
 
-    # ------------------------------------------------------------- generation
+    # generation
     def on_start(self):
         if self.running():
             if not self.abort.is_set():
@@ -6388,7 +6415,7 @@ class ImageStudio:
         img.save(path, pnginfo=info)
         return path
 
-    # ------------------------------------------------------------- upscale
+    # upscale
     def on_upscale(self):
         it = self.selected_item()
         if not it:
@@ -6478,7 +6505,7 @@ class ImageStudio:
         self.progress(100)
         self.status("status_done")
 
-    # ------------------------------------------------------------- gallery
+    # gallery
     def _load_existing_gallery(self):
         d = self.v_outdir.get()
         if not os.path.isdir(d):
@@ -6686,7 +6713,7 @@ class ImageStudio:
             self.v_seed_random.set(False)
             self.v_seed.set(str(m["seed"]))
 
-    # ------------------------------------------------------------- advanced window
+    # advanced window
     def open_advanced(self):
         if self.adv_win is not None and self.adv_win.winfo_exists():
             self.adv_win.lift()
@@ -6722,7 +6749,7 @@ class ImageStudio:
             lbl.grid(row=r, column=1, sticky="w")
             return lbl
 
-        # ---------------- sol: görsel ----------------
+        # sol: görsel
         row_label(b1, 0, "lbl_aspect")
         KeyCombo(b1, self.v_aspect, self._aspect_items, width=14).cb.grid(row=0, column=1, sticky="w")
         row_label(b1, 1, "lbl_orient")
@@ -6758,7 +6785,7 @@ class ImageStudio:
         ttk.Combobox(b1, textvariable=self.v_count, values=[str(i) for i in range(1, 9)], state="readonly",
                      width=4).grid(row=8, column=1, sticky="w")
 
-        # ---------------- sağ: kalite ve düzeltme ----------------
+        # sağ: kalite ve düzeltme
         row_label(b2, 0, "adv_quality")
         kq = KeyCombo(b2, self.v_quality, self._quality_items, width=26)
         kq.cb.grid(row=0, column=1, sticky="w")
@@ -6925,14 +6952,14 @@ class ImageStudio:
         w.update_idletasks()
         w.minsize(w.winfo_reqwidth(), w.winfo_reqheight())
 
-    # ------------------------------------------------------------- v2 hazırlık penceresi
+    # v2 hazırlık penceresi
     def open_style_window(self):
         if self.style_win is not None and self.style_win.alive():
             self.style_win.w.lift()
             return
         self.style_win = StyleStudioWindow(self)
 
-    # ------------------------------------------------------------- data folder / misc
+    # data folder / misc
     def on_data_dir(self):
         if self.running():
             messagebox.showinfo(APP_NAME, t("busy"), parent=self.r)
@@ -7057,7 +7084,7 @@ class ImageStudio:
         _fill_license_text(txt, (UI_FONT, 9))
         txt.config(state="disabled")
 
-    # ------------------------------------------------------------- shutdown (SRT ile aynı davranış)
+    # shutdown (SRT ile aynı davranış)
     def _trigger_shutdown(self):
         self._shutdown_active = True
         try:
