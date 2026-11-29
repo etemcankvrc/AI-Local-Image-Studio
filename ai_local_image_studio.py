@@ -15,7 +15,7 @@ import platform
 import importlib
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.11"
+APP_VERSION = "1.9.12"
 
 
 def _app_dir():
@@ -1002,7 +1002,7 @@ def load_settings(paths):
     qb = s.get("quality_by_model")
     s["quality_by_model"] = {k: v for k, v in qb.items() if v in ("auto",) + core.QUALITIES} \
         if isinstance(qb, dict) else {}
-    s["quality"] = s["quality_by_model"].get(s["model"], s["quality"])
+    s["quality"] = s["quality_by_model"].get(s["model"], "auto")
     if s.get("sampler") not in core.SAMPLERS:
         s["sampler"] = "auto"
     if s.get("hires") not in ("auto", "on", "off"):
@@ -4267,6 +4267,12 @@ class ImageStudio:
         self.kc_model = KeyCombo(row4, self.v_model, self._image_model_items, width=32)
         self.kc_model.cb.pack(side="left")
         self.combos.append(self.kc_model)
+        self.lbl_quality = tk.Label(row4, bg=BG, fg=TXT, font=self.f.n9)
+        self.lbl_quality.pack(side="left", padx=(12, 2))
+        self.kc_quality = KeyCombo(row4, self.v_quality, self._quality_items, width=18)
+        self.kc_quality.cb.pack(side="left")
+        self.combos.append(self.kc_quality)
+        self.v_model.trace_add("write", lambda *a: self.kc_quality.refresh())
         self.lbl_llm = tk.Label(row4, bg=BG, fg=TXT, font=self.f.n9)
         self.lbl_llm.pack(side="left", padx=(12, 2))
         self.kc_llm = KeyCombo(row4, self.v_llm, self._llm_items, width=22)
@@ -4580,6 +4586,7 @@ class ImageStudio:
         self.lbl_aspect.config(text=t("lbl_aspect"))
         self.lbl_orient.config(text=t("lbl_orient"))
         self.lbl_res.config(text=t("lbl_res"))
+        self.lbl_quality.config(text=t("adv_quality"))
         self.lbl_count.config(text=t("lbl_count"))
         self.b_adv.config(text=t("btn_advanced"))
         self.l4.config(text=t("sec4"))

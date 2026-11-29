@@ -5,6 +5,12 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.12
+
+- **Quality selector on the main screen** (next to the image model), showing the step count for the selected model.
+- A model without its own saved quality now starts at Auto instead of inheriting the old global setting (FLUX.3 base
+  no longer starts at Ultra / 50 steps).
+
 ## 1.9.11
 
 - Round program icon (transparent corners) for the window, taskbar, Start menu and the built EXE.
