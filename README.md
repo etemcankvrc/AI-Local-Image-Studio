@@ -1,6 +1,6 @@
 # 🎨 AI Local Image Studio (Open Source)
 
-[▶ Videoyu izle](./AI_Local_Image_Studio_FREE_promo_30s_v3.mp4)
+<video src="https://github.com/etemcankvrc/AI-Local-Image-Studio/raw/main/AI_Local_Image_Studio_FREE_promo_30s_v3.mp4" controls autoplay muted loop></video>
 
 **100% local AI image generator with built-in LoRA training.** Generate images with Stable Diffusion 1.5, SDXL, Z-Image-Turbo, and FLUX.2 [klein] on your own PC — no cloud, no API keys. A local LLM (Ollama) translates prompts from your own language into English. The interface is available in **English, Türkçe, 한국어, and Deutsch**.
 
