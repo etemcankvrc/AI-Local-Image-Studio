@@ -852,10 +852,14 @@ def upscaler_path(models_root):
     return os.path.join(models_root, "upscale", UPSCALER["file"])
 
 
+DIFFUSERS_INDEX = ("model_index.json", "modular_model_index.json")
+
+
 def is_image_model_installed(models_root, model):
     if model.get("custom"):
         if model.get("diffusers_dir"):
-            return os.path.isdir(model["file"]) and os.path.isfile(os.path.join(model["file"], "model_index.json"))
+            return os.path.isdir(model["file"]) and any(
+                os.path.isfile(os.path.join(model["file"], x)) for x in DIFFUSERS_INDEX)
         return os.path.isfile(model["file"])
     return os.path.exists(os.path.join(image_model_dir(models_root, model), MARKER))
 
@@ -3715,15 +3719,20 @@ class ImageEngine:
             except BaseException as e:  # noqa
                 raise EngineBrokenError(f"diffusers: {type(e).__name__}: {str(e)[:200]}") from e
 
-            check_dir = model["file"] if model.get("diffusers_dir") else (None if model.get("custom") else path)
-            if check_dir:
-                try:
-                    with open(os.path.join(check_dir, "model_index.json"), encoding="utf-8") as f:
-                        cls_name = json.load(f).get("_class_name", "")
-                except Exception:
-                    cls_name = ""
-                if cls_name and not hasattr(diffusers, cls_name):
-                    raise EngineBrokenError(f"diffusers {getattr(diffusers, '__version__', '?')} lacks {cls_name}")
+            ver = getattr(diffusers, "__version__", "?")
+            if model.get("modular"):
+                if not hasattr(diffusers, "ModularPipeline"):
+                    raise EngineBrokenError(f"diffusers {ver} lacks ModularPipeline — FLUX.3 needs a newer diffusers")
+            else:
+                check_dir = model["file"] if model.get("diffusers_dir") else (None if model.get("custom") else path)
+                if check_dir:
+                    try:
+                        with open(os.path.join(check_dir, "model_index.json"), encoding="utf-8") as f:
+                            cls_name = json.load(f).get("_class_name", "")
+                    except Exception:
+                        cls_name = ""
+                    if cls_name and not hasattr(diffusers, cls_name):
+                        raise EngineBrokenError(f"diffusers {ver} lacks {cls_name}")
 
             on_gpu = profile != "cpu" and hw.cuda_usable
             if model["dtype"] == "fp16":
@@ -3733,7 +3742,15 @@ class ImageEngine:
             kwargs = dict(torch_dtype=dtype)
             kwargs.update(model.get("load_kwargs", {}))
             variant = model.get("variant")
-            if model.get("custom") and not model.get("diffusers_dir"):
+            dev = hw.device if on_gpu else "cpu"
+            if model.get("modular"):
+                from diffusers import ModularPipeline
+                pipe = ModularPipeline.from_pretrained(model["file"])
+                try:
+                    pipe.load_components(dtype={"vae": torch.float32, "default": dtype})
+                except TypeError:
+                    pipe.load_components(dtype=dtype)
+            elif model.get("custom") and not model.get("diffusers_dir"):
                 pipe = load_custom_pipeline(model, kwargs)
             else:
                 folder = model["file"] if model.get("diffusers_dir") else path
@@ -3746,8 +3763,17 @@ class ImageEngine:
                     else:
                         raise
 
-            dev = hw.device if on_gpu else "cpu"
-            if profile == "full" and on_gpu:
+            if model.get("modular"):
+                try:
+                    if profile == "full" and on_gpu:
+                        pipe.to(dev)
+                    elif on_gpu:
+                        pipe.enable_model_cpu_offload(device=dev)
+                    else:
+                        pipe.to("cpu")
+                except Exception:
+                    pipe.to(dev if on_gpu else "cpu")
+            elif profile == "full" and on_gpu:
                 pipe.to(dev)
             elif profile in ("normal", "balanced") and on_gpu:
                 pipe.enable_model_cpu_offload(device=dev)
@@ -3894,6 +3920,8 @@ class ImageEngine:
             pipe = self.pipe
             if pipe is None:
                 raise RuntimeError("pipeline not loaded")
+            if model.get("modular"):
+                return self._generate_modular(pipe, model, prompt, width, height, steps, cfg, seed, step_cb)
             self.apply_sampler(model, sampler)
             self._tiling_for(width, height)
             kwargs = dict(prompt=prompt, width=width, height=height, num_inference_steps=steps,
@@ -3908,6 +3936,36 @@ class ImageEngine:
             with torch.no_grad():
                 out = pipe(**kwargs)
             return out.images[0]
+
+    def _generate_modular(self, pipe, model, prompt, width, height, steps, cfg, seed, step_cb, image=None):
+        """Modular Diffusers pipeline (FLUX.3): pipe(prompt=…, output='images')[0]. Düzenleme için image verilir.
+        Adım geri çağrısı / anlık durdurma bu API'de yok; üretim bitince tamamlanmış sayılır."""
+        torch = import_torch()
+        gen = torch.Generator(device="cpu").manual_seed(int(seed))
+        base = dict(prompt=prompt, num_inference_steps=int(steps), generator=gen, output="images")
+        if model.get("cfg"):
+            base["guidance_scale"] = float(cfg)
+        if image is not None:
+            base["image"] = image
+        attempts = [dict(base, height=int(height), width=int(width)), dict(base)]
+        out, last = None, None
+        with torch.no_grad():
+            for kw in attempts:
+                try:
+                    out = pipe(**kw)
+                    last = None
+                    break
+                except TypeError as e:
+                    last = e
+        if last is not None:
+            raise last
+        if step_cb:
+            step_cb(steps, steps)
+        if isinstance(out, (list, tuple)):
+            return out[0]
+        if hasattr(out, "images"):
+            return out.images[0]
+        return out
 
     def _tiling_for(self, width, height):
         if self.profile in ("balanced", "low", "cpu") or width * height > 1024 * 1024 * 1.3:
@@ -6059,11 +6117,24 @@ def scan_custom_models(paths, limit=200):
     if os.path.isdir(md):
         for root, dirs, files in os.walk(md):
             dirs[:] = sorted(x for x in dirs if not x.startswith("."))
-            if "model_index.json" in files:          # diffusers biçimli model klasörü (ör. FLUX.3): bütün al
-                dir_models.append(root)
+            idx = next((x for x in DIFFUSERS_INDEX if x in files), None)
+            if idx:                                   # diffusers/modular biçimli model klasörü (ör. FLUX.3): bütün al
+                dir_models.append((root, idx))
                 dirs[:] = []                          # içindeki shard'ları tek tek tarama
                 continue
             cands += [os.path.join(root, f) for f in sorted(files)]
+    img_dir = os.path.join(paths.models, "image")     # kullanıcı modeli programın modellerinin yanına da koymuş olabilir
+    builtin = {m["key"] for m in IMAGE_MODELS}
+    if os.path.isdir(img_dir):
+        for name in sorted(os.listdir(img_dir)):
+            if name in builtin or name.startswith("."):
+                continue
+            d = os.path.join(img_dir, name)
+            if not os.path.isdir(d):
+                continue
+            idx = next((x for x in DIFFUSERS_INDEX if os.path.isfile(os.path.join(d, x))), None)
+            if idx:
+                dir_models.append((d, idx))
     ad = addons_dir(paths)
     if os.path.isdir(ad):
         cands += [os.path.join(ad, f) for f in sorted(os.listdir(ad)) if f.lower().endswith(".safetensors")]
@@ -6086,19 +6157,21 @@ def scan_custom_models(paths, limit=200):
             skipped.append((os.path.basename(p), why or kind))
         if len(found) >= limit:
             break
-    for d in dir_models:
+    for d, idx in dir_models:
         rel = os.path.relpath(d, ad).replace("\\", "/")
+        if not rel or rel.startswith(".."):           # addons dışında (ör. models\image): çakışmayan bir ad ver
+            rel = "image/" + os.path.basename(d.rstrip("/\\"))
         if rel in seen:
             continue
         try:
-            with open(os.path.join(d, "model_index.json"), encoding="utf-8") as f:
+            with open(os.path.join(d, idx), encoding="utf-8") as f:
                 cls_name = json.load(f).get("_class_name", "")
         except Exception:
             cls_name = ""
         if not cls_name:
             continue
         seen.add(rel)
-        found.append(_custom_dir_entry(paths, d, rel, cls_name))
+        found.append(_custom_dir_entry(paths, d, rel, cls_name, modular=(idx == "modular_model_index.json")))
         if len(found) >= limit:
             break
     return found, skipped
@@ -6117,22 +6190,25 @@ def _custom_model_entry(paths, path, rel, family):
     return m
 
 
-def _custom_dir_entry(paths, folder, rel, cls_name):
-    """Kullanıcının addons\\models\\ içine koyduğu diffusers biçimli model klasörü (ör. FLUX.3 Image Klein).
-    İNDİRİLMEZ; yalnızca klasör varsa listede görünür ve genel from_pretrained ile yüklenir."""
+def _custom_dir_entry(paths, folder, rel, cls_name, modular=False):
+    """Kullanıcının model klasörüne (addons\\models\\ ya da models\\image\\) koyduğu diffusers / modular biçimli
+    model (ör. FLUX.3 Image Klein). İNDİRİLMEZ; yalnızca klasör varsa listede görünür.
+    modular=True: yeni Modular Diffusers biçimi (modular_model_index.json) → ModularPipeline ile yüklenir."""
     try:
         size = round(folder_size_bytes(folder) / GB, 2)
     except Exception:
         size = 0.0
+    base = "Base" in cls_name                         # dağıtık (distilled) 16 adım/guidance yok; base 50 adım/3.5
+    steps = {"fast": 50, "balanced": 50, "detailed": 50, "ultra": 50} if base else \
+            {"fast": 16, "balanced": 16, "detailed": 20, "ultra": 24}
     return {
         "key": CUSTOM_PREFIX + rel, "name": os.path.basename(folder.rstrip("/\\")) or rel, "family": "flow",
-        "custom": True, "diffusers_dir": True, "class_name": cls_name, "file": folder, "repo": None,
-        "variant": None, "license": "—", "desc": "desc_custom", "dtype": "bf16", "base_px": 1024,
-        "steps": {"fast": 16, "balanced": 20, "detailed": 28, "ultra": 40},
-        "cfg": False, "neg": False, "fixed_cfg": 1.0, "prompt_style": "natural",
-        "vram_full": 14.0, "vram_offload": 9.0, "samplers": False, "img2img": None, "min_refine": 3,
-        "detail_strength": {"face": 0.35, "hand": 0.4}, "hires_strength": 0.35, "hires_max_mp": 2.4,
-        "ignore": [], "load_kwargs": {}, "size_gb": size, "models_root": paths.models,
+        "custom": True, "diffusers_dir": True, "modular": modular, "class_name": cls_name, "file": folder,
+        "repo": None, "variant": None, "license": "—", "desc": "desc_custom", "dtype": "bf16", "base_px": 1024,
+        "steps": steps, "cfg": bool(base), "neg": False, "fixed_cfg": 3.5 if base else None,
+        "prompt_style": "natural", "vram_full": 14.0, "vram_offload": 9.0, "samplers": False, "img2img": None,
+        "min_refine": 3, "detail_strength": {"face": 0.35, "hand": 0.4}, "hires_strength": 0.35,
+        "hires_max_mp": 2.4, "ignore": [], "load_kwargs": {}, "size_gb": size, "models_root": paths.models,
         "misplaced": False,
     }
 

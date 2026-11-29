@@ -5,6 +5,15 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.3
+
+- **FLUX.3 Image Klein (Modular Diffusers) support.** FLUX.3 ships in the new Modular Diffusers format
+  (`modular_model_index.json`, loaded with `ModularPipeline`), which is different from older models. The app now
+  detects such a folder — in `addons\models\` **or** next to the built-in models in `models\image\` — loads it with
+  `ModularPipeline` (distilled: 16 steps, no guidance; base: 50 steps), and generates with it. It appears only when
+  the folder is present and is never downloaded. Needs a diffusers version new enough to include FLUX.3; otherwise the
+  app shows a clear message instead of failing silently.
+
 ## 1.9.1
 
 - **Local diffusers-format models (e.g. FLUX.3 Image Klein).** Drop a complete diffusers model folder (one with a
