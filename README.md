@@ -122,13 +122,15 @@ All downloaded files stay inside your chosen data folder:
 
 Everything in this repository — **image generation, prompt writer, RAM-assisted LoRA training (all teach modes), LoRA tools, and the LAN API server** — is free and open source.
 
-If you want to support development, supporters on Patreon get **early access** to separate experimental modules currently in active development (work in progress):
+**AI Local Image Studio PRO** adds separate modules, available as a **one-time purchase — $15, no subscription**:
 - 🎬 **Image → Video** & **video LoRA training**
-- ✏️ Standalone **image editor / retouch** tool
-- 🔍 Standalone **batch upscaler**
+- ✏️ **Image editor / retouch** — change any image with one sentence
+- 🔍 **AI upscale** — adds real detail, not just bigger pixels
 - 🧰 **Dataset Studio** (automated homogeneous character-LoRA dataset builder)
 
-👉 **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**
+👉 **[Get PRO — $15 one-time](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**
+
+The PRO license is locked to one computer. You can also support development on **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
 ---
 
