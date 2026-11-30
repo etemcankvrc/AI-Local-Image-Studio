@@ -5,6 +5,10 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.13
+
+- FREE edition's "Get PRO" button now opens the PRO one-time purchase page directly.
+
 ## 1.9.12
 
 - **Quality selector on the main screen** (next to the image model), showing the step count for the selected model.
