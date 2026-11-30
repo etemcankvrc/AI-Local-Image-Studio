@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-# Çekirdek modül (arayüzden bağımsız).
 import os
 import sys
 import json
@@ -18,12 +17,10 @@ import ipaddress
 import hashlib
 import warnings
 
-# Kütüphanelerin kullanıcıyı ilgilendirmeyen "ileride kaldırılacak" uyarıları log'u kirletmesin.
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 warnings.filterwarnings("ignore", message=".*Already found a `peft_config` attribute.*")
 
-# GPU sıralaması nvidia-smi ile aynı olsun (çoklu GPU'da doğru kartı seçmek için).
 os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
@@ -33,7 +30,6 @@ os.environ.setdefault("DIFFUSERS_VERBOSITY", "error")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 
-# Hesapsız indirmedeki HF_TOKEN uyarısı gizlenir (hata değildir)
 import logging as _logging
 
 
@@ -51,7 +47,6 @@ HF_NOISE_FILTER = _HfNoiseFilter()
 for _name in ("huggingface_hub.utils._http", "huggingface_hub.file_download", "huggingface_hub"):
     _logging.getLogger(_name).addFilter(HF_NOISE_FILTER)
 
-# Konsol tanıtıcısı sorunları için tek merkezden çözüm (pythonw / pencereli exe)
 class _SafeStream:
     """stdout/stderr yerine geçer; write/flush hatalarını sessizce yutar."""
     def __init__(self, fp):
@@ -126,7 +121,6 @@ def no_window_kwargs():
     return {"startupinfo": si, "creationflags": subprocess.CREATE_NO_WINDOW}
 
 
-# Hata türleri
 class AbortedError(Exception):
     """Kullanıcı durdurdu ya da Bellek Koruyucu işi güvenle kesti."""
     def __init__(self, reason="user"):
@@ -182,7 +176,6 @@ def import_torch():
         raise EngineBrokenError(f"{type(e).__name__}: {str(e)[:300]}") from e
 
 
-# Veri konumu — programın indirdiği HER ŞEY kullanıcının seçtiği klasöre gider
 DEFAULT_ROOT_NAME = "AI Local Image Studio"
 
 
@@ -214,7 +207,7 @@ class DataPaths:
         for d in (self.runtime, self.models, self.outputs, self.cache, self.hf_home, self.tmp, self.logs):
             os.makedirs(d, exist_ok=True)
         try:
-            os.makedirs(os.path.join(self.root, "addons", "models"), exist_ok=True)   # kullanıcının kendi modelleri
+            os.makedirs(os.path.join(self.root, "addons", "models"), exist_ok=True)
         except OSError:
             pass
 
@@ -222,7 +215,6 @@ class DataPaths:
         """Program ve alt süreçleri (pip vb.) için ortam: önbellek ve geçici dosyalar da seçilen diske."""
         return {"HF_HOME": self.hf_home, "TORCH_HOME": self.torch_home,
                 "TMP": self.tmp, "TEMP": self.tmp, "TMPDIR": self.tmp,
-                # Ağı yormamak için: Xet, her dosyayı aynı anda çok sayıda bağlantıyla parça parça indirir
                 "HF_HUB_DISABLE_XET": "1", "HF_HUB_DOWNLOAD_TIMEOUT": "60", "HF_HUB_ETAG_TIMEOUT": "30",
                 "PIP_NO_CACHE_DIR": "1", "PYTHONNOUSERSITE": "1", "AILS_DATA_ROOT": self.root}
 
@@ -250,7 +242,6 @@ def sub_env(paths=None, drop_ours=False):
     return env
 
 
-# Disk
 def _existing_parent(path):
     p = os.path.abspath(path)
     while not os.path.exists(p):
@@ -375,10 +366,9 @@ def clean_dir(path):
             pass
 
 
-# Donanım tespiti
 class Hardware:
     def __init__(self):
-        self.vendor = "none"        # "nvidia" | "none"
+        self.vendor = "none"
         self.gpu_name = ""
         self.gpu_index = 0
         self.vram_gb = 0.0
@@ -386,8 +376,8 @@ class Hardware:
         self.driver = ""
         self.driver_major = 0
         self.ram_total_gb = 0.0
-        self.pagefile_gb = -1.0     # -1 = bilinmiyor
-        self.cuda_usable = False    # görsel motoru kurulu ve CUDA çalışıyor mu
+        self.pagefile_gb = -1.0
+        self.cuda_usable = False
 
     @property
     def device(self):
@@ -522,7 +512,6 @@ def detect_hardware():
     return hw
 
 
-# Bellek Koruyucu — profiller
 PROFILES = ["full", "normal", "balanced", "low", "cpu"]
 PROFILE_ICON = {"full": "🟢", "normal": "🔵", "balanced": "🟡", "low": "🟠", "cpu": "⚪"}
 
@@ -551,7 +540,7 @@ def lower_profile(profile):
 def model_ram_need_gb(model, profile, disk_gb=None):
     """Modeli yüklemek için gereken tahmini RAM (ağırlıklar RAM'den geçer)."""
     size = disk_gb if disk_gb else model["size_gb"]
-    factor = 2.0 if (profile == "cpu" and model["dtype"] == "fp16") else 1.0  # CPU'da fp16 → fp32
+    factor = 2.0 if (profile == "cpu" and model["dtype"] == "fp16") else 1.0
     return size * factor + 1.5
 
 
@@ -573,7 +562,7 @@ class RamWatchdog:
     def __init__(self, abort_event, total_gb, on_trigger=None, interval=1.0, confirm=3):
         self.abort_event = abort_event
         self.limit_gb = max(1.0, min(2.0, total_gb * 0.05))
-        self.confirm = max(1, int(confirm))      # art arda bu kadar ölçümde düşük kalırsa (anlık düşüşler sayılmaz)
+        self.confirm = max(1, int(confirm))
         self.on_trigger = on_trigger
         self.interval = interval
         self.triggered = False
@@ -630,7 +619,7 @@ def is_oom_error(exc):
 
 def free_gpu_memory():
     gc.collect()
-    torch = sys.modules.get("torch")      # torch'u burada asla ilk kez içe aktarma
+    torch = sys.modules.get("torch")
     if torch is None:
         return
     try:
@@ -642,7 +631,6 @@ def free_gpu_memory():
         pass
 
 
-# Boyut hesabı
 ASPECTS = {"1:1": (1, 1), "4:3": (4, 3), "3:2": (3, 2), "16:9": (16, 9), "21:9": (21, 9)}
 RES_SCALE = {"low": 0.75, "normal": 1.0, "high": 1.25}
 
@@ -667,7 +655,6 @@ def creativity_to_cfg(creativity):
     return round(11.5 - 0.9 * c, 1)
 
 
-# Model kayıtları — YALNIZCA ticari kullanıma uygun ve onaysız (gated değil) modeller
 IMAGE_MODELS = [
     {
         "key": "sd15", "name": "Stable Diffusion 1.5",
@@ -723,7 +710,6 @@ def model_family(model):
     """Modelin mimarisi: programın modellerinde anahtarın kendisi, kullanıcının eklediği modelde 'sd15' / 'sdxl'."""
     return model.get("family") or model["key"]
 
-# Ollama LLM'leri — hepsi Apache-2.0 (Qwen2.5'in 3B/72B sürümleri farklı lisanslı olduğu için listede yok).
 LLM_MODELS = [
     {"key": "qwen3:4b", "name": "Qwen3 4B", "size": "~2.5 GB", "size_gb": 2.5, "license": "Apache-2.0", "vram": 3.5, "desc": "desc_qwen3_4b"},
     {"key": "qwen3:1.7b", "name": "Qwen3 1.7B", "size": "~1.4 GB", "size_gb": 1.4, "license": "Apache-2.0", "vram": 2.0, "desc": "desc_qwen3_17b"},
@@ -741,7 +727,6 @@ UPSCALER = {
 
 
 QUALITIES = ("fast", "balanced", "detailed", "ultra")
-# Örnekleyiciler yalnızca SD 1.5 / SDXL için seçilebilir; turbo/flow modeller kendi zamanlayıcısını kullanır.
 SAMPLERS = ("auto", "dpmpp_2m_karras", "euler_a", "euler", "unipc", "default")
 SAMPLER_NAMES = {"dpmpp_2m_karras": "DPM++ 2M Karras", "euler_a": "Euler a", "euler": "Euler",
                  "unipc": "UniPC", "default": "PNDM / Euler (model)"}
@@ -803,13 +788,12 @@ def recommended_model(hw):
     return IMAGE_MODEL_BY_KEY["sd15"]
 
 
-# Görsel modelleri: indirme ve silme (PyTorch gerekmez — sadece huggingface_hub)
 MARKER = ".ails_complete.json"
 
 
 def image_model_dir(models_root, model):
     if model.get("custom"):
-        return model["file"]          # kullanıcının modeli tek dosyadır
+        return model["file"]
     return os.path.join(models_root, model.get("dir", "image"), model["key"])
 
 
@@ -845,7 +829,6 @@ def installed_size_gb(models_root, model):
 
 def allow_patterns(model):
     weights = "*/*.fp16.safetensors" if model.get("variant") == "fp16" else "*/*.safetensors"
-    # Sadece diffusers alt klasörleri: kökteki tek parça dev .safetensors/.ckpt dosyaları indirilmez.
     return ["model_index.json", "*/*.json", "*/*.txt", "*/*.model", "*/*.jinja", "*/*.tiktoken", weights]
 
 
@@ -864,9 +847,8 @@ def expected_download_bytes(model):
         return None
 
 
-# İndirme sırasında bağlantı koparsa: biraz bekleyip kaldığı yerden devam (yarım dosyalar korunur).
 NET_RETRY_WAITS = (5, 15, 30, 60, 60, 60)
-NET_RETRY_HOOK = None          # program bunu log yazmak için ayarlar: fn(deneme, toplam, bekleme_sn)
+NET_RETRY_HOOK = None
 
 
 def is_network_error(e):
@@ -908,7 +890,6 @@ def hf_snapshot_retry(abort_event=None, **kw):
                 time.sleep(0.5)
 
 
-# Lisans metinleri programla gelir (LICENSES klasörü)
 LICENSES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "LICENSES")
 LICENSE_FILES = {"CreativeML OpenRAIL-M": ["CreativeML-OpenRAIL-M.txt"],
                  "CreativeML OpenRAIL++-M": ["CreativeML-OpenRAIL++-M.txt"],
@@ -980,7 +961,6 @@ def download_image_model(models_root, model, progress_cb, abort_event):
         if progress_cb:
             progress_cb(folder_size_bytes(dest), total)
         if abort_event is not None and abort_event.is_set():
-            # huggingface_hub indirmeyi iptal etmeyi desteklemiyor
             raise AbortedError("user")
     if result["err"] is not None:
         err = result["err"]
@@ -1043,7 +1023,6 @@ def delete_path(path):
         os.remove(path)
 
 
-# Programın kendi Python ortamı (venv) ve görsel motoru kurulumu
 BASIC_MODULES = {"PIL": "pillow", "psutil": "psutil", "requests": "requests", "numpy": "numpy",
                  "huggingface_hub": "huggingface_hub"}
 ENGINE_PIP = ["diffusers>=0.37", "transformers", "accelerate", "safetensors", "sentencepiece", "protobuf", "peft"]
@@ -1071,7 +1050,7 @@ def base_python():
             if os.path.exists(cand):
                 return cand
         return None
-    if sys.prefix != getattr(sys, "base_prefix", sys.prefix):      # bir venv içindeyiz
+    if sys.prefix != getattr(sys, "base_prefix", sys.prefix):
         be = getattr(sys, "_base_executable", None)
         if be and os.path.exists(be) and \
                 os.path.normcase(os.path.dirname(os.path.abspath(be))) != os.path.normcase(os.path.dirname(os.path.abspath(sys.executable))):
@@ -1159,7 +1138,7 @@ def setup_log(paths, text):
         pass
 
 
-SUPPORTED_PY = ((3, 10), (3, 15))   # motor paketlerinin (PyTorch vb.) hazır paketi olan Python sürümleri
+SUPPORTED_PY = ((3, 10), (3, 15))
 PORTABLE_PY = "3.12"
 
 
@@ -1204,7 +1183,7 @@ UV_WHEELS = {
               "sha256": "eeb92051c2123b9730c46b04cc843cfa4bc7d7b0aec56df431a2215ef4cb0273"},
 }
 UV_LICENSE = "MIT / Apache-2.0"
-PORTABLE_SIZE_MB = 45            # uv ~16 MB + Python 3.12 ~25–30 MB
+PORTABLE_SIZE_MB = 45
 PORTABLE_LICENSE = "PSF-2.0"
 
 
@@ -1482,7 +1461,7 @@ def classify_pip_output(text):
     if any(h in low for h in _NOSPACE_HINTS):
         return "nospace"
     if any(h in low for h in _NETWORK_HINTS):
-        return "network"     # pip internet hatasında da sonunda "no matching distribution" der
+        return "network"
     if any(h in low for h in _NOMATCH_HINTS):
         return "nomatch"
     return "error"
@@ -1618,15 +1597,15 @@ def torch_index_urls(hw):
         return ["https://download.pytorch.org/whl/cpu"]
     cc, drv = hw.compute_cap or 0.0, hw.driver_major or 0
     names = []
-    if cc >= 12.0:                       # RTX 50 (Blackwell): en az CUDA 12.8
+    if cc >= 12.0:
         if drv >= 580 or drv == 0:
             names.append("cu130")
         names += ["cu128", "cu129"]
-    elif cc >= 7.0 or cc == 0:           # Volta / Turing / Ampere / Ada
+    elif cc >= 7.0 or cc == 0:
         if drv >= 580:
-            names.append("cu130")        # CUDA 13 için R580+ sürücü gerekir
+            names.append("cu130")
         names += ["cu126", "cu128"]
-    else:                                # Maxwell / Pascal
+    else:
         names += ["cu126", "cu118"]
     seen, out = set(), []
     for n in names:
@@ -1736,7 +1715,7 @@ def install_engine(paths, hw, log_cb, msg, progress_cb=None, abort_event=None):
                     used_index = idx
                     break
                 if status != "nomatch":
-                    break           # disk dolu / internet yok: başka sürüm denemek boşa indirme olur
+                    break
             raise_for_pip(status, paths, need, _out)
             v = verify_engine(paths)
             if not v.get("torch"):
@@ -1749,7 +1728,6 @@ def install_engine(paths, hw, log_cb, msg, progress_cb=None, abort_event=None):
         if not v.get("torch"):
             raise EngineBrokenError(v.get("err", "torch import failed"))
         if kind == "cuda" and not v.get("cuda_build"):
-            # Bir paket PyTorch'u CUDA'sız sürümle değiştirdiyse doğru sürümü geri kur.
             remove_torch(paths)
             status, _out = "nomatch", ""
             for idx in ([used_index] if used_index else torch_index_urls(hw)):
@@ -1775,7 +1753,6 @@ def install_engine(paths, hw, log_cb, msg, progress_cb=None, abort_event=None):
         clean_dir(paths.tmp)
 
 
-# Veri klasörünü taşıma ve eski sürüm kalıntıları
 MOVE_SKIP = ("tmp", "cache", "ollama", "ollama_models")
 
 
@@ -1859,7 +1836,7 @@ def move_data_root(old_root, new_root, progress_cb=None, log_cb=None):
     except OSError:
         pass
     try:
-        fix_venv_home(new_root, old_root)      # programa özel Python da taşındıysa ortam onu yeni yerinde bulsun
+        fix_venv_home(new_root, old_root)
     except Exception:
         pass
     return new_root
@@ -1880,7 +1857,7 @@ def legacy_user_site_torch():
         r = subprocess.run([py, "-c", "import torch"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
                            env=sub_env(drop_ours=True), **no_window_kwargs())
         if r.returncode == 0:
-            return None          # çalışan bir torch: başka bir program kullanıyor olabilir, dokunma
+            return None
     except Exception:
         return None
     dirs = [torch_dir] + [p for p in glob.glob(os.path.join(us, "torch-*.dist-info"))] + \
@@ -1905,7 +1882,6 @@ def legacy_cleanup(info):
     return before / GB
 
 
-# Ollama — yerel ve ağdaki sunucular
 OLLAMA_PORT = 11434
 LOCAL_HOST = f"127.0.0.1:{OLLAMA_PORT}"
 OLLAMA_WIN_SETUP = "https://ollama.com/download/OllamaSetup.exe"
@@ -1962,7 +1938,7 @@ class OllamaClient:
                 import requests
                 from requests.adapters import HTTPAdapter
                 s = requests.Session()
-                s.trust_env = False          # yerel ağ isteklerini sistem proxy'sine gönderme
+                s.trust_env = False
                 s.mount("http://", HTTPAdapter(pool_connections=1, pool_maxsize=4, max_retries=0))
                 self._session = s
             return self._session
@@ -2049,12 +2025,12 @@ class OllamaClient:
             "options": options,
         }
         if self.is_local:
-            payload["keep_alive"] = 0      # yerelde işi bitince VRAM'i hemen boşalt
+            payload["keep_alive"] = 0
         r = self._call("POST", "/api/chat", timeout, json=payload)
-        if r.status_code == 400 and "think" in r.text.lower():      # eski Ollama 'think' tanımaz
+        if r.status_code == 400 and "think" in r.text.lower():
             payload.pop("think", None)
             r = self._call("POST", "/api/chat", timeout, json=payload)
-        if r.status_code == 400 and "format" in r.text.lower():     # JSON şeması desteklenmiyorsa
+        if r.status_code == 400 and "format" in r.text.lower():
             payload["format"] = "json"
             r = self._call("POST", "/api/chat", timeout, json=payload)
         r.raise_for_status()
@@ -2082,7 +2058,6 @@ class OllamaClient:
         return names
 
 
-# yerel Ollama: kurulum yeri, kendi ayarları, başlatma
 def _localappdata():
     return os.environ.get("LOCALAPPDATA", "")
 
@@ -2270,7 +2245,6 @@ def install_ollama_windows(paths, log_cb, progress_cb, abort_event):
     return start_local_ollama(paths, wait_sec=90)
 
 
-# ağdaki Ollama sunucuları: ağı yormadan bulma
 _MAC_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[-:]){5}[0-9a-fA-F]{2}\b")
 _IP_RE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
 
@@ -2282,7 +2256,6 @@ def local_ipv4s():
     except Exception:
         pass
     try:
-        # UDP 'connect' paket göndermez; sadece hangi arayüzün kullanılacağını öğrenir.
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("10.255.255.255", 1))
         ips.add(s.getsockname()[0])
@@ -2370,13 +2343,12 @@ def discover_lan_ollama(known=(), limit=10, delay=0.3, abort_event=None, probe=p
     return found
 
 
-# Ağ: görsel sunucusu ve istemcisi
 API_PORT = 7860
 API_MAX_BODY = 32 * MB
 API_MAX_UPLOAD = 2 * GB
 API_MAX_COUNT = 8
-API_KEEP_DONE = 60 * 30            # bitmiş işler 30 dk tutulur
-NETWORK_LORA_SUBDIR = "network"    # ağdan gelen LoRA'lar: addons\network\
+API_KEEP_DONE = 60 * 30
+NETWORK_LORA_SUBDIR = "network"
 
 
 class ApiError(Exception):
@@ -2404,7 +2376,7 @@ def lan_ipv4_addresses():
         pass
     if not out:
         s = None
-        try:                                   # UDP "bağlanma" paket göndermez; yalnızca yönlendirme tablosuna bakar
+        try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.connect(("192.168.0.1", 9))
             ip = s.getsockname()[0]
@@ -2442,7 +2414,7 @@ def normalize_server_host(text):
     s = re.sub(r"^https?://", "", (text or "").strip(), flags=re.I).strip("/ ")
     if not s:
         return None
-    if s.startswith("[") and "]" in s:               # IPv6 köşeli parantez
+    if s.startswith("[") and "]" in s:
         host, _, port = s[1:].partition("]")
         port = port.lstrip(":") or str(API_PORT)
     else:
@@ -2551,13 +2523,13 @@ class ApiJob:
         self.params = params
         self.source = source
         self.kind = str(params.get("_kind") or "generate") if isinstance(params, dict) else "generate"
-        self.state = "queued"          # queued | running | done | error | stopped
+        self.state = "queued"
         self.progress = 0.0
         self.text = ""
-        self.images = []               # [(png bytes, meta)]
-        self.logs = []                 # sunucudaki iş günlüğü satırları (istemciye akar)
-        self.files = []                # üretilen dosyalar: [(disk yolu, {"name","kind","bytes"})]
-        self.result = {}               # ek sonuç verisi (örn. LLM prompt'u)
+        self.images = []
+        self.logs = []
+        self.files = []
+        self.result = {}
         self.error = None
         self.created = time.time()
         self.finished = None
@@ -2591,7 +2563,6 @@ class ApiServer:
     def __init__(self, backend, lan=False, port=API_PORT, key="", internet=False):
         self.backend = backend
         self.internet = bool(internet)
-        # İnternet modu ağ bağlamayı da gerektirir; anahtar zorunludur (aşağıda garanti).
         self.lan = bool(lan) or self.internet
         self.port = int(port)
         self.key = key or ""
@@ -2606,7 +2577,6 @@ class ApiServer:
         self.current = None
         self.requests = 0
 
-    # yaşam döngüsü
     def start(self):
         from http.server import ThreadingHTTPServer
         bind = "0.0.0.0" if self.lan else "127.0.0.1"
@@ -2645,11 +2615,9 @@ class ApiServer:
             return [f"http://127.0.0.1:{self.port}"]
         local = [f"http://{ip}:{self.port}" for ip in lan_ipv4_addresses()] or [f"http://<IP>:{self.port}"]
         if self.internet:
-            # Dışarıdan erişim için yönlendirici/port açma ya da bir tünel gerekir; genel adresi kullanıcı bilir.
             local.append(f"http://<genel-adres>:{self.port}")
         return local
 
-    # kimlik
     def authorized(self, headers, client_ip):
         if not self.key:
             return True
@@ -2699,7 +2667,6 @@ class ApiServer:
             return True
         return ip in ("127.0.0.1", "::1") or is_private_lan_ip(ip)
 
-    # işler
     def submit(self, params, source):
         job = ApiJob(params, source)
         with self.lock:
@@ -2769,7 +2736,6 @@ class ApiServer:
             raise ApiError(409, job.error or "stopped")
         return job
 
-    # istek → parametre dönüştürücüler
     def a1111_params(self, body):
         prompt, loras = parse_a1111_loras(body.get("prompt", ""))
         ov = body.get("override_settings") or {}
@@ -2803,10 +2769,9 @@ def _make_api_handler(server):
         protocol_version = "HTTP/1.1"
         server_version = "AILocalImageStudio"
 
-        def log_message(self, *a):          # konsola yazma
+        def log_message(self, *a):
             pass
 
-        # -- yardımcılar
         def _send(self, status, obj=None, raw=None, ctype="application/json; charset=utf-8"):
             body = raw if raw is not None else json.dumps(obj if obj is not None else {}, ensure_ascii=False).encode()
             self.send_response(status)
@@ -2835,7 +2800,6 @@ def _make_api_handler(server):
                 self._err(403, "only local network clients are allowed")
                 return False
             if not server.local_request_ok(self.headers.get("Host"), self.headers.get("Origin")):
-                # yalnızca bu bilgisayar modunda web sayfası kaynaklı istekleri engeller (DNS rebinding)
                 self._err(403, "requests from web pages are not allowed in 'this computer only' mode")
                 return False
             if not server.authorized(self.headers, ip):
@@ -2873,7 +2837,6 @@ def _make_api_handler(server):
                     job = server.submit(params, self.client_address[0])
                     return self._send(200, {"id": job.id})
                 if method == "POST" and path == "/api/op":
-                    # genel iş: üretim dışı özellikler de (büyütme, video, açıklama, LLM) aynı iş protokolünden geçer
                     params = b.prepare_op(self._body(API_MAX_UPLOAD), source=self.client_address[0])
                     job = server.submit(params, self.client_address[0])
                     return self._send(200, {"id": job.id, "kind": job.kind})
@@ -2902,10 +2865,8 @@ def _make_api_handler(server):
                     params = b.prepare(self._body(), source=self.client_address[0], kind="ails")
                     job = server.wait(server.submit(params, self.client_address[0]))
                     return self._send(200, job.public(0))
-                # Automatic1111 uyumlu
                 if path.startswith("/sdapi/v1/"):
                     return self._a1111(method, path[len("/sdapi/v1/"):])
-                # OpenAI uyumlu
                 if method == "GET" and path == "/v1/models":
                     return self._send(200, {"object": "list", "data": [
                         {"id": m["key"], "object": "model", "owned_by": "local", "name": m["name"]}
@@ -2971,7 +2932,7 @@ def _make_api_handler(server):
             from urllib.parse import quote
             fn = name or os.path.basename(p)
             ascii_fn = fn.encode("ascii", "replace").decode("ascii").replace('"', "").replace("?", "_")
-            self.send_header("Content-Disposition",       # başlıklar latin-1: Türkçe ad UTF-8 olarak ayrıca verilir
+            self.send_header("Content-Disposition",
                              "attachment; filename=\"%s\"; filename*=UTF-8''%s" % (ascii_fn, quote(fn)))
             self.end_headers()
             with open(p, "rb") as f:
@@ -3192,7 +3153,6 @@ class ImageServerClient:
             pass
 
 
-# LLM isteği (prompt hazırlama)
 def parse_json_loose(text):
     text = (text or "").strip()
     try:
@@ -3343,7 +3303,6 @@ def sanitize_llm_result(d, auto_fields):
     return out
 
 
-# LLM'in yazdığını kullanıcının isteğine göre denetleme (milliyet/köken, uzunluk)
 _DEMONYMS = [
     ("Asian", r"asyal[ıi]\w*|asians?|asiat\w*", ["아시아", "동양"],
      r"(?:(?:east|south|southeast|south-east|central|west)[ -])?asians?"),
@@ -3478,7 +3437,7 @@ def check_llm_prompt(model, user_text, extra_text, res):
     allowed = set(want) | set(requested_demonyms(extra_text))
     present = {name for name, rx in _DEM_OUT if rx.search(pos)}
     missing = [w for w in want if w not in present]
-    edits = []                                     # (başlangıç, bitiş, yeni metin)
+    edits = []
     for m in _DEM_PEOPLE.finditer(pos):
         bad = m.group("d")
         name = _demonym_of(bad)
@@ -3498,7 +3457,7 @@ def check_llm_prompt(model, user_text, extra_text, res):
         after = pos[end:]
         nxt = new or (after.split()[0] if after.split() else "")
         pos = _fix_article(pos[:start], nxt) + new + after
-    for good in missing:                           # istenen ama hiç yazılmamış: ilk kişi kelimesinin önüne
+    for good in missing:
         target = None
         for cand in _PERSON_RE.finditer(pos):
             prev = pos[:cand.start()].rstrip(" -").split()
@@ -3695,7 +3654,6 @@ def strip_prompt_upsampler(pipe):
             pass
 
 
-# Görsel üretim motoru
 class ImageEngine:
     """Tek bir diffusers pipeline'ını yönetir."""
 
@@ -3709,7 +3667,7 @@ class ImageEngine:
         self.sampler = "default"
         self._orig_sched = None
         self._variant = None
-        self._loras = {}            # adapter adı -> dosya yolu
+        self._loras = {}
         self.lock = threading.RLock()
 
     def unload(self):
@@ -3746,7 +3704,7 @@ class ImageEngine:
             self.unload()
 
             disk_gb = (model.get("size_gb") or (folder_size_bytes(path) / GB)) if model.get("modular") \
-                else folder_size_bytes(path) / GB         # modular: yüklenen bileşenler (variants hariç) sayılır
+                else folder_size_bytes(path) / GB
             need = model_ram_need_gb(model, profile, disk_gb)
             ok, usable, tight = ram_can_load(need, hw.ram_total_gb)
             if not ok:
@@ -3757,7 +3715,6 @@ class ImageEngine:
             try:
                 import diffusers
                 from diffusers import DiffusionPipeline
-                # diffusers/transformers ilerleme çubukları kapalı (konsolsuz çalışmada OSError 22)
                 try:
                     diffusers.utils.logging.disable_progress_bar()
                 except Exception:
@@ -3852,7 +3809,6 @@ class ImageEngine:
             self._loras = {}
             return True
 
-    # LoRA
     def _present_adapters(self):
         """Pipeline'da gerçekten yüklü olan LoRA adaptörlerinin adları."""
         try:
@@ -3885,7 +3841,7 @@ class ImageEngine:
                 return [], []
             present = self._present_adapters()
             for n in [n for n in self._loras if n not in present]:
-                self._loras.pop(n, None)          # kayıtta var ama modelde yok: izi temizle
+                self._loras.pop(n, None)
             stale = [n for n in self._loras if n not in want]
             if stale:
                 try:
@@ -3903,7 +3859,6 @@ class ImageEngine:
                 except Exception as e:
                     errors.append((key, f"{type(e).__name__}: {str(e)[:180]}"))
                     continue
-                # diffusers, modelde karşılığı olmayan bir LoRA'yı hata vermeden "yükler" ama adaptör oluşturmaz
                 if n in self._present_adapters():
                     self._loras[n] = path
                 else:
@@ -3921,7 +3876,6 @@ class ImageEngine:
                 self._unload_all_loras()
             return [(want[n][2], want[n][1]) for n in names], errors
 
-    # örnekleyici (sampler)
     def apply_sampler(self, model, name):
         """SD 1.5 / SDXL için örnekleyiciyi ayarlar. Dönüş: gerçekten kullanılan örnekleyici adı."""
         with self.lock:
@@ -3954,7 +3908,6 @@ class ImageEngine:
             self.sampler = name
             return name
 
-    # üretim
     def generate(self, model, prompt, negative, width, height, steps, cfg, seed, step_cb, abort_event,
                  sampler="auto"):
         torch = import_torch()
@@ -3972,7 +3925,6 @@ class ImageEngine:
                           num_images_per_prompt=1, callback_on_step_end=self._make_cb(steps, step_cb, abort_event))
             if model["neg"] and negative:
                 kwargs["negative_prompt"] = negative
-            # inference_mode değil no_grad: sonradan LoRA yüklemek inference tensörleriyle hata veriyor
             with torch.no_grad():
                 out = pipe(**kwargs)
             return out.images[0]
@@ -4044,16 +3996,14 @@ class ImageEngine:
             if abort_event is not None and abort_event.is_set():
                 raise AbortedError("user")
             if step_cb:
-                # Bazı zamanlayıcılar (ör. SD 1.5'teki PNDM) ve img2img istenenden farklı sayıda adım atar.
                 total = getattr(p, "_num_timesteps", None) or steps
                 step_cb(min(step + 1, total), total)
             return kw
         return _cb
 
-    # img2img (hires fix / düzeltici)
     def supports_refine(self, model):
         if model.get("modular"):
-            return True                      # modular (FLUX.3): görsel+istem düzenleme ile ayrıntı ekler
+            return True
         try:
             import diffusers
         except BaseException:  # noqa
@@ -4111,15 +4061,14 @@ class ImageEngine:
                           num_images_per_prompt=1, callback_on_step_end=self._make_cb(steps, step_cb, abort_event))
             if "width" in params and "height" in params:
                 kwargs.update(width=w, height=h)
-            if "mask_image" in params:          # inpaint pipeline'ı: beyaz maske = tüm kırpıntıyı yeniden çiz
+            if "mask_image" in params:
                 kwargs["mask_image"] = Image.new("L", (w, h), 255)
             if model["neg"] and negative and "negative_prompt" in params:
                 kwargs["negative_prompt"] = negative
             try:
-                with torch.no_grad():       # inference_mode DEĞİL — bkz. txt2img: LoRA yüklemeyle çakışıyor
+                with torch.no_grad():
                     out = pipe(**kwargs)
             finally:
-                # Ortak bileşenlerdeki offload kancalarını sıfırla: hepsi RAM'e döner, VRAM boşalır.
                 if self.profile in ("normal", "balanced") and hasattr(self.pipe, "maybe_free_model_hooks"):
                     try:
                         self.pipe.maybe_free_model_hooks()
@@ -4131,7 +4080,6 @@ class ImageEngine:
             return res
 
 
-# Real-ESRGAN x2 (RRDBNet) — basicsr'a bağımlı olmadan, karo karo (düşük VRAM dostu)
 _ESRGAN_NET = {"net": None, "device": None}
 
 
@@ -4203,7 +4151,6 @@ def load_upscaler(weights_path, device):
     if _ESRGAN_NET["net"] is not None and _ESRGAN_NET["device"] == device:
         return _ESRGAN_NET["net"]
     net = _build_rrdbnet(scale=2)
-    # weights_only=True: dosyanın içinde kod çalıştırılamaz (güvenli yükleme).
     sd = torch.load(weights_path, map_location="cpu", weights_only=True)
     if isinstance(sd, dict):
         sd = sd.get("params_ema") or sd.get("params") or sd
@@ -4230,7 +4177,6 @@ def upscale_2x(img, net, device, tile=256, pad=16, progress_cb=None, abort_event
     arr = np.asarray(img).astype("float32") / 255.0
     x = torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0)
     h0, w0 = x.shape[2], x.shape[3]
-    # pixel_unshuffle çift boyut ister
     ph, pw = h0 % 2, w0 % 2
     if ph or pw:
         x = F.pad(x, (0, pw, 0, ph), mode="replicate")
@@ -4244,7 +4190,6 @@ def upscale_2x(img, net, device, tile=256, pad=16, progress_cb=None, abort_event
                 raise AbortedError("user")
             y1, x1 = min(y0 + tile, h), min(x0 + tile, w)
             py0, px0 = max(y0 - pad, 0), max(x0 - pad, 0)
-            # tile ve pad çift, görüntü de çifte tamamlandı → karo kenarları her zaman çift olur
             py1, px1 = min(y1 + pad, h), min(x1 + pad, w)
             t = x[:, :, py0:py1, px0:px1].to(device, dtype=dtype)
             o = net(t).float().cpu()
@@ -4257,9 +4202,8 @@ def upscale_2x(img, net, device, tile=256, pad=16, progress_cb=None, abort_event
     return Image.fromarray(res)
 
 
-# Yüz / el düzeltici (ADetailer benzeri) — İSTEĞE BAĞLI bileşen
-DETECTOR_PIP = ["opencv-python-headless==4.14.0.94"]   # 5.x serisinde CascadeClassifier yok
-DETECTOR_PIP_FALLBACK = ["opencv-python-headless==4.10.0.84"]   # numpy 1.x olan ortamlar için
+DETECTOR_PIP = ["opencv-python-headless==4.14.0.94"]
+DETECTOR_PIP_FALLBACK = ["opencv-python-headless==4.10.0.84"]
 _ZOO = ("https://media.githubusercontent.com/media/opencv/opencv_zoo/"
         "48b10fa505aeb51fbd127fc60a5c660040e823b7/models/")
 DETECTOR_FILES = [
@@ -4278,7 +4222,6 @@ DETAILER = {"key": "detailer", "name": "Face & Hand Fixer (OpenCV + YuNet + Medi
             "short": "Face & Hand Fixer", "size": "~50 MB", "size_gb": 0.2,
             "license": "Apache-2.0 / MIT", "desc": "desc_detailer"}
 
-# Ortak "kötü anatomi" negatifleri (negatif prompt destekleyen SD 1.5 / SDXL için).
 ANATOMY_NEGATIVE = ("worst quality, low quality, lowres, blurry, jpeg artifacts, bad anatomy, bad proportions, "
                     "deformed, disfigured, poorly drawn face, ugly face, asymmetric eyes, cross-eyed, "
                     "bad hands, poorly drawn hands, mutated hands, extra fingers, missing fingers, fused fingers, "
@@ -4438,7 +4381,6 @@ class FaceHandDetector:
         self.anime = None if cas.empty() else cas
         self.anchors = _palm_anchors()
 
-    # yüzler (gerçekçi + anime)
     def faces(self, rgb, score=0.5):
         cv2 = self.cv2
         h, w = rgb.shape[:2]
@@ -4462,7 +4404,6 @@ class FaceHandDetector:
                 dets.append((float(x), float(y), float(bw), float(bh), 0.45, "face"))
         return _suppress(dets, 0.4)
 
-    # eller (avuç içi algılama → tüm eli kapsayan kare bölge)
     def _palm_pass(self, rgb, score):
         cv2, np = self.cv2, self.np
         th, tw = rgb.shape[:2]
@@ -4492,7 +4433,7 @@ class FaceHandDetector:
         np = self.np
         h, w = rgb.shape[:2]
         tiles = [(0, 0, w, h)]
-        if min(h, w) >= 320:            # küçük eller için ayrıca örtüşen karolarda ara
+        if min(h, w) >= 320:
             tw, th = int(w * 0.6), int(h * 0.6)
             for x0, y0 in ((0, 0), (w - tw, 0), (0, h - th), (w - tw, h - th), ((w - tw) // 2, (h - th) // 2)):
                 tiles.append((x0, y0, tw, th))
@@ -4503,7 +4444,7 @@ class FaceHandDetector:
         out = []
         for x, y, bw, bh, s, kps in _suppress(palms, 0.4):
             size = max(bw, bh)
-            v = kps[2] - kps[0]                     # bilek → orta parmak kökü (parmakların yönü)
+            v = kps[2] - kps[0]
             n = float(np.hypot(v[0], v[1])) or 1.0
             cx = x + bw / 2 + v[0] / n * size * 0.5
             cy = y + bh / 2 + v[1] / n * size * 0.5
@@ -4578,8 +4519,8 @@ def paste_region(dst, patch, region):
     return dst
 
 
-FACE_SCORE = 0.5      # YuNet çok isabetli; bozuk yüzleri de yakalamak için eşik düşük tutulur
-HAND_SCORE = 0.6      # avuç içi algılayıcısı 0.6 altında ayakkabı/doku gibi şeyleri de el sanabiliyor
+FACE_SCORE = 0.5
+HAND_SCORE = 0.6
 
 
 def detect_regions(models_root, img, base_px, faces=True, hands=True, max_each=6):
@@ -4595,7 +4536,6 @@ def detect_regions(models_root, img, base_px, faces=True, hands=True, max_each=6
     return plan_detail_regions(dets, img.width, img.height, base_px, max_each=max_each)
 
 
-# İkinci geçiş (hires fix) ve yüz/el düzeltme — ImageEngine.refine üzerinden
 HAND_FIX_GENERIC = "detailed, sharp focus, correct anatomy"
 
 
@@ -4638,13 +4578,11 @@ def run_detailer(engine, model, img, models_root, prompt, negative, steps, cfg, 
     return out, counts
 
 
-# Stil Öğrenme / Görsel Analiz veri setleri
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 DATASET_FILE = "dataset.json"
 WEB_MAX_PER_BATCH = 500
 WEB_MAX_MB = 25
 WEB_MIN_DELAY = 1.0
-# Wikimedia vb. sunucular, kim olduğunu ve iletişim adresini söyleyen bir User-Agent ister.
 APP_UA = "AILocalImageStudio (+https://github.com/etemcankvrc/AI-Local-Image-Studio; one request per second)"
 
 
@@ -4680,7 +4618,6 @@ def nectar_notify(state, name="AI Local Image Studio", project="", detail="", en
             pass
     threading.Thread(target=_send, daemon=True).start()
 
-# Openverse: açık lisanslı görsel arama (anahtarsız kullanım sınırlarına uyulur)
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
 OPENVERSE_PAGE = 20
 OPENVERSE_MAX_PAGES = 12
@@ -4794,10 +4731,10 @@ def list_datasets(paths):
 
 
 COLLAGE_SIDE = 320
-COLLAGE_EDGE = 16          # komşu satırlar arası parlaklık farkı (0-255)
-COLLAGE_SIDE_DIFF = 25     # dikişin iki yanındaki şeritlerin ortalama farkı: farklı kareler = yüksek
-COLLAGE_MIN_COVER = 0.8    # dikiş görüntünün en az bu kadarında kesintisiz olmalı (kapı/çizgi kenarları elenir)
-COLLAGE_MAX_SEAMS = 4      # bir yönde bundan fazla düz çizgi = desen (tuğla, ızgara), kolaj değil
+COLLAGE_EDGE = 16
+COLLAGE_SIDE_DIFF = 25
+COLLAGE_MIN_COVER = 0.8
+COLLAGE_MAX_SEAMS = 4
 EXCLUDED_DIR = "excluded"
 
 
@@ -4825,7 +4762,6 @@ def _collage_seams(a, lo=0.15, hi=0.85):
         if side >= COLLAGE_SIDE_DIFF:
             hits.append(y)
 
-    # Ayırıcı şerit: kareler arasında tek renk, ince, tam genişlikte bir bant (beyaz/siyah çerçeve).
     std = a.std(axis=1)
     flat = std < 6.0
     y, max_run = max(9, int(H * lo)), max(3, int(H * 0.06))
@@ -4844,7 +4780,7 @@ def _collage_seams(a, lo=0.15, hi=0.85):
             continue
         band = float(a[r0:r1 + 1].mean())
         if abs(float(above[-3:].mean()) - band) < 12 and abs(float(below[:3].mean()) - band) < 12:
-            continue    # şeridin iki yanı da aynı renk: ayırıcı değil, görüntünün bir parçası
+            continue
         hits.append((r0 + r1) // 2)
         lines.append((r0 + r1) // 2)
     hits.sort()
@@ -4884,7 +4820,7 @@ def _collage_img(g):
         nh, sh = _collage_seams(a)
         nv, sv = _collage_seams(np.ascontiguousarray(a.T))
         if nh > COLLAGE_MAX_SEAMS or nv > COLLAGE_MAX_SEAMS:
-            return False      # çok sayıda düz çizgi: tuğla, fayans, ızgara gibi bir desen
+            return False
         return bool(sh or sv)
     except Exception:
         return False
@@ -4999,7 +4935,7 @@ def _complete_grid(a, boxes):
         if axis == "rows":
             if not all(b[0] <= 1 and b[2] >= W - 1 for b in boxes):
                 continue
-            subs = [a[b[1]:b[3], :].T for b in boxes]          # dikey sınırlar = devrik görüntüde satırlar
+            subs = [a[b[1]:b[3], :].T for b in boxes]
             length = W
         else:
             if not all(b[1] <= 1 and b[3] >= H - 1 for b in boxes):
@@ -5014,7 +4950,6 @@ def _complete_grid(a, boxes):
             if all(any(abs(p - q) <= 2 for q in other) for other in cand[1:]):
                 if not common or p - common[-1] > 3:
                     common.append(p)
-        # ızgara düzeni: parçalar çok küçük olmasın, en fazla 3 kesim
         common = [p for p in common if length * 0.15 <= p <= length * 0.85][:3]
         if not common:
             continue
@@ -5077,7 +5012,6 @@ def collage_boxes(img, min_side=256):
         sub = img.crop((x0, y0, x1, y1))
         inner = collage_panels(sub, min_px=mp) if _collage_img(sub) else []
         final += [(x0 + a, y0 + b, x0 + c, y0 + d) for a, b, c, d in inner] if inner else [(x0, y0, x1, y1)]
-    # tek kare kaldıysa (öbür parça çok küçük olduğu için atıldı) bu bir kesim değildir
     return final if len(final) >= 2 else []
 
 
@@ -5141,11 +5075,10 @@ def collage_panels(img, min_px=128, max_depth=3):
             return [(x0, y0, x1, y1)]
         out = []
         def pieces(seams, length):
-            # dikiş satırı iki karenin karışımıdır: hiçbir kareye verilmez
             starts = [0] + [q + 1 for q in seams]
             ends = list(seams) + [length]
             return [(a_, b_) for a_, b_ in zip(starts, ends) if b_ - a_ >= 4]
-        if vs:                                   # önce sütunlar, sonra her sütun kendi içinde
+        if vs:
             for a_, b_ in pieces(vs, x1 - x0):
                 out += split(x0 + a_, y0, x0 + b_, y1, depth + 1)
         else:
@@ -5168,7 +5101,7 @@ def collage_panels(img, min_px=128, max_depth=3):
         X0, Y0, X1, Y1 = X0 + l, Y0 + t, X0 + r, Y0 + b
         if min(X1 - X0, Y1 - Y0) < min_px:
             continue
-        if float(g_full[Y0:Y1, X0:X1].std()) < 3.0:        # düz renk (boşluk/çerçeve) parçası
+        if float(g_full[Y0:Y1, X0:X1].std()) < 3.0:
             continue
         panels.append((X0, Y0, X1, Y1))
     return panels
@@ -5278,7 +5211,7 @@ def scan_image_files(folder, recursive=True, limit=200000):
 VIDEO_EXTS = (".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm", ".wmv", ".mpg", ".mpeg", ".ts", ".mts", ".m2ts",
               ".3gp", ".flv")
 VIDEO_FRAME_CHOICES = (30, 60, 120, 200, 400)
-FRAME_MAX_SIDE = 1920          # 4K kareler 1920'ye küçültülür (eğitim 512–1024 px kullanır, disk boşa dolmasın)
+FRAME_MAX_SIDE = 1920
 
 
 def is_video_file(path):
@@ -5335,7 +5268,7 @@ def video_info(path):
 
 
 FRAME_DARK, FRAME_BRIGHT, FRAME_FLAT, FRAME_BLUR = 18, 240, 10.0, 25.0
-FRAME_SIMILAR = 7.0            # küçük gri önizlemelerin ortalama farkı bunun altındaysa "aynı sahne" sayılır
+FRAME_SIMILAR = 7.0
 
 
 def frame_quality(frame):
@@ -5381,13 +5314,13 @@ def extract_video_frames(paths, slug, video_path, max_frames=120, min_side=256, 
             return st
         max_frames = max(1, int(max_frames))
         if n > 0:
-            seg = max(1, n // max_frames)              # dilim uzunluğu (kare)
+            seg = max(1, n // max_frames)
         else:
-            seg = max(1, int(round(fps * 2)))          # süre bilinmiyorsa 2 saniyelik dilimler
-        cand = max(1, seg // 4)                         # dilim başına ~4 aday
-        cand = min(cand, max(1, int(round(fps / 2))))   # en az yarım saniyede bir aday
-        recent = []                                     # son kaydedilen karelerin önizlemeleri
-        best = None                                     # (netlik, kare, sıra, önizleme)
+            seg = max(1, int(round(fps * 2)))
+        cand = max(1, seg // 4)
+        cand = min(cand, max(1, int(round(fps / 2))))
+        recent = []
+        best = None
         idx = 0
         last_prog = 0.0
 
@@ -5435,7 +5368,6 @@ def extract_video_frames(paths, slug, video_path, max_frames=120, min_side=256, 
             if problem is None and (best is None or sharp > best[0]):
                 best = (sharp, frame, fidx, thumb)
 
-        # Uzun videoda (dilim > 8 sn) her kare çözülmez: her dilimin 3 noktasına atlanır.
         seek_mode = n > 0 and seg > fps * 8
         if seek_mode:
             nseg = int(math.ceil(n / float(seg)))
@@ -5455,7 +5387,7 @@ def extract_video_frames(paths, slug, video_path, max_frames=120, min_side=256, 
                         consider(frame, pos)
                 dead = 0 if got else dead + 1
                 if dead >= 3 and st["added"] == 0 and si < 6:
-                    seek_mode = False              # bu dosyada atlama çalışmıyor → sıralı okuma
+                    seek_mode = False
                     break
                 flush()
                 idx = min(n, (si + 1) * seg)
@@ -5600,7 +5532,7 @@ def import_images(paths, slug, files, copy=True, min_side=256, progress_cb=None,
             if progress_cb and (n % 5 == 0 or n + 1 == total):
                 progress_cb(n + 1, total)
             if st["added"] and st["added"] % 200 == 0:
-                save_dataset(paths, slug, data)        # uzun içe aktarmada ara kayıt
+                save_dataset(paths, slug, data)
     finally:
         save_dataset(paths, slug, data)
     return st
@@ -5743,7 +5675,7 @@ def openverse_search(query, max_results=40, licenses="cc0,pdm,by", category="all
             if r.status_code == 429:
                 info["rate_limited"] = True
                 break
-            if r.status_code in (400, 404) and page > 1:     # sonuç derinliği sınırı / sayfa yok
+            if r.status_code in (400, 404) and page > 1:
                 break
             r.raise_for_status()
             data = r.json()
@@ -5786,7 +5718,6 @@ def sanitize_search_query(d, fallback):
     return q[:120] if q else (fallback or "").strip()
 
 
-# LoRA'lar — dışarıdan eklenenler (addons\) + programın ürettikleri
 PEFT_PIP = ["peft==0.22.0"]
 PEFT_SIZE = "~1 MB"
 LORA_MAX_FILES = 2000
@@ -5871,7 +5802,6 @@ def read_safetensors_header(path, limit=64 * MB):
     return meta, shapes
 
 
-# DiT tabanlı modellerin LoRA'ları anahtar adları ve boyutlarıyla birbirinden ayrılır.
 FLUX2_KLEIN_4B = {"double": 5, "single": 20, "hidden": 3072}
 ZIMAGE_ARCH = {"layers": 30, "refiner": 2, "dim": 3840}
 _LORA_PREFIXES = ("base_model.model.", "transformer.", "diffusion_model.", "model.diffusion_model.", "unet.")
@@ -5920,15 +5850,13 @@ def detect_dit_lora(shapes):
     joined = " ".join(names)
     if any(t in joined for t in ("down_blocks", "up_blocks", "mid_block", "input_blocks", "output_blocks",
                                  "middle_block")):
-        return None              # SD 1.5 / SDXL UNet LoRA'sı
-    # Wan (video) ve Qwen-Image: kendi adlandırmaları
+        return None
     if re.search(r"(^|\s)blocks\.\d+\.(cross_attn|self_attn|ffn)\.", " " + joined):
         return "wan"
     if "txt_mode_blocks." in joined or re.search(r"(^|\s)mode_blocks\.(image|image_cond)\.\d+\.", " " + joined):
         return "flux3"
     if "img_mlp.net" in joined or "txt_mlp.net" in joined or ".img_mod.1" in joined:
         return "qwen_image"
-    # Z-Image: layers.N.attention / feed_forward, noise_refiner, context_refiner
     if re.search(r"(^|\s)(layers|noise_refiner|context_refiner)\.\d+\.(attention|feed_forward|adaln_modulation)",
                  " " + joined):
         dims = {d for v in mods.values() for d in v if d}
@@ -5952,7 +5880,6 @@ def detect_dit_lora(shapes):
         if dbl < k["double"] and sgl < k["single"] and (not in_dims or k["hidden"] in in_dims):
             return "flux2_klein_4b"
         return "flux2"
-    # adlandırmadan ayrılamadı: blok sayısına bak (FLUX.1: 19 + 38 blok)
     if dbl >= FLUX2_KLEIN_4B["double"] or sgl >= FLUX2_KLEIN_4B["single"]:
         return "flux"
     return "other"
@@ -5978,7 +5905,6 @@ def detect_lora_base(meta, shapes):
     if any(k.startswith(("lora_te2_", "te2.", "text_encoder_2.")) for k in low):
         return "sdxl"
     for k, shp in low.items():
-        # çapraz dikkat (cross-attention) to_k giriş boyutu: 768 = SD 1.x, 1024 = SD 2.x, 2048 = SDXL
         if "attn2" in k and "to_k" in k and ("lora_down" in k or "lora_a" in k or "lora.down" in k) and shp and len(shp) >= 2:
             return {768: "sd15", 1024: "sd2", 2048: "sdxl"}.get(int(shp[-1]), "unknown")
     if any("input_blocks" in k for k in low):
@@ -5998,7 +5924,6 @@ def lora_compat(base, model_key):
         return "yes" if base == model_key else "no"
     if base in ("sd2", "flux", "flux2", "wan", "qwen_image", "other", "dit"):
         return "no"
-    # tanınmayan biçim: SD 1.5 / SDXL'de belki (eski kohya biçimleri), DiT modellerinde hayır
     return "maybe" if model_key in ("sd15", "sdxl") else "no"
 
 
@@ -6014,14 +5939,13 @@ def _top_tags(meta, n=4):
         return ""
 
 
-# Kullanıcının eklediği ana modeller (checkpoint) — addons\models\
 CUSTOM_MODELS_SUBDIR = "models"
 CUSTOM_PREFIX = "custom:"
 CUSTOM_FAMILIES = ("sd15", "sdxl")
 UNSAFE_MODEL_EXTS = (".ckpt", ".pt", ".pth", ".bin")
 _LORA_MARKERS = ("lora_down", "lora_up", "lora_a.", "lora_b.", ".lora.", "lora_te", "lora_unet", "hada_w",
                  "lokr_w", ".oft_", "lora_mid")
-_custom_cache = {}     # yol -> (boyut, değişiklik zamanı, sınıflandırma)
+_custom_cache = {}
 
 
 def custom_models_dir(paths):
@@ -6093,12 +6017,12 @@ def scan_custom_models(paths, limit=200):
         for root, dirs, files in os.walk(md):
             dirs[:] = sorted(x for x in dirs if not x.startswith("."))
             idx = next((x for x in DIFFUSERS_INDEX if x in files), None)
-            if idx:                                   # diffusers/modular biçimli model klasörü (ör. FLUX.3): bütün al
+            if idx:
                 dir_models.append((root, idx))
-                dirs[:] = []                          # içindeki shard'ları tek tek tarama
+                dirs[:] = []
                 continue
             cands += [os.path.join(root, f) for f in sorted(files)]
-    img_dir = os.path.join(paths.models, "image")     # kullanıcı modeli programın modellerinin yanına da koymuş olabilir
+    img_dir = os.path.join(paths.models, "image")
     builtin = {m["key"] for m in IMAGE_MODELS}
     if os.path.isdir(img_dir):
         for name in sorted(os.listdir(img_dir)):
@@ -6134,7 +6058,7 @@ def scan_custom_models(paths, limit=200):
             break
     for d, idx in dir_models:
         rel = os.path.relpath(d, ad).replace("\\", "/")
-        if not rel or rel.startswith(".."):           # addons dışında (ör. models\image): çakışmayan bir ad ver
+        if not rel or rel.startswith(".."):
             rel = "image/" + os.path.basename(d.rstrip("/\\"))
         if rel in seen:
             continue
@@ -6317,7 +6241,7 @@ def scan_loras(paths):
                         meta, shapes = read_safetensors_header(p)
                         if origin == "external" and classify_safetensors(meta, shapes)[0] in \
                                 CUSTOM_FAMILIES + ("unsupported",):
-                            continue      # tam model (checkpoint) LoRA değildir: model listesinde görünür
+                            continue
                         base = info.get("base") or detect_lora_base(meta, shapes)
                     except Exception:
                         meta, base = {}, "unknown"
@@ -6388,11 +6312,9 @@ def find_lora(items, lora_id):
 
 def lora_trigger_text(item):
     """Seçilen LoRA'nın prompt'a eklenecek tetikleyici kelimeleri (yalnızca programın ürettikleri için)."""
-    # "network": ağdaki sunucunun LoRA'sı — sunucu tetikleyiciyi yalnızca kendi ürettikleri için gönderir
     return (item.get("trigger") or "").strip() if item.get("origin") in ("own", "network") else ""
 
 
-# Görselleri otomatik okuma (açıklama yazma) — Florence-2 (Microsoft, MIT), transformers'ın kendi sürümü
 CAPTIONER = {"key": "florence2_base_ft", "name": "Florence-2 base (Microsoft)", "repo": "florence-community/Florence-2-base-ft",
              "size": "~0.5–0.9 GB", "size_gb": 0.9, "license": "MIT", "desc": "desc_captioner"}
 CAPTION_TASK = "<DETAILED_CAPTION>"
@@ -6531,7 +6453,6 @@ def caption_dataset(paths, slug, caption_fn, overwrite=False, progress_cb=None, 
     return st
 
 
-# Stil kartı (hafif mod): görsellerin ORTAK tarzını kelimelere döker — kimlik/kişi değil, tarz
 STYLE_WORDS = [
     "watercolor", "oil painting", "acrylic", "gouache", "pastel", "charcoal", "pencil", "sketch", "ink", "line art",
     "lineart", "manga", "anime", "comic", "cartoon", "cel shading", "pixel art", "3d render", "low poly", "vector",
@@ -6629,7 +6550,7 @@ def heuristic_card(captions, learn="style", n=14):
             if len(words) >= n:
                 break
             if learn == "place" and (PERSON_WORDS.search(w) or _PEOPLE_TERMS.match(w)):
-                continue                       # mekânda çevre öne çıksın: insanla ilgili kelimeler karta girmez
+                continue
             key = w.rstrip("s")
             if key not in seen and (" " + key) not in have:
                 seen.add(key)
@@ -6717,7 +6638,6 @@ def save_style_card(paths, name, tag, card, dataset_slug, n_images):
     return save_card(paths, name, tag, card, dataset_slug, n_images, "style")
 
 
-# Ödül / ceza: kullanıcı puanları (👍/👎) ve basit otomatik hakem
 PERSON_WORDS = re.compile(r"\b(woman|women|man|men|girl|boy|person|people|portrait|face|faces|hand|hands|child|"
                           r"kid|lady|guy|couple|family|selfie|character|warrior|knight|dancer|model)\b", re.I)
 
@@ -6845,9 +6765,7 @@ DEFAULT_SELF_PROMPTS = [
 ]
 
 
-# LoRA eğitimi (SD 1.5) — stil öğrenme (normal eğitim) ve ödül/ceza
 TRAIN_BASES = ("sd15", "sdxl", "flux2_klein_4b", "zimage_turbo")
-# Eğitim modelleri.
 TRAIN_SPECS = {
     "sd15": {"vram": 3.5, "res": 512, "fallback": (384,), "cpu_ok": True, "ram": 8},
     "sdxl": {"vram": 10.0, "res": 1024, "fallback": (768, 512), "cpu_ok": False, "ram": 16, "res_swap": 768},
@@ -6864,7 +6782,7 @@ FLUX3_TRAIN_SPEC = {"vram": 16.0, "res": 512, "fallback": (384,), "cpu_ok": Fals
                     "sample_cfg": 3.5}
 _STATIC_TRAIN_BASES = TRAIN_BASES
 
-SWAP_MIN_VRAM = 3.5           # RAM destekli eğitim için en az VRAM (4 GB kartlar)
+SWAP_MIN_VRAM = 3.5
 
 
 def is_flux3_model(model):
@@ -6984,23 +6902,21 @@ def make_trainer(paths, key, device, rank, lr, resolution=None):
 STYLE_RANK, PREF_RANK = 16, 8
 STYLE_LR, PREF_LR = 1e-4, 1e-5
 
-# Ne öğretiliyor?
 LEARN_KINDS = ("style", "place", "subject", "anatomy", "face")
 LEARN_PRESETS = {
     "style":   {"icon": "🎨", "rank": 16, "lr": 1e-4, "noise_offset": 0.05, "views": ("c", "f")},
     "place":   {"icon": "🏙️", "rank": 16, "lr": 1e-4, "noise_offset": 0.03, "views": ("c", "a", "b")},
     "subject": {"icon": "🧸", "rank": 16, "lr": 1e-4, "noise_offset": 0.0, "views": ("c",)},
     "anatomy": {"icon": "🧍", "rank": 16, "lr": 5e-5, "noise_offset": 0.0, "views": ("c", "f")},
-    # yüz: her görselden yalnızca en büyük yüz (saçla birlikte) kesilir; ayna yok
     "face":    {"icon": "👤", "rank": 16, "lr": 1e-4, "noise_offset": 0.0, "views": ("face",)},
 }
 FACE_PROMPT = "close-up face portrait"
-FACE_MIN_PX = 40              # bundan küçük yüzler öğretilmez (çok bulanık olur)
-FACE_BG_WEIGHT = 0.2          # yüz kesitinde yüz dışı (arka plan, boyun, kıyafet) bu ağırlıkla öğretilir
+FACE_MIN_PX = 40
+FACE_BG_WEIGHT = 0.2
 
 
-PLACE_PERSON_WEIGHT = 0.35    # mekân eğitiminde insan gövdeleri bu ağırlıkla öğretilir (çevre öne çıksın)
-HIDE_FACE_SCORE = 0.45        # gizlerken eşik biraz düşük: kaçan yüz olmasın (yanlış alarm yalnızca biraz çevre kaybettirir)
+PLACE_PERSON_WEIGHT = 0.35
+HIDE_FACE_SCORE = 0.45
 
 
 def find_people(models_root, img):
@@ -7020,8 +6936,8 @@ def hide_people(img, faces, body_weight=None):
     out = img.copy()
     for (x, y, w, h) in faces:
         cx, cy = x + w / 2.0, y + h / 2.0
-        bx0, bx1 = int(max(0, cx - 1.8 * w)), int(min(W, cx + 1.8 * w))      # omuzlar ~3.6 yüz genişliği
-        by0, by1 = int(max(0, y - 0.4 * h)), int(min(H, y + 8.0 * h))         # boy ~8 yüz yüksekliği
+        bx0, bx1 = int(max(0, cx - 1.8 * w)), int(min(W, cx + 1.8 * w))
+        by0, by1 = int(max(0, y - 0.4 * h)), int(min(H, y + 8.0 * h))
         if bx1 > bx0 and by1 > by0:
             wmap[by0:by1, bx0:bx1] = np.minimum(wmap[by0:by1, bx0:bx1],
                                                 PLACE_PERSON_WEIGHT if body_weight is None else body_weight)
@@ -7042,7 +6958,7 @@ def face_crop(img, box):
     W, H = img.size
     x, y, w, h = box
     cx, cy = x + w / 2.0, y + h / 2.0 - 0.1 * h
-    side = max(1, min(int(round(max(w, h) * 2.4)), W, H))     # yüz + saç + biraz omuz; görsele sığacak kadar
+    side = max(1, min(int(round(max(w, h) * 2.4)), W, H))
     left = int(round(min(max(0, cx - side / 2.0), W - side)))
     top = int(round(min(max(0, cy - side / 2.0), H - side)))
     crop = img.crop((left, top, left + side, top + side))
@@ -7130,7 +7046,7 @@ def train_device(hw):
     return hw.device if (hw.cuda_usable and hw.vram_gb >= 3.5) else "cpu"
 
 
-EMB_CACHE_BYTES = 256 * MB        # metin kodu önbelleği en çok bu kadar (FLUX.2'de tek metin ~8 MB tutar)
+EMB_CACHE_BYTES = 256 * MB
 
 
 def tensor_nbytes(obj):
@@ -7187,7 +7103,7 @@ class LoraTrainer:
         self.unet.add_adapter(self.lora_config)
         for p in self.unet.parameters():
             if p.requires_grad:
-                p.data = p.data.float()          # LoRA ağırlıkları fp32 (kararlı eğitim)
+                p.data = p.data.float()
         self.params = [p for p in self.unet.parameters() if p.requires_grad]
         try:
             self.unet.enable_gradient_checkpointing()
@@ -7200,13 +7116,12 @@ class LoraTrainer:
         self.pred_type = self.noise_scheduler.config.get("prediction_type", "epsilon")
         self.steps = 0
         self._emb_cache = {}
-        self.noise_offset = 0.05      # stil için koyu/aydınlık tonları da öğrenebilsin; tür ayarı değiştirir
-        try:                          # görsel → gizli uzay küçültme oranı (SD 1.5'te 8)
+        self.noise_offset = 0.05
+        try:
             self.vae_scale = 2 ** (len(self.vae.config.block_out_channels) - 1)
         except Exception:
             self.vae_scale = 8
 
-    # yardımcılar
     def _autocast(self):
         if self.on_gpu:
             return self.torch.autocast("cuda", dtype=self.torch.float16)
@@ -7242,7 +7157,6 @@ class LoraTrainer:
         if view == "face":
             crop, wmap = face_crop(img, people[0])
             return self._prep(crop, "c"), self._prep_weight(wmap, "c")
-        # anatomi: beden tam öğretilir, yalnızca yüz gizlenir; mekân: insanlar az öğretilir
         shown, wmap = hide_people(img, people, getattr(self, "person_weight", None))
         return self._prep(shown, view), self._prep_weight(wmap, view)
 
@@ -7387,7 +7301,6 @@ class LoraTrainer:
         self.opt.zero_grad(set_to_none=True)
         self.steps += 1
 
-    # normal eğitim adımı (stil öğrenme, 👍'lenen tek görseller)
     def step_sft(self, lat, emb, noise=None, t=None, weight=None):
         """Normal eğitim adımı."""
         torch = self.torch
@@ -7414,7 +7327,6 @@ class LoraTrainer:
         self._opt_step()
         return float(loss.detach())
 
-    # ödül/ceza adımı (Diffusion-DPO), bellek dostu
     def dpo_terms(self, lat_w, lat_l, emb, noise, t):
         torch = self.torch
         noisy_w = self.noise_scheduler.add_noise(lat_w, noise, t)
@@ -7446,7 +7358,7 @@ class LoraTrainer:
         noisy_w, noisy_l, tw, tl, m_w, m_l, r_w, r_l = self.dpo_terms(lat_w, lat_l, emb, noise, t)
         z = -0.5 * beta * ((m_w - m_l) - (r_w - r_l))
         loss = float(-F.logsigmoid(z))
-        coef = float(0.5 * beta * torch.sigmoid(-z))     # dL/dθ = coef·(∂m_w/∂θ − ∂m_l/∂θ)
+        coef = float(0.5 * beta * torch.sigmoid(-z))
         if apply:
             with self._autocast():
                 lw = self._mse(self.unet(noisy_w, t, emb).sample, tw)
@@ -7457,7 +7369,6 @@ class LoraTrainer:
             self._opt_step()
         return loss, 1.0 if float(z) > 0 else 0.0
 
-    # kaydet / devam et / örnek görsel
     def lora_state(self):
         from peft.utils import get_peft_model_state_dict
         from diffusers.utils import convert_state_dict_to_diffusers
@@ -7522,8 +7433,8 @@ class LoraTrainer:
 
 class ParamSwapper:
     """RAM destekli çalıştırma (blok takası): donmuş ağırlıklar RAM'de durur, sırası gelince GPU'ya kopyalanır."""
-    SMALL = 32 * MB              # bundan küçük parçalar her zaman ekran kartında
-    MAX_UNIT = 400 * MB          # bundan büyük parçalar alt parçalarına bölünür
+    SMALL = 32 * MB
+    MAX_UNIT = 400 * MB
 
     def __init__(self, model, device, budget_bytes, pin=True, small=None, max_unit=None, abort_event=None):
         torch = import_torch()
@@ -7536,7 +7447,7 @@ class ParamSwapper:
         self.device = torch.device(device)
         self.model = model
         self.handles = []
-        self.units = []                       # [(modül, [(parametre, ram_kopyası)])]
+        self.units = []
         seen = set()
         units = []
 
@@ -7554,7 +7465,7 @@ class ParamSwapper:
                 if ps:
                     units.append((m, ps))
                 return
-            if own:                            # alt modüllere inen bir modülün kendi doğrudan ağırlıkları
+            if own:
                 for p in own:
                     seen.add(id(p))
                 units.append((m, own))
@@ -7563,7 +7474,6 @@ class ParamSwapper:
 
         walk(model)
         if pin:
-            # Sabitlenmiş (pinned) bellek kopyayı hızlandırır ama Windows onu diske yazamaz
             total = sum(sum(p.numel() * p.element_size() for p in ps) for _m, ps in units)
             rt = ram_total_gb()
             cap = 0.20 * rt
@@ -7611,7 +7521,7 @@ class ParamSwapper:
         def pre(_m, _args):
             ab = self.abort_event
             if ab is not None and ab.is_set():
-                raise AbortedError("user")      # Durdur'a basıldı: adımın ortasında bile hemen çık
+                raise AbortedError("user")
             for p, cpu in pairs:
                 p.data = cpu.to(dev, non_blocking=True)
         return pre
@@ -7619,7 +7529,7 @@ class ParamSwapper:
     def _make_post(self, pairs):
         def post(_m, _args, _out):
             for p, cpu in pairs:
-                p.data = cpu          # GPU kopyası, geri yayılım için gerekiyorsa grafikte yaşamaya devam eder
+                p.data = cpu
         return post
 
     def remove(self, to="cpu"):
@@ -7714,7 +7624,7 @@ class SDXLLoraTrainer(LoraTrainer):
         self.reserve = int(2.5 * GB)
         if self.on_gpu and resolution is None and \
                 module_bytes(self.unet) + self.reserve > gpu_free_bytes(self.device):
-            self.res = int(TRAIN_SPECS["sdxl"]["res_swap"])      # RAM destekli: daha küçük ara sonuçlar
+            self.res = int(TRAIN_SPECS["sdxl"]["res_swap"])
         self.opt = torch.optim.AdamW(self.params, lr=lr, weight_decay=1e-2)
         self.scaler = torch.amp.GradScaler("cuda") if self.on_gpu else None
         self.pred_type = self.noise_scheduler.config.get("prediction_type", "epsilon")
@@ -7943,8 +7853,8 @@ class FlowLoraTrainer(LoraTrainer):
         self.transformer.train()
         self._on_device = False
         self.swapper = None
-        self.swap_info = None             # (ekran kartında GB, RAM'den taşınan GB) — RAM destekli ise
-        self.reserve = int(2.0 * GB)      # ara sonuçlar + LoRA + iyileştirici durumu için boş bırakılan VRAM
+        self.swap_info = None
+        self.reserve = int(2.0 * GB)
         self.opt = torch.optim.AdamW(self.params, lr=lr, weight_decay=1e-2)
         self.scaler = None
         self.pred_type = "flow"
@@ -7952,9 +7862,8 @@ class FlowLoraTrainer(LoraTrainer):
         self._emb_cache = {}
         self.noise_offset = 0.0
         vs = 2 ** (len(self.vae.config.block_out_channels) - 1)
-        self.vae_scale = vs * 2 if self.flux else vs        # ağırlık haritası: FLUX.2'de 2×2 yamalı token ızgarası
+        self.vae_scale = vs * 2 if self.flux else vs
 
-    # yardımcılar
     def _autocast(self):
         if self.on_gpu:
             return self.torch.autocast("cuda", dtype=self.torch.bfloat16)
@@ -8067,7 +7976,6 @@ class FlowLoraTrainer(LoraTrainer):
         if need + int(1.0 * GB) <= free:
             self.text_encoder.to(self.device)
             return None
-        # metin kodlayıcı yalnızca bir kez, kısa süre çalışır: sabitlenmiş bellek kullanılmaz (RAM'i kilitlemesin)
         return ParamSwapper(self.text_encoder, self.device, max(0, free - int(1.5 * GB)), pin=False,
                             abort_event=getattr(self, "abort_event", None))
 
@@ -8134,7 +8042,6 @@ class FlowLoraTrainer(LoraTrainer):
     def step_dpo(self, *a, **k):
         raise NotImplementedError("preference training is SD 1.5 only")
 
-    # kaydet / devam et / örnek görsel
     def lora_state(self):
         from peft.utils import get_peft_model_state_dict
         return get_peft_model_state_dict(self.transformer)
@@ -8470,7 +8377,7 @@ class TrainStore:
 
     def __init__(self, folder, budget):
         self.folder = folder
-        self.budget = budget              # ortak sözlük: {"left": bayt} — birden fazla depo aynı bütçeyi paylaşır
+        self.budget = budget
         self.items = []
         self.on_disk = 0
         self.disk_bytes = 0
@@ -8675,7 +8582,6 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
             n_faces += len(people)
             n_with += 1
         cap = it.get("caption", "") or ""
-        # Veri seti hazırlayıcısı tetik kelimeyi açıklamanın başına koymuş olabilir ("Karina woman, ...").
         trig = "" if (trigger and cap.strip().lower().lstrip(",: ").startswith(trigger.lower())) else trigger
         text = ", ".join(x for x in (trig, cap, item_tags_text(it)) if x)
         for v in image_views(w, h, preset["views"]):
@@ -8688,8 +8594,7 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
     log(msg("tr_log_encode", n=n_img) + ("" if len(entries) == n_img else "  " + msg("tr_log_views", v=len(entries))))
     if hide:
         log(msg("tr_log_faces_anatomy" if learn == "anatomy" else "tr_log_faces", faces=n_faces, images=n_with))
-    # Görseller parça parça kodlanır; hazırlanan veri RAM bütçesi dolunca diske yazılır (binlerce görsel sığar).
-    shutil.rmtree(os.path.join(paths.tmp, "train_cache"), ignore_errors=True)     # yarıda kalmış eski eğitimlerden
+    shutil.rmtree(os.path.join(paths.tmp, "train_cache"), ignore_errors=True)
     cache_dir = os.path.join(paths.tmp, "train_cache", "%s_%d" % (ascii_name(slug, 24) or "data", int(time.time())))
     budget = {"left": train_ram_budget()}
     lat_store, emb_store = TrainStore(os.path.join(cache_dir, "lat"), budget), TrainStore(
@@ -8711,7 +8616,6 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
             part = entries[c0:c0 + chunk]
             lats, ws = trainer.encode_images(part, abort_event=abort_event, skip_bad=True, with_weights=True)
             for j, lat in enumerate(lats):
-                # neredeyse tamamı insan olan kesitler atlanır (öğretilecek çevre kalmamış)
                 if lat is None or (ws[j] is not None and float(ws[j].float().mean()) < 0.05):
                     continue
                 try:
@@ -8730,7 +8634,6 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
         if not len(lat_store):
             raise NothingToTrainError("no readable images")
         texts = kept_texts
-        # aynı metin bir kez kodlanır (bir görselin farklı kesitleri aynı metni kullanır)
         uniq, text_idx = {}, []
         for tx in texts:
             text_idx.append(uniq.setdefault(tx, len(uniq)))
@@ -8773,7 +8676,7 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
                 if on_sample:
                     on_sample(sp, info)
             except AbortedError:
-                stopped = True              # örnek görsel yarıda kaldı: LoRA yine de kaydedilir
+                stopped = True
             except Exception as e:
                 if is_oom_error(e):
                     log(msg("tr_log_sample_oom"))
@@ -8788,7 +8691,7 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
 
     def report(force=False):
         now = time.monotonic()
-        if force or now - last_report[0] >= 1.0:       # adım ne kadar hızlı olursa olsun en çok saniyede bir
+        if force or now - last_report[0] >= 1.0:
             last_report[0] = now
             _train_progress(progress_cb, ck, base_steps + trainer.steps)
 
@@ -8804,12 +8707,12 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
             try:
                 t_step = time.perf_counter()
                 losses.append(trainer.step_sft(lat_i, emb_store[text_idx[i]], weight=w_i))
-                if trainer.steps > 3:                   # ilk adımlar (ısınma) sayılmaz
+                if trainer.steps > 3:
                     step_time[0] += time.perf_counter() - t_step
                     step_time[1] += 1
             except AbortedError:
                 try:
-                    trainer.opt.zero_grad(set_to_none=True)     # yarım kalan adım öğretilmez
+                    trainer.opt.zero_grad(set_to_none=True)
                 except Exception:
                     pass
                 reason = "stop"
