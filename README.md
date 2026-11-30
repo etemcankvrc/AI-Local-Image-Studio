@@ -20,7 +20,7 @@
 - **Face & hand fixer:** Detects faces and hands (YuNet, MediaPipe palm, anime faces) and redraws them sharper.
 - **Local prompt writer (Ollama):** Uses a local Ollama model (Qwen3, etc. — locally or over LAN) to write English prompts and settings, then unloads itself so the image model gets the VRAM. Translates faithfully without adding details you didn't ask for, validates nationality/details, and trims overly long prompts.
 
-<img width="1310" height="1161" alt="image" src="https://github.com/user-attachments/assets/58ffe616-83bd-46d1-814f-73f236f5c3f3" />
+
 
 ### 🧠 Built-in LoRA Training & Dataset Tools
 - **Dataset creation:** Build datasets from folders, images, and **videos** (automatically picks sharp, varied frames), or optionally from openly licensed images (Openverse). Files are cleanly renamed after the dataset (`istanbul_street_0001.jpg`).
