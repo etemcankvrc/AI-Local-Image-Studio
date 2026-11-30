@@ -1,5 +1,0 @@
-mkdir -p media
-curl -L "https://github.com/etemcankvrc/AI-Local-Image-Studio/raw/refs/heads/main/AI_Local_Image_Studio_PRO_promo_58s.mp4" -o "media/AI_Local_Image_Studio_PRO_promo_58s.mp4"
-git add media/AI_Local_Image_Studio_PRO_promo_58s.mp4
-git commit -m "Move promo video to media directory"
-git push
