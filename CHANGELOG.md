@@ -5,6 +5,21 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.24
+
+- **Fix: cloudflared download could time out and leave phone access stuck.** The downloader now resumes an
+  interrupted transfer from where it stopped and retries several times, so a brief network hiccup on the ~60 MB
+  cloudflared download (common with the GitHub release CDN) no longer fails the whole download and leaves the tunnel
+  stuck at "opening". If every attempt fails, the log says so clearly, and cloudflared.exe can also be placed by hand
+  in `<data folder>\models\_tools\`.
+
+## 1.9.23
+
+- **Phone tunnel diagnostics.** When the tunnel will not open, the log now records the exact reason: cloudflared's
+  own error line when no address is received, a clear success/failure line for the cloudflared download (with the
+  error when a security program or firewall blocks it), so a stuck "opening the tunnel" is no longer silent. Helpful
+  when the tunnel works from source but not from an installed (Setup) build.
+
 ## 1.9.22
 
 - **Fix: phone access stuck at "opening the tunnel".** The Cloudflare quick tunnel uses QUIC (UDP) by default; when a

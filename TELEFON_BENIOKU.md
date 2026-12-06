@@ -38,6 +38,16 @@ Güvenlik: Her istek anahtarla korunur, anahtarsız hiçbir şey çalışmaz. G�
 arasında (Cloudflare tüneli içinde, https) gider. Worker anahtarın kendisini bilmez, yalnızca ondan türetilmiş bir kimlik
 ile PC'nin güncel adresini tutar.
 
+## Tünel açılmıyorsa
+
+- **"Tünel açılıyor"da takılı kalıyor:** Ağ günlüğüne bak. `cloudflared indirilemedi` ya da `Tünel adres alamıyor`
+  yazıyorsa sebebi orada görürsün (çoğunlukla güvenlik programı/güvenlik duvarı ya da UDP engeli).
+- **cloudflared indirmesi takılıyorsa:** İndirme artık kaldığı yerden sürer ve birkaç kez dener. Yine de inmezse,
+  `cloudflared-windows-amd64.exe`'yi elle indirip (GitHub: cloudflare/cloudflared sürümleri) **`cloudflared.exe`** adıyla
+  veri klasöründeki **`models\_tools\`** altına koy; program onu kullanır.
+- **Güvenlik programı (ör. Kaspersky):** İmzasız kurulumun başka bir exe (cloudflared.exe) indirip çalıştırmasını
+  engelleyebilir. Kurulum klasörü, veri klasörü ve `cloudflared.exe` için istisna ekle.
+
 ## Sınırlar
 
 - PC kapalıysa ya da program çalışmıyorsa uygulama "PC'ye ulaşılamıyor" der ve 15 sn'de bir yeniden dener.

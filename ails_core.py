@@ -989,44 +989,68 @@ def download_image_model(models_root, model, progress_cb, abort_event):
     return dest
 
 
-def download_file(url, dest_path, progress_cb, abort_event, timeout=60, need_gb=None, sha256=None):
-    """Dosyayı .part olarak indirir; sha256 verilmişse içerik doğrulanmadan yerine konmaz."""
+def download_file(url, dest_path, progress_cb, abort_event, timeout=60, need_gb=None, sha256=None, attempts=5):
+    """Dosyayı .part olarak indirir; kesilirse kaldığı yerden sürdürür ve birkaç kez dener; sha256 verilmişse doğrulanmadan yerine konmaz."""
     import hashlib
     import requests
     os.makedirs(os.path.dirname(dest_path), exist_ok=True)
     tmp = dest_path + ".part"
-    hasher = hashlib.sha256() if sha256 else None
-    try:
-        with requests.get(url, stream=True, timeout=timeout) as r:
-            r.raise_for_status()
-            total = int(r.headers.get("content-length") or 0)
-            check_space(dest_path, (need_gb if need_gb else total / GB) + 0.5)
-            done = 0
-            last = 0
-            with open(tmp, "wb") as f:
-                for chunk in r.iter_content(chunk_size=1024 * 512):
-                    if abort_event is not None and abort_event.is_set():
-                        raise AbortedError("user")
-                    if chunk:
-                        f.write(chunk)
-                        if hasher is not None:
-                            hasher.update(chunk)
-                        done += len(chunk)
-                        if progress_cb and time.time() - last > 0.5:
-                            last = time.time()
-                            progress_cb(done, total)
-    except OSError as e:
-        if getattr(e, "errno", None) == 28:
-            raise DiskFullError(drive_label(dest_path), (need_gb or 1.0), disk_free_gb(dest_path)) from e
-        raise
-    if hasher is not None and hasher.hexdigest().lower() != sha256.lower():
+    resumable = sha256 is None
+    if not resumable:
         try:
             os.remove(tmp)
         except OSError:
             pass
-        raise NetworkError("downloaded file is corrupted (checksum mismatch): " + os.path.basename(dest_path))
-    os.replace(tmp, dest_path)
-    return dest_path
+    last_err = None
+    for attempt in range(attempts):
+        if abort_event is not None and abort_event.is_set():
+            raise AbortedError("user")
+        pos = os.path.getsize(tmp) if resumable and os.path.exists(tmp) else 0
+        headers = {"User-Agent": APP_UA}
+        if pos:
+            headers["Range"] = "bytes=%d-" % pos
+        hasher = hashlib.sha256() if sha256 else None
+        try:
+            with requests.get(url, stream=True, timeout=(15, timeout), headers=headers) as r:
+                if pos and r.status_code == 200:
+                    pos = 0
+                r.raise_for_status()
+                clen = int(r.headers.get("content-length") or 0)
+                total = pos + clen if clen else 0
+                check_space(dest_path, (need_gb if need_gb else total / GB) + 0.5)
+                done = pos
+                last = 0.0
+                with open(tmp, "ab" if pos else "wb") as f:
+                    for chunk in r.iter_content(chunk_size=1024 * 512):
+                        if abort_event is not None and abort_event.is_set():
+                            raise AbortedError("user")
+                        if chunk:
+                            f.write(chunk)
+                            if hasher is not None:
+                                hasher.update(chunk)
+                            done += len(chunk)
+                            if progress_cb and time.time() - last > 0.5:
+                                last = time.time()
+                                progress_cb(done, total)
+            if hasher is not None and hasher.hexdigest().lower() != sha256.lower():
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                raise NetworkError("downloaded file is corrupted (checksum mismatch): " + os.path.basename(dest_path))
+            os.replace(tmp, dest_path)
+            return dest_path
+        except (AbortedError, NetworkError, DiskFullError):
+            raise
+        except OSError as e:
+            if getattr(e, "errno", None) == 28:
+                raise DiskFullError(drive_label(dest_path), (need_gb or 1.0), disk_free_gb(dest_path)) from e
+            last_err = e
+        except Exception as e:
+            last_err = e
+        if abort_event is not None and abort_event.wait(min(10, 2 * (attempt + 1))):
+            raise AbortedError("user")
+    raise NetworkError("download failed after %d attempts: %s" % (attempts, str(last_err)[:200]))
 
 
 def delete_path(path):
@@ -2667,6 +2691,7 @@ class PhoneTunnel:
         self.url = None
         self.state = "starting"
         self.error = ""
+        self.last = ""
         self.registered_at = 0.0
         self.proc = None
         self.stopping = threading.Event()
@@ -2712,10 +2737,14 @@ class PhoneTunnel:
             self.state = "starting"
             proc = self.proc
             got = False
+            last = ""
             threading.Thread(target=self._watchdog, args=(proc,), daemon=True).start()
             for line in proc.stdout:
                 if self.stopping.is_set():
                     break
+                s = line.strip()
+                if s:
+                    last, self.last = s, s
                 m = TUNNEL_RX.search(line)
                 if m and m.group(0) != self.url:
                     self.url, self.state, self.error = m.group(0), "up", ""
@@ -2723,9 +2752,9 @@ class PhoneTunnel:
                     got = True
                     self.changed.set()
             try:
-                proc.wait(timeout=5)
+                code = proc.wait(timeout=5)
             except Exception:
-                pass
+                code = None
             if self.stopping.is_set():
                 break
             self.url, self.state = None, "down"
@@ -2734,6 +2763,8 @@ class PhoneTunnel:
                 self.log("tunnel_proto_fallback")
                 self.stopping.wait(1.0)
                 continue
+            if not got:
+                self.log("tunnel_no_addr", detail=(last or ("exit " + str(code))))
             self.log("tunnel_down", s=int(wait))
             self.stopping.wait(wait)
             wait = min(60.0, wait * 2)
