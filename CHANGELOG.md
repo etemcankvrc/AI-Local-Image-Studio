@@ -5,6 +5,13 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.27
+
+- **Fix: phone tunnel stuck at "opening" in the packaged build while it worked from source.** cloudflared opens the
+  tunnel fine, but in a windowed/armored EXE its output could not be read back through a pipe, so the address was
+  never captured. cloudflared's output is now written to a file and read from there, which is reliable in a no-console
+  packaged build — so the installed build behaves the same as running from source.
+
 ## 1.9.26
 
 - **Phone tunnel uses http2 (TCP 443) only — no more QUIC/UDP.** cloudflared's default QUIC traffic can overwhelm or

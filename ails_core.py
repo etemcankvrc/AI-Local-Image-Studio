@@ -2702,7 +2702,7 @@ class PhoneTunnel:
         threading.Thread(target=self._keep_registered, daemon=True).start()
         return self
 
-    def _spawn(self, proto):
+    def _spawn(self, proto, logf):
         import subprocess
         kw = {}
         if sys.platform.startswith("win"):
@@ -2711,18 +2711,24 @@ class PhoneTunnel:
         if proto:
             cmd += ["--protocol", proto]
         cmd += ["--url", f"http://127.0.0.1:{self.port}"]
-        return subprocess.Popen(cmd,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                text=True, encoding="utf-8", errors="replace", bufsize=1, **kw)
+        return subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, **kw)
 
-    def _watchdog(self, proc):
-        if self.stopping.wait(PHONE_TUNNEL_TIMEOUT):
-            return
-        if self.url is None and proc.poll() is None:
-            try:
-                proc.terminate()
-            except Exception:
-                pass
+    def _scan(self, path):
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                data = f.read()
+        except OSError:
+            return None, ""
+        url, last = None, ""
+        for line in data.splitlines():
+            s = line.strip()
+            if s:
+                last = s
+            m = TUNNEL_RX.search(line)
+            if m:
+                url = m.group(0)
+        return url, last
 
     def _run(self):
         try:
@@ -2733,47 +2739,69 @@ class PhoneTunnel:
             self.log("tunnel_crash", err=self.error)
 
     def _run_loop(self):
+        import tempfile
         wait = 3.0
         proto = "http2"
         while not self.stopping.is_set():
+            logf = tempfile.NamedTemporaryFile(prefix="ails_cf_", suffix=".log", delete=False,
+                                               mode="w", encoding="utf-8", errors="replace")
+            path = logf.name
             try:
-                self.proc = self._spawn(proto)
+                self.proc = self._spawn(proto, logf)
             except Exception as e:
+                try:
+                    logf.close()
+                    os.remove(path)
+                except OSError:
+                    pass
                 self.state, self.error = "error", f"{type(e).__name__}: {str(e)[:160]}"
                 self.log("tunnel_fail", err=self.error)
                 return
+            try:
+                logf.close()
+            except Exception:
+                pass
             self.state = "starting"
-            self.log("tunnel_spawned", proto=(proto or "quic"))
+            self.log("tunnel_spawned", proto=proto)
             proc = self.proc
             got = False
             last = ""
-            threading.Thread(target=self._watchdog, args=(proc,), daemon=True).start()
-            for line in proc.stdout:
-                if self.stopping.is_set():
+            deadline = time.time() + PHONE_TUNNEL_TIMEOUT
+            while not self.stopping.is_set():
+                if not got:
+                    url, last = self._scan(path)
+                    if url:
+                        self.url, self.state, self.error = url, "up", ""
+                        self.last = last
+                        wait = 3.0
+                        got = True
+                        self.changed.set()
+                if proc.poll() is not None:
                     break
-                s = line.strip()
-                if s:
-                    last, self.last = s, s
-                m = TUNNEL_RX.search(line)
-                if m and m.group(0) != self.url:
-                    self.url, self.state, self.error = m.group(0), "up", ""
-                    wait = 3.0
-                    got = True
-                    self.changed.set()
+                if got:
+                    if self.stopping.wait(2.0):
+                        break
+                elif time.time() > deadline:
+                    try:
+                        proc.terminate()
+                    except Exception:
+                        pass
+                    break
+                else:
+                    self.stopping.wait(0.5)
             try:
-                code = proc.wait(timeout=5)
+                proc.wait(timeout=5)
             except Exception:
-                code = None
+                pass
+            try:
+                os.remove(path)
+            except OSError:
+                pass
             if self.stopping.is_set():
                 break
             self.url, self.state = None, "down"
-            if not got and proto is None:
-                proto = "http2"
-                self.log("tunnel_proto_fallback")
-                self.stopping.wait(1.0)
-                continue
             if not got:
-                self.log("tunnel_no_addr", detail=(last or ("exit " + str(code))))
+                self.log("tunnel_no_addr", detail=(last or "no output"))
             self.log("tunnel_down", s=int(wait))
             self.stopping.wait(wait)
             wait = min(60.0, wait * 2)
