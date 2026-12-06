@@ -2734,7 +2734,7 @@ class PhoneTunnel:
 
     def _run_loop(self):
         wait = 3.0
-        proto = None
+        proto = "http2"
         while not self.stopping.is_set():
             try:
                 self.proc = self._spawn(proto)

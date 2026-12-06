@@ -5,6 +5,13 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.26
+
+- **Phone tunnel uses http2 (TCP 443) only — no more QUIC/UDP.** cloudflared's default QUIC traffic can overwhelm or
+  crash some home routers (whole-network drop-outs) and is also the protocol most often blocked, which left the tunnel
+  stuck at "opening". The tunnel now connects over http2 from the start, so it is router-friendly and gets through
+  restrictive networks without the UDP flood.
+
 ## 1.9.25
 
 - **Phone tunnel never fails silently now.** The tunnel worker thread is fully guarded: it logs when cloudflared
