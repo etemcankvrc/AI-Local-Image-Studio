@@ -740,6 +740,7 @@
   "net_phone_relay_error": "⚠️ 터널은 열렸지만 주소를 알리지 못했습니다: {detail}",
   "net_phone_down": "⏳ 터널 다시 연결 중…",
   "net_phone_error": "❌ 터널 오류: {detail}",
+  "net_phone_nomodule": "이 빌드에는 휴대폰 모듈이 없습니다 — 최신 패키저(build 5)로 다시 패키징하세요.",
   "api_log_tunnel_norelay": "📱 휴대폰 접속: 먼저 자신의 Cloudflare 워커 주소를 입력하세요 (네트워크 설정 → 휴대폰 접속 → 설치 방법).",
   "net_phone_relay": "내 휴대폰 서버 (Cloudflare 워커):",
   "net_phone_setup": "🛠 설치 방법",

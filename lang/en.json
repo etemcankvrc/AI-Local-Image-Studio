@@ -702,6 +702,7 @@
   "net_phone_relay_error": "⚠️ The tunnel is open, but the address could not be published: {detail}",
   "net_phone_down": "⏳ The tunnel is reconnecting…",
   "net_phone_error": "❌ Tunnel error: {detail}",
+  "net_phone_nomodule": "This build does not include the phone module — repackage it with the current packager (build 5).",
   "api_log_tunnel_norelay": "📱 Phone access: enter your own Cloudflare worker address first (Network settings → Phone access → Setup).",
   "net_phone_relay": "Your phone server (Cloudflare worker):",
   "net_phone_setup": "🛠 Setup steps",

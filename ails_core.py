@@ -2599,7 +2599,7 @@ PHONE_REFRESH_S = 600
 
 PHONE_TUNNEL_TIMEOUT = 22
 CLOUDFLARED_BASE = "https://github.com/cloudflare/cloudflared/releases/latest/download/"
-TUNNEL_RX = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+TUNNEL_RX = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
 
 
 def phone_ids(key):

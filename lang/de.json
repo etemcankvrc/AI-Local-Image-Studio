@@ -740,6 +740,7 @@
   "net_phone_relay_error": "⚠️ Der Tunnel ist offen, aber die Adresse konnte nicht veröffentlicht werden: {detail}",
   "net_phone_down": "⏳ Der Tunnel verbindet neu…",
   "net_phone_error": "❌ Tunnel-Fehler: {detail}",
+  "net_phone_nomodule": "Dieser Build enthält das Handy-Modul nicht — mit dem aktuellen Packager (Build 5) neu packen.",
   "api_log_tunnel_norelay": "📱 Handy-Zugriff: gib zuerst deine eigene Cloudflare-Worker-Adresse ein (Netzwerkeinstellungen → Handy-Zugriff → Einrichtung).",
   "net_phone_relay": "Dein Handy-Server (Cloudflare-Worker):",
   "net_phone_setup": "🛠 Einrichtung",

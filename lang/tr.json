@@ -740,6 +740,7 @@
   "net_phone_relay_error": "⚠️ Tünel açık ama adres yayınlanamadı: {detail}",
   "net_phone_down": "⏳ Tünel yeniden bağlanıyor…",
   "net_phone_error": "❌ Tünel hatası: {detail}",
+  "net_phone_nomodule": "Bu derlemede telefon modülü yok — güncel paketleyiciyle (build 5) yeniden paketle.",
   "api_log_tunnel_norelay": "📱 Telefon erişimi: önce kendi Cloudflare worker adresini gir (Ağ ayarları → Telefon erişimi → Kurulum).",
   "net_phone_relay": "Telefon sunucun (Cloudflare worker):",
   "net_phone_setup": "🛠 Kurulum adımları",

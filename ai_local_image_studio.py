@@ -15,7 +15,7 @@ import importlib
 import importlib.util
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.27"
+APP_VERSION = "1.9.28"
 
 
 def _app_dir():
@@ -835,6 +835,7 @@ EN = {
     "net_phone_relay_error": "⚠️ The tunnel is open, but the address could not be published: {detail}",
     "net_phone_down": "⏳ The tunnel is reconnecting…",
     "net_phone_error": "❌ Tunnel error: {detail}",
+    "net_phone_nomodule": "This build does not include the phone module — repackage it with the current packager (build 5).",
     "api_log_tunnel_norelay": "📱 Phone access: enter your own Cloudflare worker address first (Network settings → Phone access → Setup).",
     "net_phone_relay": "Your phone server (Cloudflare worker):",
     "net_phone_setup": "🛠 Setup steps",
@@ -5298,7 +5299,10 @@ class ImageStudio:
     def start_phone_tunnel(self):
         self.stop_phone_tunnel()
         api = self.st["api"]
-        if self.api_server is None or not api.get("phone") or ails_phone is None:
+        if self.api_server is None or not api.get("phone"):
+            return False
+        if ails_phone is None:
+            self.log(t("net_phone_nomodule"))
             return False
         if not api.get("phone_relay"):
             self.log(t("api_log_tunnel_norelay"))
@@ -5332,6 +5336,8 @@ class ImageStudio:
             return "server_off", ""
         tun = getattr(self, "phone_tunnel", None)
         if tun is None:
+            if ails_phone is None:
+                return "error", t("net_phone_nomodule")
             return ("missing" if not core.is_cloudflared_installed(self.paths) else "starting"), ""
         return tun.state, tun.url or tun.error
 
