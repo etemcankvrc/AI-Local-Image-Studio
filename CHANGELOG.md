@@ -5,6 +5,13 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.25
+
+- **Phone tunnel never fails silently now.** The tunnel worker thread is fully guarded: it logs when cloudflared
+  starts, and if anything unexpected stops the thread it is recorded instead of leaving phone access stuck at
+  "opening the tunnel" with nothing in the log. This pins down the case where the tunnel works from source but an
+  installed (Setup) build silently hangs.
+
 ## 1.9.24
 
 - **Fix: cloudflared download could time out and leave phone access stuck.** The downloader now resumes an

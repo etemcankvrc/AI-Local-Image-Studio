@@ -15,7 +15,7 @@ import importlib
 import importlib.util
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.24"
+APP_VERSION = "1.9.25"
 
 
 def _app_dir():
@@ -820,6 +820,8 @@ EN = {
     "api_log_tunnel_dl_ok": "✅ cloudflared downloaded ({mb} MB).",
     "api_log_tunnel_dl_fail": "❌ cloudflared could not be downloaded: {err} — a security program or firewall may be blocking it.",
     "api_log_tunnel_no_addr": "📱 The tunnel is not getting an address — cloudflared: {detail} — a UDP/network block or a security program is the likely cause.",
+    "api_log_tunnel_spawned": "📱 cloudflared started ({proto}); waiting for an address…",
+    "api_log_tunnel_crash": "❌ The phone tunnel stopped unexpectedly: {err}",
     "net_phone": "📱 Phone access from anywhere (phone app)",
     "net_phone_note": "Connect your phone once with the QR code or the key; after that it reaches this PC from anywhere (mobile data too) while the program is running. A free Cloudflare tunnel is used and pictures go directly between phone and PC. Making a new key disconnects the phone.",
     "net_phone_copy": "📋 Copy phone link",

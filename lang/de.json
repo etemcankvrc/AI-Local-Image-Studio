@@ -725,6 +725,8 @@
   "api_log_tunnel_dl_ok": "✅ cloudflared geladen ({mb} MB).",
   "api_log_tunnel_dl_fail": "❌ cloudflared konnte nicht geladen werden: {err} — ein Sicherheitsprogramm oder eine Firewall blockiert es möglicherweise.",
   "api_log_tunnel_no_addr": "📱 Der Tunnel erhält keine Adresse — cloudflared: {detail} — wahrscheinliche Ursache: UDP-/Netzwerksperre oder ein Sicherheitsprogramm.",
+  "api_log_tunnel_spawned": "📱 cloudflared gestartet ({proto}); warte auf eine Adresse…",
+  "api_log_tunnel_crash": "❌ Der Handy-Tunnel wurde unerwartet beendet: {err}",
   "net_phone": "📱 Handy-Zugriff von überall (Handy-App)",
   "net_phone_note": "Verbinde dein Handy einmal per QR-Code oder Schlüssel; danach erreicht es diesen PC von überall (auch mobil), solange das Programm läuft. Ein kostenloser Cloudflare-Tunnel wird genutzt, Bilder gehen direkt zwischen Handy und PC. Ein neuer Schlüssel trennt das Handy.",
   "net_phone_copy": "📋 Handy-Link kopieren",

@@ -2725,6 +2725,14 @@ class PhoneTunnel:
                 pass
 
     def _run(self):
+        try:
+            self._run_loop()
+        except Exception as e:
+            self.url = None
+            self.state, self.error = "error", f"{type(e).__name__}: {str(e)[:200]}"
+            self.log("tunnel_crash", err=self.error)
+
+    def _run_loop(self):
         wait = 3.0
         proto = None
         while not self.stopping.is_set():
@@ -2735,6 +2743,7 @@ class PhoneTunnel:
                 self.log("tunnel_fail", err=self.error)
                 return
             self.state = "starting"
+            self.log("tunnel_spawned", proto=(proto or "quic"))
             proc = self.proc
             got = False
             last = ""

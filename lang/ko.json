@@ -725,6 +725,8 @@
   "api_log_tunnel_dl_ok": "✅ cloudflared 내려받기 완료 ({mb} MB).",
   "api_log_tunnel_dl_fail": "❌ cloudflared를 내려받지 못했습니다: {err} — 보안 프로그램이나 방화벽이 차단하고 있을 수 있습니다.",
   "api_log_tunnel_no_addr": "📱 터널이 주소를 받지 못합니다 — cloudflared: {detail} — UDP/네트워크 차단 또는 보안 프로그램이 원인일 수 있습니다.",
+  "api_log_tunnel_spawned": "📱 cloudflared 시작됨 ({proto}); 주소 기다리는 중…",
+  "api_log_tunnel_crash": "❌ 폰 터널이 예기치 않게 중지되었습니다: {err}",
   "net_phone": "📱 어디서나 휴대폰 접속 (휴대폰 앱)",
   "net_phone_note": "QR 코드나 키로 휴대폰을 한 번만 연결하면, 프로그램이 실행 중인 동안 어디서나(모바일 데이터 포함) 이 PC에 접속합니다. 무료 Cloudflare 터널을 쓰며 그림은 휴대폰과 PC 사이로 바로 오갑니다. 새 키를 만들면 휴대폰 연결이 끊깁니다.",
   "net_phone_copy": "📋 휴대폰 링크 복사",
