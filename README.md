@@ -26,7 +26,7 @@
 
 *(Phone editor, image→video, and video upscale are part of the PRO build.)*
 
-### 👉 [Kurulum rehberi / Setup guide — ~5 min (Türkçe)](TELEFON_BENIOKU.md)
+### 👉 [Set it up in ~5 minutes — step-by-step guide](PHONE_SETUP.md) &nbsp;·&nbsp; 🇹🇷 [Türkçe](TELEFON_BENIOKU.md)
 
 ---
 
@@ -73,7 +73,7 @@ Use one PC's GPU and models from other devices on your network (like Ollama, but
 
 ## 🆕 Recent Updates
 
-- **📱 Phone app (new):** Reach your PC from your phone anywhere — generate and ×2 upscale in the free version, with the menus mirroring the desktop app. One-time QR/key pairing over your own free Cloudflare relay. See the **[setup guide](TELEFON_BENIOKU.md)**.
+- **📱 Phone app (new):** Reach your PC from your phone anywhere — generate and ×2 upscale in the free version, with the menus mirroring the desktop app. One-time QR/key pairing over your own free Cloudflare relay. See the **[setup guide](PHONE_SETUP.md)**.
 - **Tunnel reliability:** The phone tunnel now falls back to http2 automatically when a network blocks QUIC/UDP, so phone access no longer gets stuck on "opening the tunnel".
 - **Fixed LoRA deletion:** You can now delete user-added LoRAs as well as trained ones. Loaded files are released before moving to `loras\.trash` so active LoRAs no longer block deletion.
 - **Live training preview:** The training panel now displays the latest sample image with a **"next sample in ~X"** countdown.

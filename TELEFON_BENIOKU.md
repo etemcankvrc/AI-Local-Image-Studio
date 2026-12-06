@@ -1,5 +1,7 @@
 # 📱 AI Local Image Studio — Telefon uygulaması
 
+> 🇬🇧 English: **[PHONE_SETUP.md](PHONE_SETUP.md)**
+
 Telefondan, PC'deki programı **her yerden** kullanırsın (ev Wi-Fi'ı şart değil, mobil veri de olur).
 Menüler PC'dekiyle aynı: **Üret · Düzenle · Video · Büyüt · Sonuçlar**. İş PC'de yapılır, sonuç telefona gelir;
 telefonda **Kaydet / Paylaş** ile galeriye alınır. Galeriden seçtiğin resim doğrudan düzenleyiciye ya da
