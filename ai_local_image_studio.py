@@ -15,7 +15,7 @@ import importlib
 import importlib.util
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.28"
+APP_VERSION = "1.9.29"
 
 
 def _app_dir():
@@ -68,7 +68,7 @@ import ails_core as core                          # noqa: E402
 try:
     import ails_phone                             # noqa: E402
 except ImportError:
-    ails_phone = None
+    ails_phone = core
 
 PRO_MODULE_NAMES = ("ails_editor", "ails_video", "ails_upscale")
 PRO_MODULES = []

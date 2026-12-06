@@ -5,6 +5,13 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.29
+
+- **Fix: phone access said "phone module missing" / stayed at "opening" in packaged builds.** The phone app files
+  lived in a separate module that older packagers did not include in the EXE, so phone access never started there
+  while it worked from source. The phone app is now part of the core module that every build contains, so phone
+  access works in the packaged build no matter which packager made it.
+
 ## 1.9.28
 
 - **Fix: a failed tunnel request could publish a wrong phone address.** When cloudflared's request to Cloudflare
