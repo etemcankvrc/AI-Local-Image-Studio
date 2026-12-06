@@ -702,6 +702,18 @@ IMAGE_MODELS = [
         "detail_strength": {"face": 0.35, "hand": 0.4}, "hires_strength": 0.35, "hires_max_mp": 2.4,
         "ignore": [], "desc": "desc_klein", "load_kwargs": {},
     },
+    {
+        "key": "flux1_schnell", "name": "FLUX.1 [schnell]",
+        "repo": "black-forest-labs/FLUX.1-schnell", "variant": None,
+        "size_gb": 33.7, "license": "Apache-2.0", "dtype": "bf16",
+        "base_px": 1024, "steps": {"fast": 2, "balanced": 4, "detailed": 4, "ultra": 6},
+        "cfg": False, "neg": False, "fixed_cfg": 0.0,
+        "vram_full": 36.0, "vram_offload": 31.0, "prompt_style": "natural",
+        "samplers": False, "turbo": 4, "img2img": "FluxImg2ImgPipeline", "min_refine": 4,
+        "detail_strength": {"face": 0.35, "hand": 0.4}, "hires_strength": 0.35, "hires_max_mp": 2.4,
+        "ignore": [], "desc": "desc_flux1_schnell", "load_kwargs": {},
+        "call_kwargs": {"max_sequence_length": 256},
+    },
 ]
 IMAGE_MODEL_BY_KEY = {m["key"]: m for m in IMAGE_MODELS}
 
@@ -3925,6 +3937,7 @@ class ImageEngine:
                           num_images_per_prompt=1, callback_on_step_end=self._make_cb(steps, step_cb, abort_event))
             if model["neg"] and negative:
                 kwargs["negative_prompt"] = negative
+            kwargs.update(model.get("call_kwargs") or {})
             with torch.no_grad():
                 out = pipe(**kwargs)
             return out.images[0]
@@ -4065,6 +4078,7 @@ class ImageEngine:
                 kwargs["mask_image"] = Image.new("L", (w, h), 255)
             if model["neg"] and negative and "negative_prompt" in params:
                 kwargs["negative_prompt"] = negative
+            kwargs.update({k: v for k, v in (model.get("call_kwargs") or {}).items() if k in params})
             try:
                 with torch.no_grad():
                     out = pipe(**kwargs)
@@ -5922,7 +5936,9 @@ def lora_compat(base, model_key):
         return "yes"
     if base in ("sd15", "sdxl", "flux2_klein_4b", "zimage_turbo", "flux3"):
         return "yes" if base == model_key else "no"
-    if base in ("sd2", "flux", "flux2", "wan", "qwen_image", "other", "dit"):
+    if base == "flux":
+        return "yes" if model_key == "flux1_schnell" else "no"
+    if base in ("sd2", "flux2", "wan", "qwen_image", "other", "dit"):
         return "no"
     return "maybe" if model_key in ("sd15", "sdxl") else "no"
 
@@ -7448,8 +7464,13 @@ class ParamSwapper:
         self.model = model
         self.handles = []
         self.units = []
+        self.backward = False
+        self.held = []
         seen = set()
         units = []
+        nn = torch.nn
+        holders = (nn.ModuleList, nn.ModuleDict)
+        never_called = (nn.ModuleList, nn.ModuleDict, nn.ParameterList, nn.ParameterDict)
 
         def frozen_bytes(m, recurse=True):
             return sum(p.numel() * p.element_size() for p in m.parameters(recurse=recurse)
@@ -7458,7 +7479,7 @@ class ParamSwapper:
         def walk(m):
             own = [p for p in m.parameters(recurse=False) if not p.requires_grad and id(p) not in seen]
             total = frozen_bytes(m)
-            if total <= self.MAX_UNIT or not list(m.children()):
+            if not isinstance(m, holders) and (total <= self.MAX_UNIT or not list(m.children())):
                 ps = [p for p in m.parameters() if not p.requires_grad and id(p) not in seen]
                 for p in ps:
                     seen.add(id(p))
@@ -7473,8 +7494,16 @@ class ParamSwapper:
                 walk(c)
 
         walk(model)
+        used = 0
+        plan = []
+        for m, ps in units:
+            size = sum(p.numel() * p.element_size() for p in ps)
+            keep = size <= self.SMALL or used + size <= budget_bytes or isinstance(m, never_called)
+            if keep:
+                used += size
+            plan.append((m, ps, size, keep))
         if pin:
-            total = sum(sum(p.numel() * p.element_size() for p in ps) for _m, ps in units)
+            need = sum(pinned_bytes(p.numel() * p.element_size()) for _m, ps, _s, keep in plan if not keep for p in ps)
             rt = ram_total_gb()
             cap = 0.20 * rt
             if rt >= 24:
@@ -7482,21 +7511,17 @@ class ParamSwapper:
                     cap = max(cap, min(0.35 * rt, ram_available_gb() - 8.0))
                 except Exception:
                     pass
-            pin = (total - budget_bytes) < cap * GB
+            pin = need < cap * GB
         for b in model.buffers():
             b.data = b.data.to(self.device)
         for p in model.parameters():
             if p.requires_grad:
                 p.data = p.data.to(self.device)
-        used = 0
         swapped_bytes = 0
-        self.resident_bytes = 0
-        for m, ps in units:
-            size = sum(p.numel() * p.element_size() for p in ps)
-            if size <= self.SMALL or used + size <= budget_bytes:
+        for m, ps, size, keep in plan:
+            if keep:
                 for p in ps:
                     p.data = p.data.to(self.device)
-                used += size
                 continue
             pairs = []
             for p in ps:
@@ -7524,18 +7549,34 @@ class ParamSwapper:
                 raise AbortedError("user")
             for p, cpu in pairs:
                 p.data = cpu.to(dev, non_blocking=True)
+            if self.backward:
+                self.held.append(pairs)
         return pre
 
     def _make_post(self, pairs):
         def post(_m, _args, _out):
+            if self.backward:
+                return
             for p, cpu in pairs:
                 p.data = cpu
         return post
+
+    def new_region(self):
+        if self.backward:
+            self.release_held()
+
+    def release_held(self):
+        held, self.held = self.held, []
+        for pairs in held:
+            for p, cpu in pairs:
+                p.data = cpu
 
     def remove(self, to="cpu"):
         for h in self.handles:
             h.remove()
         self.handles = []
+        self.held = []
+        self.backward = False
         for _m, pairs in self.units:
             for p, cpu in pairs:
                 p.data = cpu
@@ -7544,6 +7585,11 @@ class ParamSwapper:
             self.model.to(to)
         gc.collect()
         release_pinned_cache()
+
+
+def pinned_bytes(n):
+    n = int(n)
+    return 1 << (n - 1).bit_length() if n > 1 else n
 
 
 def release_pinned_cache():
@@ -7846,13 +7892,10 @@ class FlowLoraTrainer(LoraTrainer):
             if p.requires_grad:
                 p.data = p.data.float()
         self.params = [p for p in self.transformer.parameters() if p.requires_grad]
-        try:
-            self.transformer.enable_gradient_checkpointing()
-        except Exception:
-            pass
+        self.swapper = None
+        self._enable_checkpointing(self.transformer)
         self.transformer.train()
         self._on_device = False
-        self.swapper = None
         self.swap_info = None
         self.reserve = int(2.0 * GB)
         self.opt = torch.optim.AdamW(self.params, lr=lr, weight_decay=1e-2)
@@ -7868,6 +7911,38 @@ class FlowLoraTrainer(LoraTrainer):
         if self.on_gpu:
             return self.torch.autocast("cuda", dtype=self.torch.bfloat16)
         return self._ctx.nullcontext()
+
+    def _enable_checkpointing(self, model):
+        from torch.utils.checkpoint import checkpoint
+
+        def run(module, *args):
+            def fn(*a):
+                sw = getattr(self, "swapper", None)
+                if sw is not None:
+                    sw.new_region()
+                return module(*a)
+            return checkpoint(fn, *args, use_reentrant=False)
+        try:
+            model.enable_gradient_checkpointing(gradient_checkpointing_func=run)
+        except TypeError:
+            try:
+                model.enable_gradient_checkpointing()
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+    def _backward(self, loss):
+        sw = self.swapper
+        if sw is None:
+            loss.backward()
+            return
+        sw.backward = True
+        try:
+            loss.backward()
+        finally:
+            sw.backward = False
+            sw.release_held()
 
     def _ensure_transformer(self):
         """Dönüştürücüyü ekran kartına alır; sığmıyorsa RAM destekli (blok takası) çalıştırır."""
@@ -7914,9 +7989,10 @@ class FlowLoraTrainer(LoraTrainer):
                 t = self.tokenizer.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True,
                                                        enable_thinking=False)
                 ti = self.tokenizer(t, return_tensors="pt", padding="max_length", truncation=True, max_length=512)
-                out = self.text_encoder(input_ids=ti["input_ids"].to(self.device),
-                                        attention_mask=ti["attention_mask"].to(self.device),
-                                        output_hidden_states=True, use_cache=False)
+                backbone = getattr(self.text_encoder, "model", self.text_encoder)
+                out = backbone(input_ids=ti["input_ids"].to(self.device),
+                               attention_mask=ti["attention_mask"].to(self.device),
+                               output_hidden_states=True, use_cache=False)
                 hs = torch.stack([out.hidden_states[k] for k in (9, 18, 27)], dim=1)
                 b, ch, ln, d = hs.shape
                 emb = hs.permute(0, 2, 1, 3).reshape(b, ln, ch * d).to("cpu", self.wdtype)
@@ -7927,7 +8003,8 @@ class FlowLoraTrainer(LoraTrainer):
                 ti = self.tokenizer([t], padding="max_length", max_length=512, truncation=True, return_tensors="pt")
                 ids = ti.input_ids.to(self.device)
                 mask = ti.attention_mask.to(self.device).bool()
-                hs = self.text_encoder(input_ids=ids, attention_mask=mask, output_hidden_states=True).hidden_states[-2]
+                backbone = getattr(self.text_encoder, "model", self.text_encoder)
+                hs = backbone(input_ids=ids, attention_mask=mask, output_hidden_states=True).hidden_states[-2]
                 emb = hs[0][mask[0]].to("cpu", self.wdtype)
         self._cache_emb(text, emb)
         return emb
@@ -8035,7 +8112,7 @@ class FlowLoraTrainer(LoraTrainer):
                 w = torch.nn.functional.interpolate(w, size=pred.shape[-2:], mode="nearest")
             err = (pred.float() - target.float()) ** 2
             loss = (err * w).sum() / (w.sum() * err.shape[1]).clamp_min(1e-6)
-        loss.backward()
+        self._backward(loss)
         self._opt_step()
         return float(loss.detach())
 
@@ -8173,7 +8250,8 @@ def flux3_prompt_embeds(text_encoder, tokenizer, prompt, device, max_len=8192, p
                               max_length=length)
     ids, mask = enc["input_ids"].to(device), enc["attention_mask"].to(device)
     pos = torch.arange(length, device=device)[None].masked_fill(mask == 0, 1)
-    out = text_encoder(input_ids=ids, attention_mask=mask, position_ids=pos, output_hidden_states=True, use_cache=False)
+    backbone = getattr(text_encoder, "model", text_encoder)
+    out = backbone(input_ids=ids, attention_mask=mask, position_ids=pos, output_hidden_states=True, use_cache=False)
     hs = torch.stack([out.hidden_states[k] for k in layers], dim=1).to(dtype=text_encoder.dtype, device=device)
     b, n, ln, d = hs.shape
     return hs.permute(0, 2, 1, 3).reshape(b, ln, n * d)
@@ -8205,6 +8283,9 @@ class Flux3LoraTrainer(FlowLoraTrainer):
         self.tokenizer = _text_only_processor(model_path, comps.get("tokenizer", "text_encoder"))
         self.text_encoder = transformers.Qwen3VLForConditionalGeneration.from_pretrained(
             model_path, subfolder=comps.get("text_encoder", "text_encoder"), dtype=self.wdtype, local_files_only=True)
+        te_body = getattr(self.text_encoder, "model", None)
+        if getattr(te_body, "visual", None) is not None:
+            te_body.visual = None
         self.vae = AutoencoderKLFlux2.from_pretrained(model_path, subfolder=comps.get("vae", "vae"),
                                                       torch_dtype=torch.float32, local_files_only=True)
         for m in (self.text_encoder, self.vae):
@@ -8235,6 +8316,10 @@ class Flux3LoraTrainer(FlowLoraTrainer):
         tr = Flux3Transformer2DModel.from_pretrained(self.folder, subfolder=self._tdir, torch_dtype=self.wdtype,
                                                      local_files_only=True)
         tr.requires_grad_(False)
+        blocks = getattr(tr, "mode_blocks", None)
+        if blocks is not None and "image_cond" in blocks:
+            del blocks["image_cond"]
+            gc.collect()
         tr.add_adapter(self.lora_config)
         if self._resume_sd is not None:
             set_peft_model_state_dict(tr, self._resume_sd, adapter_name="default")
@@ -8243,10 +8328,7 @@ class Flux3LoraTrainer(FlowLoraTrainer):
             if p.requires_grad:
                 p.data = p.data.float()
         self.params = [p for p in tr.parameters() if p.requires_grad]
-        try:
-            tr.enable_gradient_checkpointing()
-        except Exception:
-            pass
+        self._enable_checkpointing(tr)
         tr.train()
         self.transformer = tr
         self.opt = torch.optim.AdamW(self.params, lr=self.lr, weight_decay=1e-2)

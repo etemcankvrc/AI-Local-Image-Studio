@@ -353,6 +353,7 @@ D:\AI Local Image Studio\
 | Stable Diffusion XL 1.0 | CreativeML OpenRAIL++-M | 4 GB'ta yavaş, 8 GB+ rahat |
 | Z-Image-Turbo | Apache-2.0 | En yüksek kalite, 16 GB+ rahat |
 | FLUX.2 [klein] 4B | Apache-2.0 | Çok hızlı, 12–14 GB+ rahat |
+| FLUX.1 [schnell] | Apache-2.0 | Klasik FLUX.1, 4 adım; ağır (12B, ~34 GB), ideal 48 GB+ RAM |
 | Qwen3 1.7B / 4B / 8B, Qwen2.5 7B (Ollama) | Apache-2.0 | Prompt çevirmeni |
 | Real-ESRGAN x2plus | BSD-3-Clause | 2x büyütme |
 | OpenCV (opencv-python-headless 4.14) | Apache-2.0 | Yüz/el düzeltici — algılama |

@@ -134,6 +134,7 @@
   "desc_sdxl": "🖼️ Detailreiche 1024 px — riesiges Ökosystem",
   "desc_zimage": "🔥 Höchste Qualität, fotorealistisch — 8 Schritte",
   "desc_klein": "⚡ Sehr schnell & modern — 4 Schritte",
+  "desc_flux1_schnell": "🌀 Klassisches FLUX.1 — 4 Schritte, schwer 12B (ideal 48 GB+ RAM)",
   "desc_qwen3_4b": "🧠 Empfohlener Prompt-Übersetzer — 4 Sprachen",
   "desc_qwen3_17b": "🪶 Kleinster Übersetzer — sehr wenig VRAM",
   "desc_qwen3_8b": "🎯 Stärkster Übersetzer — feinere Koreanisch/Deutsch-Nuancen",

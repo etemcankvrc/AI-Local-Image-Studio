@@ -134,6 +134,7 @@
   "desc_sdxl": "🖼️ 정밀한 1024 px — 거대한 생태계",
   "desc_zimage": "🔥 최고 품질, 사실적 — 8단계",
   "desc_klein": "⚡ 매우 빠르고 최신 — 4단계",
+  "desc_flux1_schnell": "🌀 클래식 FLUX.1 — 4단계, 무거운 12B (48 GB+ RAM 권장)",
   "desc_qwen3_4b": "🧠 권장 프롬프트 번역기 — 4개 언어",
   "desc_qwen3_17b": "🪶 가장 작은 번역기 — 매우 낮은 VRAM",
   "desc_qwen3_8b": "🎯 가장 강력한 번역기 — 한국어/독일어 뉘앙스 향상",

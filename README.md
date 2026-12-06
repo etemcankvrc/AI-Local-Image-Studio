@@ -15,7 +15,7 @@
 ## ✨ Features
 
 ### 🖼️ Image Generation & Low-VRAM Support
-- **Multiple engines:** SD 1.5, SDXL 1.0, Z-Image-Turbo, and FLUX.2 [klein] 4B — with quality presets, samplers, hires fix, aspect ratios, seed control, and 2× upscaling (Real-ESRGAN).
+- **Multiple engines:** SD 1.5, SDXL 1.0, Z-Image-Turbo, FLUX.2 [klein] 4B, and FLUX.1 [schnell] — with quality presets, samplers, hires fix, aspect ratios, seed control, and 2× upscaling (Real-ESRGAN).
 - **Runs on modest hardware:** Built-in memory guard with GPU, low-VRAM, and CPU profiles. When VRAM runs out, it offloads and slows down instead of crashing (tested on a **4 GB VRAM laptop GPU + 32 GB RAM**).
 - **Face & hand fixer:** Detects faces and hands (YuNet, MediaPipe palm, anime faces) and redraws them sharper.
 - **Local prompt writer (Ollama):** Uses a local Ollama model (Qwen3, etc. — locally or over LAN) to write English prompts and settings, then unloads itself so the image model gets the VRAM. Translates faithfully without adding details you didn't ask for, validates nationality/details, and trims overly long prompts.
@@ -146,6 +146,7 @@ Models and third-party components are downloaded separately and keep their own l
 | Stable Diffusion XL 1.0 | CreativeML OpenRAIL++-M |
 | Z-Image-Turbo | Apache-2.0 |
 | FLUX.2 [klein] 4B | Apache-2.0 |
+| FLUX.1 [schnell] | Apache-2.0 |
 | FLUX.2 [klein] base 4B (training only) | Apache-2.0 |
 | Z-Image base (training only) | Apache-2.0 |
 | Qwen3 / Qwen2.5 (via Ollama) | Apache-2.0 |

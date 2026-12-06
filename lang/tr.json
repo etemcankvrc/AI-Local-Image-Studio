@@ -134,6 +134,7 @@
   "desc_sdxl": "🖼️ Detaylı 1024 px — dev ekosistem",
   "desc_zimage": "🔥 En yüksek kalite, fotogerçekçi — 8 adım",
   "desc_klein": "⚡ Çok hızlı ve modern — 4 adım",
+  "desc_flux1_schnell": "🌀 Klasik FLUX.1 — 4 adım, ağır 12B (ideal 48 GB+ RAM)",
   "desc_qwen3_4b": "🧠 Önerilen prompt çevirmeni — 4 dil",
   "desc_qwen3_17b": "🪶 En küçük çevirmen — çok düşük VRAM",
   "desc_qwen3_8b": "🎯 En güçlü çevirmen — Korece/Almancada daha ince",

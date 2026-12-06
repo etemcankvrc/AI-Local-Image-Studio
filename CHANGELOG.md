@@ -5,6 +5,27 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.15
+
+- **FLUX.3 LoRA training no longer fills the RAM on small GPUs.** In RAM-assisted mode (4–8 GB cards) the weights
+  of every transformer block stayed on the GPU until the end of the backward pass (PyTorch's checkpoint recompute stops
+  early and skipped the hook that sends them back), so on Windows they spilled into system RAM and filled it within the
+  first steps. Each block now goes back to RAM as soon as its backward pass is done. The same fix applies to FLUX.2
+  [klein] and Z-Image training.
+- **Fixed "Expected all tensors to be on the same device … mat2 is on cpu" during training.** The text encoder no
+  longer runs its unused output layer (`lm_head`, which shares its weights with the input embeddings), and weight
+  groups that are never called directly (ModuleList / ModuleDict) are no longer swapped out to RAM.
+- **FLUX.3 training uses less memory.** The text encoder's image tower and the transformer's reference-image blocks
+  (not used for text-to-image training) are dropped before training, and pinned RAM is only used when it really fits
+  (PyTorch rounds every pinned block up to the next power of two).
+- **New model: FLUX.1 [schnell]** (Apache-2.0, 12B, 4 steps) in the downloads. Its weights need about 34 GB of RAM,
+  so it is marked "slow" on 32 GB PCs (it runs from the page file); 48 GB+ RAM is ideal. FLUX.1 LoRAs are matched to it
+  automatically.
+
+## 1.9.14
+
+- PRO-only update: the image editor now edits with FLUX.2 through its img2img pipeline.
+
 ## 1.9.13
 
 - FREE edition's "Get PRO" button now opens the PRO one-time purchase page directly.

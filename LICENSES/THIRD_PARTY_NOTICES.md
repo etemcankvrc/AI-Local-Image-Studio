@@ -16,6 +16,7 @@ in the dialog shown at first start. The same text can be read again under *Licen
 | Stable Diffusion XL 1.0 (base) | image generation, LoRA training | CreativeML OpenRAIL++-M | huggingface.co/stabilityai/stable-diffusion-xl-base-1.0 | `CreativeML-OpenRAIL++-M.txt` |
 | Z-Image-Turbo / Z-Image (base) | image generation / LoRA training | Apache-2.0 | huggingface.co/Tongyi-MAI/Z-Image-Turbo, huggingface.co/Tongyi-MAI/Z-Image | `Apache-2.0.txt` |
 | FLUX.2 [klein] 4B / [klein] base 4B | image generation / LoRA training | Apache-2.0 | huggingface.co/black-forest-labs/FLUX.2-klein-4B, huggingface.co/black-forest-labs/FLUX.2-klein-base-4B | `Apache-2.0.txt` |
+| FLUX.1 [schnell] | image generation | Apache-2.0 | huggingface.co/black-forest-labs/FLUX.1-schnell | `Apache-2.0.txt` |
 | Qwen3 1.7B / 4B / 8B, Qwen2.5 7B (through Ollama) | prompt writing | Apache-2.0 | ollama.com/library/qwen3, ollama.com/library/qwen2.5 | `Apache-2.0.txt` |
 | Florence-2 base (Microsoft; florence-community/Florence-2-base-ft) | image descriptions | MIT | huggingface.co/florence-community/Florence-2-base-ft | `MIT_Florence-2.txt` |
 | Real-ESRGAN x2plus | 2× upscale | BSD-3-Clause | github.com/xinntao/Real-ESRGAN | `BSD-3-Clause_Real-ESRGAN.txt` |

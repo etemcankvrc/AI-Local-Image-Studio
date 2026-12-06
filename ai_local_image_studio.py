@@ -14,7 +14,7 @@ import platform
 import importlib
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.13"
+APP_VERSION = "1.9.15"
 
 
 def _app_dir():
@@ -258,6 +258,7 @@ EN = {
     "desc_sdxl": "🖼️ Detailed 1024 px — huge ecosystem",
     "desc_zimage": "🔥 Top quality, photorealistic — 8 steps",
     "desc_klein": "⚡ Very fast & modern — 4 steps",
+    "desc_flux1_schnell": "🌀 Classic FLUX.1 — 4 steps, heavy 12B (48 GB+ RAM ideal)",
     "desc_qwen3_4b": "🧠 Recommended prompt translator — 4 languages",
     "desc_qwen3_17b": "🪶 Smallest translator — very low VRAM",
     "desc_qwen3_8b": "🎯 Strongest translator — finer Korean/German nuance",
