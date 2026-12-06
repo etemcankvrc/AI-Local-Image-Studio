@@ -86,21 +86,20 @@ Use one PC's GPU and models from other devices on your network (like Ollama, but
 
 - **OS:** Windows 10 / 11 (64-bit).
 - **Hardware:** An NVIDIA GPU is recommended (4 GB+ VRAM with 24–32 GB system RAM for FLUX.2); CPU mode is also supported (slower).
-- **Python (only if running from source):** Any Python 3.10+ to launch. The standalone Windows Setup build does **not** require Python.
+- **Python:** Any Python 3.10+ to launch.
 - **Self-contained environment:** On first start, the app asks for a **data folder** and creates its own isolated environment there (optionally installing its own ~45 MB Python 3.12 via `uv`). Nothing is installed into your system Python, and no large files are downloaded without confirmation.
 
 ---
 
 ## 🚀 Install & Run
 
-### Option 1: Windows Standalone (No Python needed)
-Download the latest **FREE** release from the **[Releases](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases)** page:
-- **Setup (`AI_Local_Image_Studio_…_Setup.exe`):** Run once to install, then launch **`AI_Local_Image_Studio.exe`**.
-- **Portable ZIP (if provided):** Extract anywhere and run **`AI_Local_Image_Studio.exe`** inside the folder (ignore the supporting files next to it).
+### ⬇️ Download
 
-> **Windows SmartScreen note:** Because the Windows installer is unsigned, SmartScreen may show a warning on first run. If you prefer not to run prebuilt executables, you can inspect the code and run directly from source below.
+**[📦 Download the source code (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/archive/refs/heads/main.zip)** — always the latest free version.
 
-### Option 2: Run from Source (Python 3.10+)
+Extract it anywhere, open the folder and run `python ai_local_image_studio.py` (Python 3.10+). On first start the app sets up its own environment in a data folder you choose.
+
+### Run from Source (Python 3.10+)
 
 **Quick install (Windows, one command):** open **CMD**, paste this line and press Enter. It downloads the latest source, extracts it and starts the program:
 

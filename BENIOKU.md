@@ -8,15 +8,9 @@
 
 ## 🚀 Kurulum — hangisini çalıştırmalı?
 
-**Sadece kullanmak isteyen (Windows, Python gerekmez):** **[Releases](../../releases)** sayfasından en son **FREE**
-yapısını indir:
+**[📦 Kaynak kodunu indir (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/archive/refs/heads/main.zip)** — her zaman en güncel free sürüm.
 
-- **Setup** (`AI_Local_Image_Studio_…_Setup.exe`) → bir kez çalıştır (açar/kurar), sonra **`AI_Local_Image_Studio.exe`**'yi aç.
-- **Full** (`…_FULL.zip`) → bir yere çıkar, içindeki **`AI_Local_Image_Studio.exe`**'yi çalıştır.
-
-👉 Çalıştırılacak dosya **`AI_Local_Image_Studio.exe`**'dir. Yanındaki diğer dosyalar programın parçalarıdır, onları çalıştırma.
-
-**Kaynaktan (Python 3.10+):** `python ai_local_image_studio.py`
+Zip'i bir yere çıkar, klasörün içinde `python ai_local_image_studio.py` çalıştır (Python 3.10+).
 
 İlk açılışta program dosyaların nereye kaydedileceğini sorar ve kendi ortamını orada kurar.
 
