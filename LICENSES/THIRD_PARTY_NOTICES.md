@@ -46,6 +46,8 @@ community checkpoints and LoRAs) carry the same OpenRAIL use restrictions.
 | requests | Apache-2.0 |
 | OpenCV (opencv-python-headless) | Apache-2.0; the bundled FFmpeg is LGPL-2.1 (dynamically linked, unmodified) |
 | Ollama | MIT (`MIT_Ollama.txt`) |
+| cloudflared (Cloudflare tunnel for phone access; downloaded only when you turn phone access on) | Apache-2.0 |
+| segno (QR code for connecting the phone) | BSD-3-Clause |
 
 OpenCV's FFmpeg is only used to read video files (frames for data sets). No GPL encoder (such as x264)
 is bundled or downloaded.

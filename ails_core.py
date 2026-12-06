@@ -649,10 +649,11 @@ def compute_size(base_px, aspect, orientation, res):
     return w, h
 
 
-def creativity_to_cfg(creativity):
+def creativity_to_cfg(creativity, model=None):
     """1 = prompt'a çok sadık (yüksek CFG), 10 = serbest yorum (düşük CFG)."""
     c = min(10, max(1, int(creativity)))
-    return round(11.5 - 0.9 * c, 1)
+    mid, step = (model or {}).get("cfg_map") or (7.0, 0.9)
+    return round(max(1.0, float(mid) + (5 - c) * float(step)), 1)
 
 
 IMAGE_MODELS = [
@@ -2517,8 +2518,8 @@ def snap_size(model, w, h):
 
 def public_model_info(m):
     """Bir modelin ağa verilecek bilgisi (dosya yolları ve indirme adresleri olmadan)."""
-    keep = ("key", "name", "family", "base_px", "neg", "cfg", "fixed_cfg", "samplers", "turbo", "steps", "license",
-            "desc", "custom", "size_gb", "vram", "vram_min")
+    keep = ("key", "name", "family", "base_px", "neg", "cfg", "fixed_cfg", "cfg_map", "samplers", "turbo", "steps",
+            "license", "desc", "custom", "size_gb", "vram", "vram_min")
     d = {k: m.get(k) for k in keep if k in m}
     d["family"] = model_family(m)
     for k, v in m.items():
@@ -2569,17 +2570,227 @@ class ApiJob:
                           for i, (_p, meta) in enumerate(self.files) if i >= file_since]}
 
 
+RELAY_RX = re.compile(r"^https://[a-z0-9.-]+\.[a-z]{2,}$")
+PHONE_REFRESH_S = 600
+
+PHONE_TUNNEL_TIMEOUT = 22
+CLOUDFLARED_BASE = "https://github.com/cloudflare/cloudflared/releases/latest/download/"
+TUNNEL_RX = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+
+def phone_ids(key):
+    k = (key or "").strip()
+    return (hashlib.sha256(("ails-phone-id:" + k).encode("utf-8")).hexdigest()[:40],
+            hashlib.sha256(("ails-phone-w:" + k).encode("utf-8")).hexdigest())
+
+
+def normalize_relay(url):
+    u = (url or "").strip().lower().rstrip("/")
+    if u and "://" not in u:
+        u = "https://" + u
+    if u.endswith("/ails"):
+        u = u[:-5]
+    return u if RELAY_RX.match(u) else ""
+
+
+def phone_link(key, relay):
+    from urllib.parse import quote
+    return relay.rstrip("/") + "/ails/#k=" + quote((key or "").strip(), safe="")
+
+
+def relay_check(relay, timeout=10):
+    import requests
+    r = requests.get(relay.rstrip("/") + "/ails/", timeout=timeout)
+    return r.status_code == 200 and "AILS_START" in r.text
+
+
+def cloudflared_asset():
+    import platform
+    mach = platform.machine().lower()
+    arm = mach in ("arm64", "aarch64")
+    if sys.platform.startswith("win"):
+        return "cloudflared-windows-amd64.exe", "cloudflared.exe"
+    if sys.platform == "darwin":
+        return ("cloudflared-darwin-arm64.tgz" if arm else "cloudflared-darwin-amd64.tgz"), "cloudflared"
+    return ("cloudflared-linux-arm64" if arm else "cloudflared-linux-amd64"), "cloudflared"
+
+
+def cloudflared_path(paths):
+    return os.path.join(paths.models, "_tools", cloudflared_asset()[1])
+
+
+def is_cloudflared_installed(paths):
+    p = cloudflared_path(paths)
+    return os.path.isfile(p) and os.path.getsize(p) > 1 * MB
+
+
+def install_cloudflared(paths, progress_cb=None, abort_event=None):
+    asset, exe = cloudflared_asset()
+    dest = cloudflared_path(paths)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if asset.endswith(".tgz"):
+        import tarfile
+        tmp = dest + ".tgz"
+        download_file(CLOUDFLARED_BASE + asset, tmp, progress_cb, abort_event, need_gb=0.1)
+        with tarfile.open(tmp, "r:gz") as tf:
+            member = next((m for m in tf.getmembers() if m.isfile() and os.path.basename(m.name) == exe), None)
+            if member is None:
+                raise RuntimeError("cloudflared not found in " + asset)
+            with tf.extractfile(member) as src, open(dest, "wb") as out:
+                shutil.copyfileobj(src, out)
+        os.remove(tmp)
+    else:
+        download_file(CLOUDFLARED_BASE + asset, dest, progress_cb, abort_event, need_gb=0.1)
+    if not sys.platform.startswith("win"):
+        os.chmod(dest, 0o755)
+    if not is_cloudflared_installed(paths):
+        raise RuntimeError("cloudflared download is incomplete")
+    return dest
+
+
+def phone_register(key, url, relay, timeout=15):
+    import requests
+    pid, w = phone_ids(key)
+    r = requests.post(relay.rstrip("/") + "/ails/pc", json={"id": pid, "w": w, "url": url}, timeout=timeout)
+    if r.status_code != 200:
+        raise RuntimeError(f"relay {r.status_code}: {r.text[:160]}")
+    return True
+
+
+class PhoneTunnel:
+    """Cloudflare hızlı tüneli: yerel API sunucusuna her yerden https adresi; adres anahtarla röleye bildirilir."""
+
+    def __init__(self, exe, port, key, relay, log=None, register=None):
+        self.exe, self.port, self.key, self.relay = exe, int(port), key, relay
+        self.log = log or (lambda *a, **k: None)
+        self.register = register or phone_register
+        self.url = None
+        self.state = "starting"
+        self.error = ""
+        self.registered_at = 0.0
+        self.proc = None
+        self.stopping = threading.Event()
+        self.changed = threading.Event()
+
+    def start(self):
+        threading.Thread(target=self._run, daemon=True).start()
+        threading.Thread(target=self._keep_registered, daemon=True).start()
+        return self
+
+    def _spawn(self, proto):
+        import subprocess
+        kw = {}
+        if sys.platform.startswith("win"):
+            kw["creationflags"] = 0x08000000
+        cmd = [self.exe, "tunnel", "--no-autoupdate"]
+        if proto:
+            cmd += ["--protocol", proto]
+        cmd += ["--url", f"http://127.0.0.1:{self.port}"]
+        return subprocess.Popen(cmd,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                text=True, encoding="utf-8", errors="replace", bufsize=1, **kw)
+
+    def _watchdog(self, proc):
+        if self.stopping.wait(PHONE_TUNNEL_TIMEOUT):
+            return
+        if self.url is None and proc.poll() is None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+
+    def _run(self):
+        wait = 3.0
+        proto = None
+        while not self.stopping.is_set():
+            try:
+                self.proc = self._spawn(proto)
+            except Exception as e:
+                self.state, self.error = "error", f"{type(e).__name__}: {str(e)[:160]}"
+                self.log("tunnel_fail", err=self.error)
+                return
+            self.state = "starting"
+            proc = self.proc
+            got = False
+            threading.Thread(target=self._watchdog, args=(proc,), daemon=True).start()
+            for line in proc.stdout:
+                if self.stopping.is_set():
+                    break
+                m = TUNNEL_RX.search(line)
+                if m and m.group(0) != self.url:
+                    self.url, self.state, self.error = m.group(0), "up", ""
+                    wait = 3.0
+                    got = True
+                    self.changed.set()
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                pass
+            if self.stopping.is_set():
+                break
+            self.url, self.state = None, "down"
+            if not got and proto is None:
+                proto = "http2"
+                self.log("tunnel_proto_fallback")
+                self.stopping.wait(1.0)
+                continue
+            self.log("tunnel_down", s=int(wait))
+            self.stopping.wait(wait)
+            wait = min(60.0, wait * 2)
+
+    def _keep_registered(self):
+        while not self.stopping.is_set():
+            self.changed.wait(PHONE_REFRESH_S)
+            self.changed.clear()
+            url = self.url
+            if not url or self.stopping.is_set():
+                continue
+            for attempt in range(4):
+                try:
+                    self.register(self.key, url, self.relay)
+                    self.registered_at = time.time()
+                    if self.state != "ready":
+                        self.state, self.error = "ready", ""
+                        self.log("tunnel_ready", url=url)
+                    break
+                except Exception as e:
+                    self.error = f"{type(e).__name__}: {str(e)[:160]}"
+                    if attempt == 3:
+                        self.state = "relay_error"
+                        self.log("tunnel_relay_fail", err=self.error)
+                    if self.stopping.wait(5 * (attempt + 1)):
+                        return
+
+    def stop(self):
+        self.stopping.set()
+        self.changed.set()
+        p = self.proc
+        if p is not None and p.poll() is None:
+            try:
+                p.terminate()
+                p.wait(timeout=5)
+            except Exception:
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+
+
 class ApiServer:
     """Basit, bağımlılıksız HTTP sunucusu (Python'un kendi http.server'ı)."""
 
-    def __init__(self, backend, lan=False, port=API_PORT, key="", internet=False):
+    def __init__(self, backend, lan=False, port=API_PORT, key="", internet=False, phone=False, static=None):
         self.backend = backend
+        self.phone = bool(phone)
+        self.static = static
         self.internet = bool(internet)
         self.lan = bool(lan) or self.internet
         self.port = int(port)
         self.key = key or ""
         if self.internet and not self.key:
             raise ValueError("internet mode requires a key")
+        if self.phone and len(self.key) < 8:
+            raise ValueError("phone mode requires a key of at least 8 characters")
         self.httpd = None
         self.jobs = {}
         self.queue = []
@@ -2633,7 +2844,7 @@ class ApiServer:
     def authorized(self, headers, client_ip):
         if not self.key:
             return True
-        if client_ip in ("127.0.0.1", "::1") and not self.lan and not self.internet:
+        if client_ip in ("127.0.0.1", "::1") and not self.lan and not self.internet and not self.phone:
             return True
         import base64
         import hmac
@@ -2653,7 +2864,7 @@ class ApiServer:
 
     def local_request_ok(self, host, origin):
         """Yalnızca bu bilgisayar modunda (anahtarsız) Host ve Origin de bu bilgisayarı göstermeli."""
-        if self.lan:
+        if self.lan or self.phone:
             return True
         loc = ("127.0.0.1", "localhost", "::1")
 
@@ -2784,12 +2995,21 @@ def _make_api_handler(server):
         def log_message(self, *a):
             pass
 
-        def _send(self, status, obj=None, raw=None, ctype="application/json; charset=utf-8"):
+        def _cors(self):
+            if server.phone:
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-API-Key")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+                self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length")
+                self.send_header("Access-Control-Max-Age", "600")
+
+        def _send(self, status, obj=None, raw=None, ctype="application/json; charset=utf-8", cache="no-store"):
             body = raw if raw is not None else json.dumps(obj if obj is not None else {}, ensure_ascii=False).encode()
             self.send_response(status)
+            self._cors()
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.end_headers()
             self.wfile.write(body)
 
@@ -2816,7 +3036,9 @@ def _make_api_handler(server):
                 return False
             if not server.authorized(self.headers, ip):
                 self.send_response(401)
-                self.send_header("WWW-Authenticate", 'Basic realm="AI Local Image Studio"')
+                self._cors()
+                if not server.phone:
+                    self.send_header("WWW-Authenticate", 'Basic realm="AI Local Image Studio"')
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return False
@@ -2828,10 +3050,17 @@ def _make_api_handler(server):
             path, qs = u.path.rstrip("/") or "/", parse_qs(u.query)
             if path == "/api/ping":
                 return self._send(200, {"app": "AI Local Image Studio", "version": server.backend.version()})
+            if method == "GET" and path.startswith("/app/") and server.phone and server.static is not None:
+                hit = server.static(path[len("/app/"):])
+                if hit is None:
+                    return self._err(404, "not found")
+                return self._send(200, raw=hit[0], ctype=hit[1], cache="no-cache")
             if not self._guard():
                 return
             b = server.backend
             try:
+                if method == "GET" and path == "/api/phone" and hasattr(b, "phone_info"):
+                    return self._send(200, b.phone_info(server, light=bool(qs.get("light"))))
                 if method == "GET" and path == "/api/info":
                     return self._send(200, b.info(server))
                 if method == "GET" and path == "/api/loras":
@@ -2939,6 +3168,7 @@ def _make_api_handler(server):
         def _send_file(self, p, name=None):
             size = os.path.getsize(p)
             self.send_response(200)
+            self._cors()
             self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Length", str(size))
             from urllib.parse import quote
@@ -2990,6 +3220,12 @@ def _make_api_handler(server):
 
         def do_DELETE(self):
             self._route("DELETE")
+
+        def do_OPTIONS(self):
+            self.send_response(204 if server.phone else 405)
+            self._cors()
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
     return Handler
 
@@ -3561,6 +3797,32 @@ def modular_component_dirs(folder):
     return out
 
 
+def flux3_flow_map(folder):
+    sub = modular_component_dirs(folder).get("transformer") or "transformer"
+    try:
+        with open(os.path.join(folder, sub, "config.json"), encoding="utf-8") as f:
+            cfg = json.load(f) or {}
+    except Exception:
+        return None
+    if not str(cfg.get("_class_name") or "").startswith("Flux3Transformer"):
+        return None
+    return bool(cfg.get("flow_map", False))
+
+
+def load_modular_pipeline(model):
+    import diffusers
+    folder = model["file"]
+    if "Flux3" in str(model.get("class_name") or ""):
+        names = ("Flux3DistilledModularPipeline", "Flux3DistilledAutoBlocks") if model.get("distilled") \
+            else ("Flux3ModularPipeline", "Flux3AutoBlocks")
+        cls, bcls = getattr(diffusers, names[0], None), getattr(diffusers, names[1], None)
+        if cls is not None and bcls is not None:
+            mcd, cd = cls._load_pipeline_config(folder, local_files_only=True)
+            return cls(blocks=bcls(), pretrained_model_name_or_path=folder, modular_config_dict=mcd, config_dict=cd)
+    from diffusers import ModularPipeline
+    return ModularPipeline.from_pretrained(folder, local_files_only=True)
+
+
 def modular_load_size_gb(folder):
     subs = {s for s in modular_component_dirs(folder).values() if s}
     total = 0
@@ -3680,6 +3942,7 @@ class ImageEngine:
         self._orig_sched = None
         self._variant = None
         self._loras = {}
+        self.lora_report = []
         self.lock = threading.RLock()
 
     def unload(self):
@@ -3770,8 +4033,7 @@ class ImageEngine:
             variant = model.get("variant")
             dev = hw.device if on_gpu else "cpu"
             if model.get("modular"):
-                from diffusers import ModularPipeline
-                pipe = ModularPipeline.from_pretrained(model["file"], local_files_only=True)
+                pipe = load_modular_pipeline(model)
                 strip_prompt_upsampler(pipe)
                 load_modular_components(pipe, model["file"], dtype)
             elif model.get("custom") and not model.get("diffusers_dir"):
@@ -3823,18 +4085,17 @@ class ImageEngine:
 
     def _present_adapters(self):
         """Pipeline'da gerçekten yüklü olan LoRA adaptörlerinin adları."""
-        try:
-            got = self.pipe.get_list_adapters() or {}
-            return {n for names in got.values() for n in (names or [])}
-        except Exception:
-            return set(self._loras)
+        got = self.pipe.get_list_adapters() or {}
+        return {n for names in got.values() for n in (names or [])}
 
     def _unload_all_loras(self):
+        err = None
         try:
             self.pipe.unload_lora_weights()
-        except Exception:
-            pass
+        except Exception as e:
+            err = f"unload_lora_weights: {type(e).__name__}: {str(e)[:160]}"
         self._loras = {}
+        return err
 
     def set_loras(self, specs):
         """specs: [(kimlik, dosya yolu, güç)] — yalnızca bu modelle uyumlu olanlar."""
@@ -3842,6 +4103,7 @@ class ImageEngine:
         with self.lock:
             if self.pipe is None:
                 raise EngineNotLoaded("pipeline not loaded")
+            self.lora_report = []
             want = {}
             for key, path, weight in specs:
                 name = "l" + hashlib.sha1(os.path.abspath(path).encode("utf-8")).hexdigest()[:12]
@@ -3851,7 +4113,12 @@ class ImageEngine:
                     self.pipe.unload_lora_weights()
                     self._loras = {}
                 return [], []
-            present = self._present_adapters()
+            errors = []
+            try:
+                present = self._present_adapters()
+            except Exception as e:
+                errors.append(("LoRA", f"get_list_adapters: {type(e).__name__}: {str(e)[:160]}"))
+                present = set()
             for n in [n for n in self._loras if n not in present]:
                 self._loras.pop(n, None)
             stale = [n for n in self._loras if n not in want]
@@ -3860,9 +4127,12 @@ class ImageEngine:
                     self.pipe.delete_adapters(stale)
                     for n in stale:
                         self._loras.pop(n, None)
-                except Exception:
-                    self._unload_all_loras()
-            errors = []
+                except Exception as e:
+                    errors.append((os.path.basename(self._loras.get(stale[0], "LoRA")),
+                                   f"delete_adapters: {type(e).__name__}: {str(e)[:160]}"))
+                    err = self._unload_all_loras()
+                    if err:
+                        errors.append(("LoRA", err))
             for n, (path, _w, key) in want.items():
                 if n in self._loras:
                     continue
@@ -3871,7 +4141,12 @@ class ImageEngine:
                 except Exception as e:
                     errors.append((key, f"{type(e).__name__}: {str(e)[:180]}"))
                     continue
-                if n in self._present_adapters():
+                try:
+                    ok = n in self._present_adapters()
+                except Exception as e:
+                    errors.append((key, f"get_list_adapters: {type(e).__name__}: {str(e)[:160]}"))
+                    ok = False
+                if ok:
                     self._loras[n] = path
                 else:
                     errors.append((key, "no matching layers in this model (LoRA made for another model or an "
@@ -3881,11 +4156,27 @@ class ImageEngine:
                 try:
                     self.pipe.set_adapters(names, adapter_weights=[want[n][1] for n in names])
                 except Exception as e:
-                    self._unload_all_loras()
+                    err = self._unload_all_loras()
                     errors += [(want[n][2], f"{type(e).__name__}: {str(e)[:180]}") for n in names]
+                    if err:
+                        errors.append(("LoRA", err))
                     names = []
             elif self._loras:
-                self._unload_all_loras()
+                err = self._unload_all_loras()
+                if err:
+                    errors.append(("LoRA", err))
+            for n in names:
+                path, w, key = want[n]
+                st = lora_adapter_stats(self.pipe, n, weight=w)
+                st.update(key=key, weight=w, total=lora_file_pairs(path))
+                self.lora_report.append(st)
+                if not st["layers"]:
+                    errors.append((key, f"0/{st['total'] or '?'} layers bound — the LoRA has no effect on this model"))
+                elif st["maxb"] == 0.0:
+                    errors.append((key, "all LoRA weights are zero — it cannot change the image (training did not "
+                                        "update it)"))
+                elif not st["scale_ok"] or not st["active"]:
+                    errors.append((key, f"strength {w:.2f} was not applied to every layer"))
             return [(want[n][2], want[n][1]) for n in names], errors
 
     def apply_sampler(self, model, name):
@@ -3929,7 +4220,7 @@ class ImageEngine:
                 raise EngineNotLoaded("pipeline not loaded")
             if model.get("modular"):
                 return self._generate_modular(pipe, model, prompt, width, height, steps, cfg, seed, step_cb,
-                                              abort_event=abort_event)
+                                              abort_event=abort_event, negative=negative)
             self.apply_sampler(model, sampler)
             self._tiling_for(width, height)
             kwargs = dict(prompt=prompt, width=width, height=height, num_inference_steps=steps,
@@ -3943,11 +4234,11 @@ class ImageEngine:
             return out.images[0]
 
     def _generate_modular(self, pipe, model, prompt, width, height, steps, cfg, seed, step_cb, image=None,
-                          abort_event=None):
+                          abort_event=None, negative=""):
         """Modular (FLUX.3) üretim/düzenleme; ilerleme ve durdurma transformer çağrılarından izlenir."""
         torch = import_torch()
         g = getattr(pipe, "guider", None)
-        if g is not None and cfg is not None and model.get("fixed_cfg") is not None:
+        if g is not None and cfg is not None and not model.get("distilled"):
             try:
                 if abs(float(getattr(g, "guidance_scale", cfg)) - float(cfg)) > 1e-6:
                     pipe.update_components(guider=g.new(guidance_scale=float(cfg)))
@@ -3971,6 +4262,8 @@ class ImageEngine:
         hook = tr.register_forward_pre_hook(_pre, with_kwargs=True) if tr is not None else None
         gen = torch.Generator(device="cpu").manual_seed(int(seed))
         base = dict(prompt=prompt, num_inference_steps=int(steps), generator=gen, output="images")
+        if negative and model.get("neg") and g is not None:
+            base["negative_prompt"] = negative
         if image is not None:
             base["image"] = image
         attempts = [dict(base, height=int(height), width=int(width)), dict(base)]
@@ -4060,7 +4353,7 @@ class ImageEngine:
                 w, h = image.size
                 res = self._generate_modular(self.pipe, model, prompt, w, h, steps, cfg, seed,
                                              step_cb=step_cb, image=[image.convert("RGB")],
-                                             abort_event=abort_event)
+                                             abort_event=abort_event, negative=negative)
                 if res.size != (w, h):
                     res = res.resize((w, h), Image.LANCZOS)
                 return res
@@ -5943,6 +6236,83 @@ def lora_compat(base, model_key):
     return "maybe" if model_key in ("sd15", "sdxl") else "no"
 
 
+def lora_file_pairs(path):
+    try:
+        from safetensors import safe_open
+        with safe_open(path, "pt") as f:
+            keys = list(f.keys())
+    except Exception:
+        return None
+    return sum(1 for k in keys if ".lora_A." in k or ".lora_down." in k or k.endswith(".lora_down.weight")) or None
+
+
+def _lora_components(pipe):
+    torch = import_torch()
+    names = getattr(pipe, "_lora_loadable_modules", None) or ("transformer", "unet", "text_encoder", "text_encoder_2")
+    out = []
+    for n in names:
+        try:
+            comp = getattr(pipe, n, None)
+        except Exception:
+            comp = None
+        if isinstance(comp, torch.nn.Module):
+            out.append(comp)
+    return out
+
+
+def _sq_norm(t):
+    return sum(float(c.float().pow(2).sum()) for c in t.detach().reshape(-1).split(1 << 22))
+
+
+def lora_adapter_stats(pipe, adapter, weight=None, sample=16):
+    return lora_layer_stats(_lora_components(pipe), adapter, weight=weight, sample=sample)
+
+
+def lora_layer_stats(modules, adapter, weight=None, sample=16):
+    import math
+    torch = import_torch()
+    layers = []
+    for comp in modules:
+        for _name, m in comp.named_modules():
+            la = getattr(m, "lora_A", None)
+            if la is not None and hasattr(la, "keys") and adapter in la.keys():
+                layers.append(m)
+    res = {"layers": len(layers), "maxb": 0.0, "strength": None, "scale_ok": True, "active": True, "moved": 0}
+    rels = []
+    step = max(1, len(layers) // max(1, sample))
+    with torch.no_grad():
+        for i, m in enumerate(layers):
+            a, b = m.lora_A[adapter].weight, m.lora_B[adapter].weight
+            w = getattr(getattr(m, "base_layer", None), "weight", None)
+            if w is not None and "meta" not in (a.device.type, w.device.type) and a.device != w.device \
+                    and not hasattr(m, "_diffusers_hook") and not hasattr(getattr(m, "base_layer", None), "_diffusers_hook"):
+                m.lora_A[adapter].to(w.device)
+                m.lora_B[adapter].to(w.device)
+                a, b = m.lora_A[adapter].weight, m.lora_B[adapter].weight
+                res["moved"] += 1
+            if b.device.type != "meta":
+                res["maxb"] = max(res["maxb"], float(b.detach().abs().max()))
+            if adapter not in (getattr(m, "active_adapters", None) or [adapter]) or getattr(m, "disable_adapters", False):
+                res["active"] = False
+            r, alpha = m.r.get(adapter), m.lora_alpha.get(adapter)
+            sc = float(m.scaling.get(adapter, 0.0))
+            if weight is not None and r and alpha:
+                base = alpha / (math.sqrt(r) if getattr(m, "use_rslora", {}).get(adapter, False) else r)
+                if abs(sc / base - float(weight)) > 1e-3:
+                    res["scale_ok"] = False
+            if i % step == 0 and len(rels) < sample and w is not None \
+                    and "meta" not in (a.device.type, b.device.type, w.device.type):
+                a32, b32 = a.detach().float(), b.detach().float().to(a.device)
+                ba = float(((b32.t() @ b32) * (a32 @ a32.t())).sum().clamp_min(0.0)) ** 0.5
+                wn = _sq_norm(w) ** 0.5
+                if wn > 0:
+                    rels.append(ba * abs(sc) / wn)
+    if rels:
+        rels.sort()
+        res["strength"] = rels[len(rels) // 2]
+    return res
+
+
 def _top_tags(meta, n=4):
     try:
         freq = json.loads(meta.get("ss_tag_frequency") or "{}")
@@ -6125,9 +6495,15 @@ def _custom_dir_entry(paths, folder, rel, cls_name, modular=False):
         rec, guidance = smp.get("steps"), smp.get("guidance")
     except Exception:
         pass
-    distilled = "Distilled" in cls_name or (rec is not None and guidance is None and rec <= 24)
+    flux3 = "Flux3" in cls_name
+    fm = flux3_flow_map(folder) if flux3 and modular else None
+    if fm is None:
+        fm = "Distilled" in cls_name or (rec is not None and guidance is None and rec <= 24)
+    distilled = bool(fm)
     base = not distilled
-    n = int(rec or (50 if base else 16))
+    n = int(rec) if rec and (int(rec) > 24) == base else (50 if base else 16)
+    mid = float(guidance or 3.5)
+    tunable = flux3 and base
     if base:
         steps = {"fast": max(16, round(n * 0.4)), "balanced": max(20, round(n * 0.56)), "detailed": round(n * 0.8),
                  "ultra": n}
@@ -6135,10 +6511,12 @@ def _custom_dir_entry(paths, folder, rel, cls_name, modular=False):
         steps = {"fast": max(4, n // 2), "balanced": max(6, round(n * 0.75)), "detailed": n, "ultra": n}
     return {
         "key": CUSTOM_PREFIX + rel, "name": os.path.basename(folder.rstrip("/\\")) or rel,
-        "family": "flux3" if "Flux3" in cls_name else "flow",
+        "family": "flux3" if flux3 else "flow",
         "custom": True, "diffusers_dir": True, "modular": modular, "class_name": cls_name, "file": folder,
         "repo": None, "variant": None, "license": "—", "desc": "desc_custom", "dtype": "bf16", "base_px": 1024,
-        "steps": steps, "cfg": False, "neg": False, "fixed_cfg": float(guidance or 3.5) if base else None,
+        "steps": steps, "cfg": tunable, "neg": tunable,
+        "fixed_cfg": mid if base else (1.0 if flux3 else None),
+        "cfg_map": (mid, round(mid / 8, 2)) if tunable else None,
         "distilled": distilled,
         "prompt_style": "natural", "vram_full": 48.0, "vram_offload": 6.0, "samplers": False, "img2img": None,
         "min_refine": 3, "detail_strength": {"face": 0.35, "hand": 0.4}, "hires_strength": 0.35,
@@ -6806,16 +7184,21 @@ def is_flux3_model(model):
 
 
 def sync_train_bases(models):
-    """Klasörde bulunan FLUX.3 base modellerini eğitim listesine ekler (damıtılmış olanlar eklenmez)."""
+    """Klasörde bulunan FLUX.3 modellerini (Base ve Distilled) eğitim listesine ekler."""
     global TRAIN_BASES
     for k in [k for k in TRAIN_SPECS if k.startswith(CUSTOM_PREFIX)]:
         TRAIN_SPECS.pop(k, None)
         TRAIN_SUFFIX.pop(k, None)
     extra = []
     for m in models:
-        if is_flux3_model(m) and not m.get("distilled"):
-            TRAIN_SPECS[m["key"]] = dict(FLUX3_TRAIN_SPEC)
-            TRAIN_SUFFIX[m["key"]] = "flux3"
+        if is_flux3_model(m):
+            if m.get("distilled"):
+                TRAIN_SPECS[m["key"]] = dict(FLUX3_TRAIN_SPEC, sample_steps=int((m.get("steps") or {}).get("detailed") or 16),
+                                             sample_cfg=1.0)
+                TRAIN_SUFFIX[m["key"]] = "flux3d"
+            else:
+                TRAIN_SPECS[m["key"]] = dict(FLUX3_TRAIN_SPEC)
+                TRAIN_SUFFIX[m["key"]] = "flux3"
             extra.append(m["key"])
     TRAIN_BASES = _STATIC_TRAIN_BASES + tuple(extra)
     return TRAIN_BASES
@@ -8272,6 +8655,8 @@ class Flux3LoraTrainer(FlowLoraTrainer):
         self.key = model["key"]
         self.flux = False
         self.folder = model_path
+        fm = flux3_flow_map(model_path)
+        self.flow_map = bool(model.get("distilled")) if fm is None else fm
         self.device = torch.device(device)
         self.on_gpu = self.device.type == "cuda"
         self.wdtype = torch.bfloat16 if self.on_gpu else torch.float32
@@ -8376,8 +8761,9 @@ class Flux3LoraTrainer(FlowLoraTrainer):
             txt = txt.expand(b, -1, -1)
         img_ids = flux3_image_ids(h, w, self.rope_scale).to(self.device)
         txt_ids = flux3_text_ids(txt.shape[1]).to(self.device)
+        extra = {"target_timestep": sigma.to(self.wdtype)} if getattr(self, "flow_map", False) else {}
         out = self.transformer(hidden_states=tokens, encoder_hidden_states=txt, timestep=sigma.to(self.wdtype),
-                               img_ids=img_ids, txt_ids=txt_ids, return_dict=False)[0]
+                               img_ids=img_ids, txt_ids=txt_ids, return_dict=False, **extra)[0]
         return out.transpose(1, 2).reshape(b, c, h, w)
 
     def lora_state(self):
@@ -8399,8 +8785,8 @@ class Flux3LoraTrainer(FlowLoraTrainer):
 
     def _sample_pipe(self):
         if self._spipe is None:
-            from diffusers import ModularPipeline
-            pipe = ModularPipeline.from_pretrained(self.folder, local_files_only=True)
+            pipe = load_modular_pipeline({"file": self.folder, "class_name": "Flux3ModularPipeline",
+                                          "distilled": bool(getattr(self, "flow_map", False))})
             strip_prompt_upsampler(pipe)
             for blocks in (getattr(pipe, "blocks", None), getattr(pipe, "_blocks", None)):
                 subs = getattr(blocks, "sub_blocks", None)
@@ -8417,7 +8803,7 @@ class Flux3LoraTrainer(FlowLoraTrainer):
         steps = int(steps or sp["sample_steps"])
         cfg = float(sp["sample_cfg"] if cfg is None else cfg)
         pos = self.encode_text(prompt)
-        neg = self.encode_text(negative or "")
+        neg = None if getattr(self, "flow_map", False) else self.encode_text(negative or "")
         self._ensure_transformer()
         pipe = self._sample_pipe()
         pipe.update_components(transformer=self.transformer, vae=self.vae)
@@ -8437,9 +8823,11 @@ class Flux3LoraTrainer(FlowLoraTrainer):
         g = torch.Generator("cpu").manual_seed(int(seed))
         try:
             with torch.no_grad(), self._autocast():
-                out = pipe(prompt_embeds=pos.to(self.device, self.wdtype),
-                           negative_prompt_embeds=neg.to(self.device, self.wdtype), num_inference_steps=steps,
-                           height=size, width=size, generator=g, output="images")
+                kw = dict(prompt_embeds=pos.to(self.device, self.wdtype), num_inference_steps=steps, height=size,
+                          width=size, generator=g, output="images")
+                if neg is not None:
+                    kw["negative_prompt_embeds"] = neg.to(self.device, self.wdtype)
+                out = pipe(**kw)
         finally:
             hook.remove()
             self.transformer.train()
@@ -8766,6 +9154,17 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
                     raise
         trainer.save(out, info)
         log(msg("tr_log_saved_final" if final else "tr_log_saved", steps=info["steps"], loss=info.get("loss") or 0.0))
+        if final:
+            mods = [m for m in (getattr(trainer, "transformer", None), getattr(trainer, "unet", None)) if m is not None]
+            try:
+                st = lora_layer_stats(mods, "default") if mods else None
+            except Exception:
+                st = None
+            if st and st["layers"]:
+                if st["maxb"] == 0.0:
+                    log(msg("tr_log_lora_zero"))
+                elif st["strength"] is not None:
+                    log(msg("tr_log_lora_effect", n=st["layers"], e=100.0 * st["strength"]))
         return stopped
 
     reason = None

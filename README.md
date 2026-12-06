@@ -12,6 +12,24 @@
 
 ---
 
+## 📱 Phone App &nbsp;·&nbsp; 🆕 NEW
+
+<img src="media/phone_preview.gif" alt="AI Local Image Studio on your phone" width="300" />
+
+**Use your PC from anywhere, straight from your phone.** Pair once — scan a QR code or paste a key — and the phone reaches your PC as long as it is on, over home Wi-Fi **or** mobile data. The menus mirror the desktop app: the work runs on the PC and the result lands on your phone, where **Save / Share** drops it into your gallery. It installs as a Progressive Web App (add it to your home screen) over a free Cloudflare tunnel — images travel directly between your phone and your PC, never through a third party, and everyone runs their own private relay.
+
+**What you can do in the free version:**
+
+- 🖼️ **Generate** — full controls: model, LoRA, aspect ratio, count, quality, creativity, and the model-specific 5th step.
+- ⬆️ **Upscale** — enlarge any picture ×2 with Real-ESRGAN.
+- 📁 **Results & gallery** — everything from the session, each with Save / Share.
+
+*(Phone editor, image→video, and video upscale are part of the PRO build.)*
+
+### 👉 [Kurulum rehberi / Setup guide — ~5 min (Türkçe)](TELEFON_BENIOKU.md)
+
+---
+
 ## ✨ Features
 
 ### 🖼️ Image Generation & Low-VRAM Support
@@ -55,6 +73,8 @@ Use one PC's GPU and models from other devices on your network (like Ollama, but
 
 ## 🆕 Recent Updates
 
+- **📱 Phone app (new):** Reach your PC from your phone anywhere — generate and ×2 upscale in the free version, with the menus mirroring the desktop app. One-time QR/key pairing over your own free Cloudflare relay. See the **[setup guide](TELEFON_BENIOKU.md)**.
+- **Tunnel reliability:** The phone tunnel now falls back to http2 automatically when a network blocks QUIC/UDP, so phone access no longer gets stuck on "opening the tunnel".
 - **Fixed LoRA deletion:** You can now delete user-added LoRAs as well as trained ones. Loaded files are released before moving to `loras\.trash` so active LoRAs no longer block deletion.
 - **Live training preview:** The training panel now displays the latest sample image with a **"next sample in ~X"** countdown.
 - **Character-LoRA captions:** Trigger words are no longer duplicated when a caption already starts with the trigger word.

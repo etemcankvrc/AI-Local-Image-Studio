@@ -5,8 +5,84 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.22
+
+- **Fix: phone access stuck at "opening the tunnel".** The Cloudflare quick tunnel uses QUIC (UDP) by default; when a
+  router, ISP or security program blocks outbound UDP, cloudflared never gets an address and phone access stays at
+  "opening…", so the phone reports "no PC found". The tunnel now detects this after a short wait and automatically
+  retries over http2 (TCP 443), which gets through restrictive networks. If it still cannot open, a security program
+  is likely blocking cloudflared itself — allow it in the firewall's application rules.
+
+## 1.9.21
+
+- **Fix: the packaged program could not open.** The phone module added in 1.9.19 was missing from the Dataset Studio
+  build (and from builds made with the older packager). The packager (build 5) now includes it everywhere, and the
+  program opens even if it is missing (phone access is then simply off).
+
+## 1.9.20
+
+- **Phone access now uses your own Cloudflare worker.** No phone server address is built into the program any more:
+  in the Network server window you enter your own free worker address, and the phone section has '🛠 Setup steps',
+  '💾 Save worker code' and 'Test'. Each user's phone finds only their own PC through their own worker. See
+  `TELEFON_BENIOKU.md`.
+
+## 1.9.19
+
+- **Phone app (📱 phone access from anywhere).** Network server window → *Phone access* → scan the QR code once and
+  add the page to the home screen. While the program runs, the phone reaches this PC from anywhere (mobile data too)
+  through a free Cloudflare tunnel; the key protects every request and stays valid until a new key is made. The
+  menus are the PC's own, in the PC's language: Generate (model, LoRA, ratio, count, quality, creativity/CFG,
+  step 5 locked for models without a negative prompt), Upscale (picture × 2), Results (save / share). PRO adds:
+  editor straight from the phone's gallery, image to video, and video upscale (gallery video or the PC's last video).
+  Jobs run through the PC's own job system and also land in the PC's folders.
+
+## 1.9.18
+
+- **LoRA training on FLUX.3 Distilled (klein).** Distilled models are now in the training list too. The LoRA is trained
+  directly on the Distilled transformer (its flow-map input is filled in), so it fits the model it is used on —
+  a LoRA trained on Base and used on Distilled lost face detail in wide shots (misaligned eyes). Training samples use
+  the Distilled pipeline (its own steps, CFG 1.0, no negative). Files end in `_flux3d`; Base LoRAs keep `_flux3`.
+
+## 1.9.17
+
+- **FLUX.3 Base: CFG and negative prompt work.** Base vs Distilled is now decided by the transformer itself
+  (`flow_map` in its config), not by the folder or index name, and the matching pipeline is built even when the index
+  file names the other variant. Base: the creativity slider is unlocked (default CFG 3.5, or the model's own value;
+  range ≈ 5.3 … 1.3), the negative prompt is sent to the model and the LLM writes one. Distilled stays at CFG 1.0
+  without a negative prompt. The custom model list shows `[FLUX.3 Base]` / `[FLUX.3 Distilled]`.
+- **Step 5 (Special instructions / Things to avoid) is locked for models without a negative prompt**, with a note in
+  the box. Text typed there for another model is kept but not sent. SD anatomy negatives stay SD 1.5 / SDXL only.
+- **LoRA check in the log.** After a LoRA is loaded the log shows how many layers were bound (`bound / in file`), the
+  strength actually applied and the LoRA's effect on the weights. 0 bound layers, all-zero LoRA weights or a strength
+  that did not reach every layer are reported as errors instead of passing silently. A very weak LoRA gets a warning.
+  Training ends with the same check on the trained LoRA.
+- **Dataset Studio 1.2.7 (PRO): NSFW check.** Every exported picture is scanned (NudeNet 640m for exposed breasts,
+  vagina, penis, anus, buttocks + a Falconsai ViT score), with or without captions, and the findings are written in
+  detail to the captions, `dataset.json` and `_nsfw_report.txt`. If the check cannot run, `nsfw.checked = false`.
+
+## 1.9.16
+
+- **Dataset Studio 1.2.6 (PRO).**
+  - **Caption LLM can be chosen:** Automatic (a vision model such as `qwen2.5vl` first), Off, or any installed Ollama
+    model. Vision models also get the image and drop details that are not visible. The model stays loaded while
+    captioning instead of reloading for every image (the reloads timed out on small GPUs and some captions fell back to
+    a different style).
+  - Captions no longer contain `<trigger>` or `<name>`: every caption starts the same way, `name woman …`, with the same
+    subject noun (no mix of woman / girl / no subject). Measured hair color wins over a conflicting description; written
+    text, signs and brand names are left out; the "bright skin spot" tag is only written when the skin is not shiny.
+  - Face / person crops are at least 512 px (smaller crops are grown inside the photo, or the photo is used uncropped).
+  - Video frames less than ~1.5 s apart from the same video count as near-duplicates; only the best one is kept.
+  - Dataset statistics (`prep.selected`, `train_hint.images`, caption distribution) are counted from the items actually
+    saved; duplicates skipped at import are reported. Red/ginger hair is no longer counted from "red lips" or "red
+    dress", gray hair and bold lipstick are counted, and every item has `cropped: true/false`.
+
 ## 1.9.15
 
+- **Video AI upscale keeps the sound (PRO).** Upscaled videos used to come out silent; the original sound is now
+  copied into the result (AAC / MP3 as is, other formats converted to AAC, trimmed to the video if the upscale is
+  stopped early). The full PRO build already includes ffmpeg; otherwise the program offers a one-time FFmpeg (LGPL)
+  download (~80 MB) when the video may have sound.
+- **Video LoRA training (PRO)** gets the same RAM-assisted memory fix as the image models.
 - **FLUX.3 LoRA training no longer fills the RAM on small GPUs.** In RAM-assisted mode (4–8 GB cards) the weights
   of every transformer block stayed on the GPU until the end of the backward pass (PyTorch's checkpoint recompute stops
   early and skipped the hook that sends them back), so on Windows they spilled into system RAM and filled it within the
@@ -24,7 +100,11 @@ batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://
 
 ## 1.9.14
 
-- PRO-only update: the image editor now edits with FLUX.2 through its img2img pipeline.
+- **Image editor (PRO) now actually edits with FLUX.2.** The editor was sending the image to FLUX.2's text-to-image
+  pipeline with no denoising strength, so the model returned the picture almost unchanged. It now edits through the
+  model's own img2img/inpaint pipeline (the same path the detailer and hires fix use), driven by the "Change"
+  setting. The strength selector (Subtle / Medium / Strong) is now available for FLUX.2 as well as InstructPix2Pix —
+  raise it if an edit is too weak.
 
 ## 1.9.13
 

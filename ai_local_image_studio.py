@@ -12,9 +12,10 @@ import subprocess
 import locale
 import platform
 import importlib
+import importlib.util
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.15"
+APP_VERSION = "1.9.22"
 
 
 def _app_dir():
@@ -64,6 +65,10 @@ from tkinter import ttk, filedialog, messagebox, simpledialog  # noqa: E402
 import tkinter.font as tkfont                     # noqa: E402
 
 import ails_core as core                          # noqa: E402
+try:
+    import ails_phone                             # noqa: E402
+except ImportError:
+    ails_phone = None
 
 PRO_MODULE_NAMES = ("ails_editor", "ails_video", "ails_upscale")
 PRO_MODULES = []
@@ -77,6 +82,7 @@ for _pro_name in PRO_MODULE_NAMES:
     except Exception:
         PRO_ERRORS.append((_pro_name, traceback.format_exc()))
 EDITOR = next((m for m in PRO_MODULES if m.__name__ == "ails_editor"), None)
+VIDEO_MOD = next((m for m in PRO_MODULES if m.__name__ == "ails_video"), None)
 APP_EDITION = " PRO" if PRO_MODULES else ""
 
 
@@ -215,6 +221,7 @@ EN = {
     "remote_fallback": "⚠️ Network Ollama unreachable → using the Ollama on this computer.",
     "sec5": "5. Special Instructions / Things to Avoid",
     "sec5_hint": "LLM on: write freely (e.g. 'no text, no people'). LLM off: used directly as the negative prompt.",
+    "sec5_na": "🔒 {name} does not support a negative prompt — this field is locked for this model.",
     "sec6": "6. Download / Delete (Engine, Models — Size, PC Fit, License)",
     "btn_download": "Download",
     "btn_delete": "Delete",
@@ -529,6 +536,8 @@ EN = {
     "tr_log_step": "Step {steps} — loss {loss:.4f}",
     "tr_log_saved": "💾 Saved (step {steps}, loss {loss:.4f}).",
     "tr_log_saved_final": "💾 Final state saved (step {steps}, loss {loss:.4f}).",
+    "tr_log_lora_effect": "🧪 LoRA check: {n} layers trained, effect on the model weights ≈ {e:.3f}%.",
+    "tr_log_lora_zero": "⛔ LoRA check: all LoRA weights are still zero — this LoRA cannot change the picture.",
     "tr_log_sample_oom": "⚠️ Not enough memory for the sample image — skipped.",
     "tr_log_pref": "Self-learning: {pairs} 👍/👎 pair(s), {singles} single 👍, auto-judge: {judge}.",
     "tr_log_pref_saved": "💾 Preference LoRA saved — step {steps}, auto-judged pairs {judged}, reward accuracy {acc:.0f}%.",
@@ -578,6 +587,10 @@ EN = {
     "log_lora_off": "ℹ️ This image is generated without LoRAs.",
     "log_lora_applied": "🧩 LoRA: {names}",
     "log_lora_fail": "⚠️ LoRA '{name}' could not be loaded: {err}",
+    "log_lora_bound": "   ↳ '{name}': {m}/{n} layers bound, strength {w:.2f} applied",
+    "log_lora_check": "   ↳ '{name}': {m}/{n} layers bound, strength {w:.2f} applied, effect on the weights ≈ {e:.3f}%",
+    "log_lora_weak": "⚠️ LoRA '{name}' is very weak (≈ {e:.4f}%) — the picture will barely change. The training most "
+                     "likely needs more steps.",
     "log_rated_up": "👍 Reward saved — used in self-learning.",
     "log_rated_down": "👎 Penalty saved — used in self-learning.",
     "log_rated_clear": "Rating removed.",
@@ -795,6 +808,81 @@ EN = {
     "api_log_llm_in": "🤖 Prompt request from {host} — writing with the local LLM",
     "api_log_caption_in": "🔍 Image description request from {host}",
     "api_log_upscale_in": "⬆️ Upscale request from {host}",
+    "api_log_op": "📱 {kind} request from {ip}",
+    "api_log_tunnel_missing": "📱 Phone access needs cloudflared (Cloudflare tunnel) — turn phone access on in the Network settings to download it.",
+    "api_log_tunnel_start": "📱 Phone access: opening a secure Cloudflare tunnel…",
+    "api_log_tunnel_proto_fallback": "📱 Phone access: the quick tunnel did not come up (UDP may be blocked) — retrying in compatibility mode (http2)…",
+    "api_log_tunnel_ready": "📱 Phone access is ready — the phone finds this PC from anywhere with the key ({url}).",
+    "api_log_tunnel_down": "📱 The tunnel closed — reconnecting in {s} s…",
+    "api_log_tunnel_fail": "❌ The Cloudflare tunnel could not start: {err}",
+    "api_log_tunnel_relay_fail": "⚠️ Phone access: the address could not be published ({err}). Retrying…",
+    "api_log_tunnel_dl": "⬇️ Downloading cloudflared (Cloudflare tunnel, Apache-2.0, ~60 MB)…",
+    "net_phone": "📱 Phone access from anywhere (phone app)",
+    "net_phone_note": "Connect your phone once with the QR code or the key; after that it reaches this PC from anywhere (mobile data too) while the program is running. A free Cloudflare tunnel is used and pictures go directly between phone and PC. Making a new key disconnects the phone.",
+    "net_phone_copy": "📋 Copy phone link",
+    "net_phone_dl_ask": "Phone access needs cloudflared (Cloudflare's free tunnel program, about 60 MB, Apache-2.0). Download it now?",
+    "net_phone_off": "Off.",
+    "net_phone_server_off": "The network server is off — press Apply.",
+    "net_phone_missing": "cloudflared is not downloaded yet.",
+    "net_phone_starting": "⏳ Opening the tunnel…",
+    "net_phone_up": "⏳ Tunnel open, publishing the address…",
+    "net_phone_ready": "✅ Ready — scan the QR code with your phone or open the copied link, then add it to the home screen.\n{detail}",
+    "net_phone_relay_error": "⚠️ The tunnel is open, but the address could not be published: {detail}",
+    "net_phone_down": "⏳ The tunnel is reconnecting…",
+    "net_phone_error": "❌ Tunnel error: {detail}",
+    "api_log_tunnel_norelay": "📱 Phone access: enter your own Cloudflare worker address first (Network settings → Phone access → Setup).",
+    "net_phone_relay": "Your phone server (Cloudflare worker):",
+    "net_phone_setup": "🛠 Setup steps",
+    "net_phone_setup_text": "Phone access uses a small, free Cloudflare worker of your own. It only stores where your PC can be reached right now; pictures never pass through it. One-time setup (about 5 minutes):\n\n1) Create a free account at cloudflare.com.\n2) Workers & Pages → Create → Worker → give it a name (e.g. ails-phone) → Deploy.\n3) Here, press '💾 Save worker code', then in Cloudflare: Edit code → replace everything with the saved file's content → Deploy.\n4) Storage & Databases → KV → Create namespace (name: AILS_PHONE).\n5) Your worker → Settings → Bindings → Add → KV namespace → Variable name: AILS_PHONE → choose the namespace → Save.\n6) Copy the worker address (https://ails-phone.<your-name>.workers.dev) into the field here → 'Test' → turn on phone access → Apply.\n\nThe address is yours alone; nobody else's PC uses it.",
+    "net_phone_save_worker": "💾 Save worker code",
+    "net_phone_saved": "Saved: {path}",
+    "net_phone_test": "Test",
+    "net_phone_testing": "Testing…",
+    "net_phone_test_ok": "✅ The worker answers correctly.",
+    "net_phone_test_fail": "⚠️ The worker does not answer as expected ({err}). Check the steps (code pasted? Deployed?).",
+    "net_phone_bad_relay": "The address must look like https://name.yourname.workers.dev (or your own https domain).",
+    "net_phone_need_relay": "Phone access needs your own Cloudflare worker address. Press '🛠 Setup steps' to see how to make one (free, about 5 minutes).",
+    "net_phone_no_relay": "Enter your Cloudflare worker address first (🛠 Setup steps).",
+    "ph_tab_gen": "🖼 Generate",
+    "ph_tab_edit": "✏️ Edit",
+    "ph_tab_video": "🎬 Video",
+    "ph_tab_up": "⬆️ Upscale",
+    "ph_tab_res": "📁 Results",
+    "ph_pick": "📷 From gallery",
+    "ph_last": "↩ Last result",
+    "ph_pro_only": "This part is in AI Local Image Studio PRO.",
+    "ph_get_pro": "Get PRO on Patreon",
+    "ph_offline": "The PC cannot be reached. Is it on, and is phone access enabled?",
+    "ph_busy": "The PC is busy with another job — waiting…",
+    "ph_save": "💾 Save",
+    "ph_share": "↗ Share",
+    "ph_to_edit": "✏️ Edit",
+    "ph_to_video": "🎬 Video",
+    "ph_to_up": "⬆️ Upscale",
+    "ph_change_key": "🔑 Change key",
+    "ph_reload": "🔄 Reload",
+    "ph_no_results": "Results from this session appear here.",
+    "ph_img_up": "Picture × 2 (Real-ESRGAN)",
+    "ph_video_up": "Video upscale",
+    "ph_last_video": "🎬 Last video on the PC",
+    "ph_pick_video": "🎞 Video from gallery",
+    "ph_too_big": "The file is too big to send (max {mb} MB).",
+    "ph_err": "Error: {e}",
+    "ph_done": "Done.",
+    "ph_stopped": "Stopped.",
+    "ph_queued": "Waiting in the PC's queue…",
+    "ph_conn_lost": "Connection lost — retrying…",
+    "ph_lora": "🧩 LoRA",
+    "ph_lora_none": "No LoRA for this model on the PC.",
+    "ph_need_image": "Choose a picture first.",
+    "ph_need_text": "Write something first.",
+    "ph_up_scale": "Enlarge:",
+    "ph_up_kind": "Model:",
+    "ph_not_installed": "not downloaded on the PC",
+    "ph_creat_cfg": "CFG ≈ {v}",
+    "ph_sending": "Sending…",
+    "ph_downloading": "Receiving the video…",
+    "ph_none_installed": "Nothing is downloaded on the PC for this yet — download it on the PC first.",
     "net_lbl_serving": "🌐 serving: {url}",
     "net_lbl_remote": "🌐 using {host}",
     "net_title": "Network server",
@@ -944,7 +1032,8 @@ DEFAULT_SETTINGS = {
     "api": {}, "image_host": "local", "image_hosts": [],
     "nectar": True,
 }
-API_DEFAULTS = {"enabled": False, "lan": False, "internet": False, "port": 7860, "key": "", "uploads": True}
+API_DEFAULTS = {"enabled": False, "lan": False, "internet": False, "port": 7860, "key": "", "uploads": True,
+                "phone": False, "phone_relay": ""}
 V2_DEFAULTS = {
     "offline": True, "web_import": False, "web_ack": False, "dataset": "", "recursive": True, "copy": True,
     "min_side": 256, "mode": "light", "base_model": "sd15", "duration": "until_stop", "minutes": 60,
@@ -1043,6 +1132,8 @@ def load_settings(paths):
         api["port"] = 7860
     api["enabled"], api["lan"], api["uploads"] = bool(api["enabled"]), bool(api["lan"]), bool(api["uploads"])
     api["internet"] = bool(api.get("internet"))
+    api["phone"] = bool(api.get("phone"))
+    api["phone_relay"] = core.normalize_relay(api.get("phone_relay"))
     api["key"] = str(api.get("key") or "")
     s["api"] = api
     hosts = []
@@ -3550,6 +3641,36 @@ class LoraPickerWindow:
         self.w.destroy()
 
 
+PHONE_KEYS = ("sec1", "use_llm", "sec3", "lbl_aspect", "lbl_orient", "lbl_res", "lbl_count", "orient_landscape",
+              "orient_portrait", "res_low", "res_normal", "res_high", "q_fast", "q_balanced", "q_detailed", "q_ultra",
+              "sec4", "lbl_image_model", "adv_quality", "adv_creativity", "adv_creat_low", "adv_creat_high", "sec5",
+              "sec5_hint", "sec5_na", "btn_start", "btn_stop", "btn_upscale", "ph_tab_gen", "ph_tab_edit",
+              "ph_tab_video", "ph_tab_up", "ph_tab_res", "ph_pick", "ph_last", "ph_pro_only", "ph_get_pro",
+              "ph_offline", "ph_busy", "ph_save", "ph_share", "ph_to_edit", "ph_to_video", "ph_to_up",
+              "ph_change_key", "ph_reload", "ph_no_results", "ph_img_up", "ph_video_up", "ph_last_video",
+              "ph_pick_video", "ph_too_big", "ph_err", "ph_done", "ph_stopped", "ph_queued", "ph_conn_lost", "ph_lora",
+              "ph_lora_none", "ph_need_image", "ph_need_text", "ph_up_scale", "ph_up_kind", "ph_not_installed",
+              "ph_creat_cfg", "ph_sending", "ph_downloading", "ph_none_installed")
+PHONE_MAX_UPLOAD_MB = 70
+PRO_OPS = {"edit": ("edit", "remote_params", "remote_job"), "video": ("video", "remote_params", "remote_job"),
+           "vupscale": ("vup", "remote_vup_params", "remote_vup_job")}
+
+
+class _ApiSink:
+    def __init__(self, job):
+        self.job = job
+        self.out = []
+
+    def progress(self, pct, text):
+        if pct is not None:
+            self.job.progress = max(0.0, min(99.0, float(pct)))
+        self.job.text = str(text or "")[:200]
+
+    def add(self, path, kind="image"):
+        if path and (path, kind) not in self.out:
+            self.out.append((path, kind))
+
+
 class ApiBackend:
     """Ağ sunucusunun arka ucu: istekleri programın kendi üretim yoluna (job_generate) bağlar."""
 
@@ -3562,6 +3683,40 @@ class ApiBackend:
 
     def version(self):
         return APP_VERSION
+
+    def _pro_mod(self, kind):
+        return EDITOR if kind == "edit" else (VIDEO_MOD if kind in ("video", "vupscale") else None)
+
+    def phone_loras(self):
+        fams = {m["key"]: core.model_family(m) for m in self.models()}
+        out = []
+        for it, sha, _size in self._lora_list():
+            out.append({"sha1": sha, "name": it["name"], "trigger": core.lora_trigger_text(it),
+                        "compat": {k: core.lora_compat(it.get("base") or "unknown", f) for k, f in fams.items()}})
+        return out
+
+    def phone_info(self, server, light=False):
+        app = self.app
+        info = {"version": APP_VERSION, "busy": app.job is not None}
+        if light:
+            return info
+        st = app.st
+        llm_ok = bool(st.get("llm")) and (st.get("llm_host") != "local" or core.ollama_installed(app.paths))
+        strings = {k: t(k) for k in PHONE_KEYS}
+        feats = {"upscale": bool(core.is_upscaler_installed(app.paths.models)), "edit": EDITOR is not None,
+                 "video": VIDEO_MOD is not None, "vupscale": VIDEO_MOD is not None}
+        info.update(app=APP_NAME, pro=bool(PRO_MODULES), lang=T.code, models=self.models(),
+                    default_model=self.current_model(), aspects=list(core.ASPECTS), llm={"ok": llm_ok},
+                    features=feats, max_upload_mb=PHONE_MAX_UPLOAD_MB, loras=self.phone_loras())
+        if EDITOR is not None:
+            strings.update({k: EDITOR.tr(k) for k in EDITOR.PHONE_KEYS})
+            info["edit"] = EDITOR.remote_info(app)
+        if VIDEO_MOD is not None:
+            strings.update({k: VIDEO_MOD.tr(k) for k in VIDEO_MOD.PHONE_KEYS})
+            info["video"] = VIDEO_MOD.remote_info(app)
+            info["vupscale"] = VIDEO_MOD.remote_vup_info(app)
+        info["strings"] = strings
+        return info
 
     def models(self):
         out = []
@@ -3700,6 +3855,17 @@ class ApiBackend:
             "save_base": False, "cards": [], "raw_prompt": bool(body.get("raw_prompt", False)),
             "size": size, "cfg": body.get("cfg"), "_source": source, "_kind": kind,
         }
+        if body.get("phone"):
+            st = app.st
+            host = st.get("llm_host") or "local"
+            if host == "manual":
+                host = getattr(app, "_prev_host", "local")
+            p["use_llm"] = bool(body.get("use_llm")) and bool(st.get("llm"))
+            p["llm"], p["llm_host"] = st.get("llm") or "", host
+            p["hires"] = str(st.get("hires") or "auto")
+            p["detailer"], p["fix_faces"], p["fix_hands"] = (bool(st.get("detailer", True)),
+                                                              bool(st.get("fix_faces", True)),
+                                                              bool(st.get("fix_hands", True)))
         if p["aspect"] == "auto":
             p["aspect"] = "1:1"
         if p["orient"] == "auto":
@@ -3734,6 +3900,19 @@ class ApiBackend:
 
     def prepare_op(self, body, source=""):
         kind = str(body.get("_kind") or "").strip()
+        if kind in PRO_OPS:
+            if self._pro_mod(kind) is None:
+                raise core.ApiError(403, "this part is in AI Local Image Studio PRO")
+            if not core.engine_status(self.app.paths):
+                raise core.ApiError(503, "the image engine is not installed on the server")
+            p = {"_kind": kind, "_source": source, "_input_path": None}
+            p.update({k: v for k, v in body.items() if not k.startswith("_")})
+            if kind == "vupscale":
+                if not body.get("use_last"):
+                    p["_input_path"] = self._save_input_video(body)
+            else:
+                p["_input_path"] = self._save_input(body)
+            return p
         if kind not in ("llm", "caption", "upscale"):
             raise core.ApiError(400, "this server does not support the job kind: " + (kind or "?"))
         app = self.app
@@ -3779,7 +3958,26 @@ class ApiBackend:
             f.write(raw)
         return path
 
+    def _save_input_video(self, body):
+        import base64
+        b64 = body.get("_input_video")
+        if not b64:
+            raise core.ApiError(400, "no input video sent")
+        try:
+            raw = base64.b64decode(b64)
+        except Exception:
+            raise core.ApiError(400, "invalid input video")
+        ext = os.path.splitext(str(body.get("name") or ""))[1].lower()
+        ext = ext if ext in (".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi") else ".mp4"
+        os.makedirs(self.app.paths.tmp, exist_ok=True)
+        path = os.path.join(self.app.paths.tmp, "apivid_%d_%d%s" % (os.getpid(), int(time.time() * 1000) % 100000, ext))
+        with open(path, "wb") as f:
+            f.write(raw)
+        return path
+
     def run(self, job):
+        if job.kind in PRO_OPS:
+            return self._run_pro_op(job)
         if job.kind == "llm":
             return self._run_llm(job)
         if job.kind == "caption":
@@ -3908,6 +4106,57 @@ class ApiBackend:
                 raise err
             raise core.ApiError(500, "generation failed on the server (see the server's log)"
                                 if isinstance(err, JobFail) else friendly_error(err))
+
+    def _run_pro_op(self, job):
+        app = self.app
+        sink = _ApiSink(job)
+        done, box = threading.Event(), {}
+        try:
+            while True:
+                if job.abort.is_set():
+                    raise core.AbortedError("user")
+                r = app.call_ui(app._start_api_op, job, self._pro_mod(job.kind), sink, done, box)
+                if r == "err":
+                    raise core.ApiError(400, box.get("perr") or "bad request")
+                if r:
+                    break
+                job.text = "busy"
+                time.sleep(1.0)
+            if job.text == "busy":
+                job.text = ""
+            sent = 0
+            while not done.wait(0.3):
+                sent = self._collect_out(job, sink, sent)
+                if job.abort.is_set() and app._api_job is job:
+                    app.abort.set()
+            self._collect_out(job, sink, sent)
+        finally:
+            ip = job.params.get("_input_path")
+            if ip:
+                try:
+                    os.remove(ip)
+                except OSError:
+                    pass
+        err = box.get("err")
+        if err is not None and not (job.images or job.files):
+            if isinstance(err, core.AbortedError):
+                raise err
+            raise core.ApiError(500, "the job failed on the PC (see the PC's log)"
+                                if isinstance(err, JobFail) else friendly_error(err))
+
+    def _collect_out(self, job, sink, sent):
+        while sent < len(sink.out):
+            path, kind = sink.out[sent]
+            if kind == "image":
+                try:
+                    with open(path, "rb") as f:
+                        job.images.append((f.read(), {"path": os.path.basename(path)}))
+                except OSError:
+                    pass
+            else:
+                job.add_file(path, kind=kind)
+            sent += 1
+        return sent
 
     def _collect(self, job, p, sent):
         coll = p["_collect"]
@@ -4243,6 +4492,7 @@ class ImageStudio:
         self.txt_extra = tk.Text(self.l5, height=2, font=self.f.n10, bg=FRM, fg=TXT, insertbackground=TXT,
                                  wrap="word", relief="flat")
         self.txt_extra.pack(fill="both", expand=True, padx=10, pady=(4, 1))
+        self.v_model.trace_add("write", lambda *a: self._sync_step5())
 
         self.l6 = self._labelframe(left, 8)
         row6 = tk.Frame(self.l6, bg=BG)
@@ -4391,7 +4641,10 @@ class ImageStudio:
             self._write_file_log(traceback.format_exc())
             found, skipped = [], []
         for m in found:
-            out.append((m["key"], f"📦 {m['name']}  [{core.BASE_LABELS.get(m['family'], m['family'])}]"))
+            tag = core.BASE_LABELS.get(m["family"], m["family"])
+            if m["family"] == "flux3":
+                tag += " Distilled" if m.get("distilled") else " Base"
+            out.append((m["key"], f"📦 {m['name']}  [{tag}]"))
         self._note_custom_models(found, skipped)
         return out
 
@@ -4519,7 +4772,7 @@ class ImageStudio:
         self.update_net_label()
         self.b_scan.config(text=t("btn_scan"))
         self.l5.config(text=t("sec5"))
-        self.lbl_hint5.config(text=t("sec5_hint"))
+        self._sync_step5()
         self.l6.config(text=t("sec6"))
         self.b_dl.config(text=t("btn_download"))
         self.b_del.config(text=t("btn_delete"))
@@ -4562,6 +4815,17 @@ class ImageStudio:
         info = core.engine_status(self.paths)
         parts.append(t("hw_engine_ok", mode="CUDA" if info.get("cuda_ok") else "CPU") if info else t("hw_engine_missing"))
         return "  |  ".join(parts)
+
+    def _sync_step5(self):
+        if not hasattr(self, "txt_extra"):
+            return
+        m = self.model()
+        on = bool(m.get("neg"))
+        self.txt_extra.config(state="normal" if on else "disabled", bg=FRM if on else BG, fg=TXT if on else "#666666")
+        if on:
+            self.lbl_hint5.config(text=t("sec5_hint"), fg="#888888")
+        else:
+            self.lbl_hint5.config(text=t("sec5_na", name=m.get("name", "")), fg=WARN)
 
     def model(self):
         if self.image_remote():
@@ -5001,14 +5265,16 @@ class ImageStudio:
     def start_api_server(self):
         self.stop_api_server(quiet=True)
         api = self.st["api"]
-        net = bool(api["lan"] or api.get("internet"))
-        if net and not api["key"]:
+        phone = bool(api.get("phone"))
+        net = bool(api["lan"] or api.get("internet") or phone)
+        if net and (not api["key"] or (phone and len(api["key"]) < 8)):
             api["key"] = core.new_api_key()
             self.save()
         try:
             self.api_server = core.ApiServer(ApiBackend(self), lan=api["lan"],
                                              internet=bool(api.get("internet")), port=api["port"],
-                                             key=api["key"] if net else "").start()
+                                             key=api["key"] if net else "", phone=phone and ails_phone is not None,
+                                             static=ails_phone.static if ails_phone is not None else None).start()
         except (OSError, ValueError) as e:
             self.api_server = None
             self.log(t("api_log_port_busy", port=api["port"], err=str(e)[:120]))
@@ -5019,10 +5285,66 @@ class ImageStudio:
             self.log(t("api_log_internet"))
         elif api["lan"]:
             self.log(t("api_log_firewall"))
+        if phone:
+            self.start_phone_tunnel()
         self.update_net_label()
         return True
 
+    def start_phone_tunnel(self):
+        self.stop_phone_tunnel()
+        api = self.st["api"]
+        if self.api_server is None or not api.get("phone") or ails_phone is None:
+            return False
+        if not api.get("phone_relay"):
+            self.log(t("api_log_tunnel_norelay"))
+            return False
+        if not core.is_cloudflared_installed(self.paths):
+            self.log(t("api_log_tunnel_missing"))
+            return False
+
+        def log(key, **kw):
+            self.log(t("api_log_" + key, **kw))
+        self.phone_tunnel = core.PhoneTunnel(core.cloudflared_path(self.paths), api["port"], api["key"],
+                                             api["phone_relay"], log=log).start()
+        self.log(t("api_log_tunnel_start"))
+        return True
+
+    def stop_phone_tunnel(self):
+        tun, self.phone_tunnel = getattr(self, "phone_tunnel", None), None
+        if tun is not None:
+            try:
+                tun.stop()
+            except Exception:
+                pass
+
+    def phone_state(self):
+        api = self.st["api"]
+        if not api.get("phone"):
+            return "off", ""
+        if not api.get("phone_relay"):
+            return "no_relay", ""
+        if self.api_server is None:
+            return "server_off", ""
+        tun = getattr(self, "phone_tunnel", None)
+        if tun is None:
+            return ("missing" if not core.is_cloudflared_installed(self.paths) else "starting"), ""
+        return tun.state, tun.url or tun.error
+
+    def job_install_cloudflared(self):
+        self.status("status_download")
+        self.log(t("api_log_tunnel_dl"))
+        core.install_cloudflared(self.paths, self.bytes_progress, self.abort)
+        if importlib.util.find_spec("segno") is None:
+            try:
+                core.run_pip(self.paths, ["--prefer-binary", "segno"], lambda s: None, self.abort)
+                importlib.invalidate_caches()
+            except Exception:
+                self._write_file_log(traceback.format_exc())
+        self.post(self.start_phone_tunnel)
+        self.status("status_done")
+
     def stop_api_server(self, quiet=False):
+        self.stop_phone_tunnel()
         srv, self.api_server = self.api_server, None
         if srv is not None:
             try:
@@ -5052,6 +5374,38 @@ class ImageStudio:
         self.log(t("api_log_request", ip=p.get("_source") or "?", n=p["count"], model=m["name"],
                    kind={"a1111": "Automatic1111", "openai": "OpenAI"}.get(p.get("_kind"), "AILS")))
         if not self.start_job("generate", self._api_job_fn, p, done, box):
+            self._api_job = None
+            return False
+        return True
+
+    def _start_api_op(self, job, mod, sink, done, box):
+        """(Arayüz thread'i) Telefondan gelen düzenleme / video işini PC'nin kendi iş akışıyla başlatır."""
+        if self.running():
+            return False
+        kind, pfn, jfn = PRO_OPS[job.kind]
+        try:
+            p = getattr(mod, pfn)(self, job.params, job.params.get("_input_path"))
+        except core.ApiError as e:
+            box["perr"] = e.message
+            return "err"
+        except Exception as e:
+            self._write_file_log(traceback.format_exc())
+            box["perr"] = friendly_error(e)
+            return "err"
+        self._api_job = job
+        self.log(t("api_log_op", ip=job.params.get("_source") or "?", kind=job.kind))
+        fn = getattr(mod, jfn)
+
+        def run():
+            try:
+                fn(self, p, sink)
+            except BaseException as e:
+                box["err"] = e
+                raise
+            finally:
+                self._api_job = None
+                done.set()
+        if not self.start_job(kind, run):
             self._api_job = None
             return False
         return True
@@ -5110,6 +5464,95 @@ class ImageStudio:
         ttk.Button(g, text=t("net_key_new"), command=new_key).grid(row=1, column=2, padx=2)
         ttk.Button(g, text=t("net_key_copy"), command=copy_key).grid(row=1, column=3, padx=2)
         ttk.Checkbutton(dlg, text=t("net_uploads"), variable=v_up).pack(anchor="w", padx=30, pady=2)
+        v_phone = tk.BooleanVar(value=bool(api.get("phone")))
+        ttk.Checkbutton(dlg, text=t("net_phone"), variable=v_phone).pack(anchor="w", padx=14, pady=(10, 0))
+        tk.Label(dlg, text=t("net_phone_note"), bg=CARD_BG, fg="#999999", font=f.n9, justify="left", wraplength=620,
+                 anchor="w").pack(fill="x", padx=30, pady=(0, 2))
+        v_relay = tk.StringVar(value=api.get("phone_relay") or "")
+        rl = tk.Frame(dlg, bg=CARD_BG)
+        rl.pack(fill="x", padx=30, pady=(2, 2))
+        tk.Label(rl, text=t("net_phone_relay"), bg=CARD_BG, fg=LBL, font=f.n9).pack(side="left")
+        ttk.Entry(rl, textvariable=v_relay, width=40).pack(side="left", padx=6)
+        lbl_test = tk.Label(dlg, bg=CARD_BG, fg="#999999", font=f.n9, justify="left", wraplength=620, anchor="w")
+
+        def show_setup():
+            messagebox.showinfo(t("net_phone_setup"), t("net_phone_setup_text"), parent=dlg)
+
+        def save_worker():
+            path = filedialog.asksaveasfilename(parent=dlg, title=t("net_phone_save_worker"),
+                                                initialfile="ails_phone_worker.js", defaultextension=".js",
+                                                filetypes=[("JavaScript", "*.js")])
+            if not path or ails_phone is None:
+                return
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(ails_phone.WORKER_JS)
+            lbl_test.config(text=t("net_phone_saved", path=path), fg=GREEN)
+
+        def test_relay():
+            relay = core.normalize_relay(v_relay.get())
+            if not relay:
+                lbl_test.config(text=t("net_phone_bad_relay"), fg="#e0a030")
+                return
+            lbl_test.config(text=t("net_phone_testing"), fg="#999999")
+
+            def run():
+                try:
+                    ok = core.relay_check(relay)
+                    err = ""
+                except Exception as e:
+                    ok, err = False, f"{type(e).__name__}: {str(e)[:120]}"
+                self.post(lambda: dlg.winfo_exists() and lbl_test.config(
+                    text=t("net_phone_test_ok") if ok else t("net_phone_test_fail", err=err or "?"),
+                    fg=GREEN if ok else "#e0a030"))
+            threading.Thread(target=run, daemon=True).start()
+        rb = tk.Frame(dlg, bg=CARD_BG)
+        rb.pack(fill="x", padx=30, pady=(2, 0))
+        ttk.Button(rb, text=t("net_phone_setup"), command=show_setup).pack(side="left")
+        ttk.Button(rb, text=t("net_phone_save_worker"), command=save_worker).pack(side="left", padx=6)
+        ttk.Button(rb, text=t("net_phone_test"), command=test_relay).pack(side="left")
+        lbl_test.pack(fill="x", padx=30, pady=(2, 0))
+        pf = tk.Frame(dlg, bg=CARD_BG)
+        pf.pack(fill="x", padx=30, pady=(2, 2))
+        lbl_qr = tk.Label(pf, bg=CARD_BG)
+        lbl_qr.pack(side="left", anchor="n")
+        pr = tk.Frame(pf, bg=CARD_BG)
+        pr.pack(side="left", fill="x", expand=True, padx=(10, 0))
+        lbl_phone = tk.Label(pr, bg=CARD_BG, fg=LBL, font=f.n9, justify="left", wraplength=440, anchor="w")
+        lbl_phone.pack(fill="x", anchor="w")
+        qr_box = {"key": None, "img": None}
+
+        def copy_link():
+            self.r.clipboard_clear()
+            self.r.clipboard_append(core.phone_link(api["key"], api["phone_relay"]))
+        btn_link = ttk.Button(pr, text=t("net_phone_copy"), command=copy_link)
+
+        def show_phone():
+            if not dlg.winfo_exists():
+                return
+            state, detail = self.phone_state()
+            live = state in ("up", "ready", "starting", "relay_error", "down")
+            lbl_phone.config(text=t("net_phone_" + state, detail=detail), fg=GREEN if state == "ready" else
+                             ("#e0a030" if state in ("starting", "up", "down", "relay_error") else LBL))
+            if live and api.get("key") and api.get("phone_relay"):
+                btn_link.pack(anchor="w", pady=(4, 0))
+                if qr_box["key"] != api["key"] + api["phone_relay"]:
+                    qr_box["key"] = api["key"] + api["phone_relay"]
+                    qr_box["img"] = None
+                    try:
+                        import base64
+                        import io
+                        import segno
+                        buf = io.BytesIO()
+                        segno.make(core.phone_link(api["key"], api["phone_relay"]), error="m").save(buf, kind="png", scale=4, border=2,
+                                                                                 dark="#000000", light="#ffffff")
+                        qr_box["img"] = tk.PhotoImage(data=base64.b64encode(buf.getvalue()).decode("ascii"))
+                    except Exception:
+                        qr_box["img"] = None
+                lbl_qr.config(image=qr_box["img"] or "")
+            else:
+                btn_link.pack_forget()
+                lbl_qr.config(image="")
+            dlg.after(2000, show_phone)
         ttk.Checkbutton(dlg, text=t("net_nectar"), variable=v_nectar).pack(anchor="w", padx=14, pady=2)
         lbl_state = tk.Label(dlg, bg=CARD_BG, fg=GREEN, font=f.b9, justify="left", wraplength=620, anchor="w")
         lbl_state.pack(fill="x", padx=14, pady=(8, 2))
@@ -5122,6 +5565,7 @@ class ImageStudio:
             else:
                 lbl_state.config(text=t("net_state_off"), fg="#999999")
         show_state()
+        show_phone()
         btns = tk.Frame(dlg, bg=CARD_BG)
         btns.pack(fill="x", padx=14, pady=12)
 
@@ -5140,13 +5584,31 @@ class ImageStudio:
             if internet and not v_key.get():
                 messagebox.showwarning(t("net_title"), t("net_need_key"), parent=dlg)
                 return
-            api.update(enabled=bool(v_on.get()), lan=lan, internet=internet, port=port,
-                       uploads=bool(v_up.get()), key=v_key.get())
+            phone = bool(v_phone.get())
+            relay = core.normalize_relay(v_relay.get())
+            if v_relay.get().strip() and not relay:
+                messagebox.showwarning(t("net_title"), t("net_phone_bad_relay"), parent=dlg)
+                return
+            if phone and not relay:
+                messagebox.showwarning(t("net_title"), t("net_phone_need_relay"), parent=dlg)
+                return
+            v_relay.set(relay)
+            if phone and len(v_key.get()) < 8:
+                v_key.set(core.new_api_key())
+            need_dl = phone and not core.is_cloudflared_installed(self.paths)
+            if need_dl and not messagebox.askyesno(t("net_title"), t("net_phone_dl_ask"), parent=dlg):
+                phone = need_dl = False
+                v_phone.set(False)
+            api.update(enabled=bool(v_on.get()) or phone, lan=lan, internet=internet, port=port,
+                       uploads=bool(v_up.get()), key=v_key.get(), phone=phone, phone_relay=relay)
+            v_on.set(api["enabled"])
             self.st["nectar"] = bool(v_nectar.get())
             self.save()
             if api["enabled"]:
                 if not self.start_api_server():
                     messagebox.showwarning(t("net_title"), t("net_start_fail"), parent=dlg)
+                elif need_dl:
+                    self.start_job("tool", self.job_install_cloudflared)
             else:
                 self.stop_api_server()
             show_state()
@@ -5819,7 +6281,7 @@ class ImageStudio:
         except ValueError:
             seed = 12345
         params = {
-            "text": text, "extra": self.txt_extra.get("1.0", "end").strip(), "model": m["key"],
+            "text": text, "extra": self.txt_extra.get("1.0", "end").strip() if m.get("neg") else "", "model": m["key"],
             "llm": self.v_llm.get(), "llm_host": self.v_llm_host.get(), "use_llm": self.v_use_llm.get(),
             "show_prompt": self.v_show_prompt.get(), "aspect": self.v_aspect.get(), "orient": self.v_orient.get(),
             "res": self.v_res.get(), "quality": self.v_quality.get(), "creativity": self.v_creat.get(),
@@ -6000,7 +6462,7 @@ class ImageStudio:
         if p.get("size"):
             w, h = core.snap_size(m, *p["size"])
         steps = core.resolve_steps(m, quality, p["steps_manual"])
-        cfg = core.creativity_to_cfg(creat) if m["cfg"] else m["fixed_cfg"]
+        cfg = core.creativity_to_cfg(creat, m) if m["cfg"] else m["fixed_cfg"]
         if p.get("cfg") is not None and m["cfg"]:
             cfg = max(1.0, min(20.0, float(p["cfg"])))
         profile = self.effective_profile(m)
@@ -6105,6 +6567,20 @@ class ImageStudio:
                                 if applied:
                                     self.log(t("log_lora_applied", names=", ".join(f"{names[k]} ({w:.2f})"
                                                                                for k, w in applied)))
+                                    rep = {r["key"]: r for r in getattr(self.engine, "lora_report", None) or []}
+                                    for k, w0 in applied:
+                                        r = rep.get(k)
+                                        if not r:
+                                            continue
+                                        if r["strength"] is None:
+                                            self.log(t("log_lora_bound", name=names.get(k, k), m=r["layers"],
+                                                       n=r["total"] or "?", w=w0))
+                                        else:
+                                            self.log(t("log_lora_check", name=names.get(k, k), m=r["layers"],
+                                                       n=r["total"] or "?", w=w0, e=100.0 * r["strength"]))
+                                            if 0.0 < r["strength"] < 5e-4:
+                                                self.log(t("log_lora_weak", name=names.get(k, k),
+                                                           e=100.0 * r["strength"]))
                                 for k, err in lerrs:
                                     self.log(t("log_lora_fail", name=names.get(k, k), err=err))
                             lora_used = [{"name": next((sp[3].get("name") for sp in specs if sp[0] == k), k),
@@ -6184,7 +6660,7 @@ class ImageStudio:
             avoid = ", ".join(c.get("avoid", "") for c in p.get("cards") or [] if c.get("avoid"))
             if avoid:
                 neg = core.merge_prompt_lists(neg, avoid)
-        if m["neg"] and p["auto_neg"]:
+        if m["neg"] and p["auto_neg"] and core.model_family(m) in ("sd15", "sdxl"):
             neg = core.merge_prompt_lists(neg, core.ANATOMY_NEGATIVE)
         return pos, neg
 
@@ -6572,8 +7048,10 @@ class ImageStudio:
             self.v_model.set(m["model_key"])
         self.txt_prompt.delete("1.0", "end")
         self.txt_prompt.insert("1.0", m.get("user_text") or m.get("prompt", ""))
+        self.txt_extra.config(state="normal")
         self.txt_extra.delete("1.0", "end")
         self.txt_extra.insert("1.0", m.get("extra", ""))
+        self._sync_step5()
         if m.get("aspect") in core.ASPECTS:
             self.v_aspect.set(m["aspect"])
         if m.get("orient") in ("landscape", "portrait"):
@@ -6724,7 +7202,7 @@ class ImageStudio:
             if m["cfg"]:
                 scale.config(state="disabled" if self.v_creat_auto.get() else "normal")
                 chk_ca.config(state="normal")
-                lbl_cna.config(text=f"CFG ≈ {core.creativity_to_cfg(self.v_creat.get())}")
+                lbl_cna.config(text=f"CFG ≈ {core.creativity_to_cfg(self.v_creat.get(), m)}")
             else:
                 scale.config(state="disabled")
                 chk_ca.config(state="disabled")
@@ -6760,7 +7238,7 @@ class ImageStudio:
                 lbl_fix.config(text=t("adv_fix_ready"), fg=GREEN)
             else:
                 lbl_fix.config(text=t("adv_fix_missing", size=core.DETAILER["size"]), fg=WARN)
-            chk_neg.config(state="normal" if m["neg"] else "disabled")
+            chk_neg.config(state="normal" if m["neg"] and core.model_family(m) in ("sd15", "sdxl") else "disabled")
             pref = os.path.join(core.own_lora_dir(self.paths), core.PREF_LORA_NAME + ".json")
             if core.model_family(m) != "sd15":
                 lbl_pref.config(text=t("adv_pref_sd15_only"), fg="#888888")
