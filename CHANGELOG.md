@@ -5,6 +5,11 @@ All notable changes to AI Local Image Studio are listed here. This repository is
 supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
 batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.31
+
+- The AI video upscale screen no longer says the sound is not copied: the original sound is kept (FFmpeg is
+  downloaded once if needed).
+
 ## 1.9.30
 
 - **Fix: AI video upscale from the phone lost the sound.** Keeping the original sound needs FFmpeg; the PC window
