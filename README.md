@@ -95,7 +95,7 @@ Use one PC's GPU and models from other devices on your network (like Ollama, but
 
 ### ⬇️ Download
 
-**[📦 Download the source code (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/archive/refs/heads/main.zip)** — always the latest free version.
+**[📦 Download AI Local Image Studio — free v1.9.29 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v1.9.29/AI_Local_Image_Studio_free_v1.9.29.zip)**
 
 Extract it anywhere, open the folder and run `python ai_local_image_studio.py` (Python 3.10+). On first start the app sets up its own environment in a data folder you choose.
 

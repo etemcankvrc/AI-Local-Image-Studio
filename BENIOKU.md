@@ -8,7 +8,7 @@
 
 ## 🚀 Kurulum — hangisini çalıştırmalı?
 
-**[📦 Kaynak kodunu indir (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/archive/refs/heads/main.zip)** — her zaman en güncel free sürüm.
+**[📦 AI Local Image Studio — free v1.9.29'u indir (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v1.9.29/AI_Local_Image_Studio_free_v1.9.29.zip)**
 
 Zip'i bir yere çıkar, klasörün içinde `python ai_local_image_studio.py` çalıştır (Python 3.10+).
 
