@@ -1,9 +1,29 @@
 # Changelog
 
 All notable changes to AI Local Image Studio are listed here. This repository is the free, open-source core
-(image generation, prompt writer, LoRA training, network server, LoRA tools). A one-click Windows **PRO** build for
-supporters adds separate advanced tools — image→video + video LoRA training, a standalone editor/retouch tool, a
-batch upscaler, and **Dataset Studio** — at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
+(image generation, prompt writer, LoRA training, network server, LoRA tools). The one-click Windows **PRO** build —
+a one-time purchase, no subscription — adds separate advanced tools: image→video + video LoRA training, a standalone
+editor/retouch tool, a batch upscaler, the judge for self-learning, and **Dataset Studio** —
+at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
+
+## 1.9.40
+
+- **LoRA loading understands more file formats.** Continuing training from a LoRA now reads kohya- and
+  diffusers-style files, reads a trigger word from the LoRA's metadata when present, and reports a clear error if a
+  file's format cannot be read instead of silently starting over.
+
+## 1.9.39
+
+- **1–10 scores in the gallery** next to 👍 / 👎. In self-learning a score of 6 or more counts as 👍 and 4 or less
+  as 👎.
+- **Phone: image upscale works even if Real-ESRGAN was never downloaded on the PC.** The PC downloads it (~64 MB) on
+  the first request from the phone instead of answering with an error.
+- **LoRA check after training, layer by layer:** counts layers that were never updated and layers with NaN / Inf
+  (before, only the largest value was checked, and a NaN LoRA was reported as "all zero"). A LoRA with NaN / Inf is
+  refused when loading.
+- **Out of graphics memory during training:** first retries at the same resolution with more graphics memory kept
+  free; dropping to 384 px is now the last resort.
+- PRO is a one-time purchase, no subscription; the texts that pointed to PRO were updated.
 
 ## 1.9.31
 

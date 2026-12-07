@@ -4,7 +4,7 @@
 
 %100 yerel çalışan yapay zeka görsel oluşturucu. Görsel tarz **AI Local Translator** (SRT projesi) ile aynı: koyu tema, numaralı 1–7 bölümler, GPU çubuğu, log ekranı.
 
-> 💛 **PRO sürüm (Patreon destekçilerine):** tek tıkla kurulan Windows yapısı; bu depoda olmayan ayrı gelişmiş araçları ekler — 🎬 görselden video + video LoRA eğitimi, ✏️ ayrı görüntü editörü/rötuş, 🔍 ayrı toplu büyütme aracı ve 🧰 **Dataset Studio** (karakter LoRA'sı için homojen veri seti: tutarlı detaylı etiketleme, akıllı video kare seçimi, çeşitlilik/kalite dengeli seçim). Bu depodaki açık kaynak sürüm tek başına tamamen kullanılabilir (üretim, istem yazarı, LoRA eğitimi, ağ sunucusu). 👉 **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**
+> 💛 **PRO sürüm (tek seferlik satın alma — 15 $, abonelik yok):** tek tıkla kurulan Windows yapısı; bu depoda olmayan ayrı gelişmiş araçları ekler — 🎬 görselden video + video LoRA eğitimi, ✏️ ayrı görüntü editörü/rötuş, 🔍 ayrı toplu büyütme aracı, ⚖ kendi yazdığın kontrollerle puanlayan hakem ve 🧰 **Dataset Studio** (karakter LoRA'sı için homojen veri seti: tutarlı detaylı etiketleme, akıllı video kare seçimi, çeşitlilik/kalite dengeli seçim). Bu depodaki açık kaynak sürüm tek başına tamamen kullanılabilir (üretim, istem yazarı, LoRA eğitimi, ağ sunucusu). 👉 **[PRO'yu al — 15 $, tek seferlik](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**
 
 ## 🚀 Kurulum — hangisini çalıştırmalı?
 

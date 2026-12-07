@@ -4240,6 +4240,9 @@ class ImageEngine:
                 self.lora_report.append(st)
                 if not st["layers"]:
                     errors.append((key, f"0/{st['total'] or '?'} layers bound — the LoRA has no effect on this model"))
+                elif st["bad"]:
+                    errors.append((key, f"{st['bad']}/{st['layers']} layers contain NaN/Inf — the training diverged; "
+                                        "this LoRA would break the image"))
                 elif st["maxb"] == 0.0:
                     errors.append((key, "all LoRA weights are zero — it cannot change the image (training did not "
                                         "update it)"))
@@ -6345,7 +6348,8 @@ def lora_layer_stats(modules, adapter, weight=None, sample=16):
             la = getattr(m, "lora_A", None)
             if la is not None and hasattr(la, "keys") and adapter in la.keys():
                 layers.append(m)
-    res = {"layers": len(layers), "maxb": 0.0, "strength": None, "scale_ok": True, "active": True, "moved": 0}
+    res = {"layers": len(layers), "maxb": 0.0, "strength": None, "scale_ok": True, "active": True, "moved": 0,
+           "zero": 0, "bad": 0}
     rels = []
     step = max(1, len(layers) // max(1, sample))
     with torch.no_grad():
@@ -6359,7 +6363,14 @@ def lora_layer_stats(modules, adapter, weight=None, sample=16):
                 a, b = m.lora_A[adapter].weight, m.lora_B[adapter].weight
                 res["moved"] += 1
             if b.device.type != "meta":
-                res["maxb"] = max(res["maxb"], float(b.detach().abs().max()))
+                bd, ad = b.detach(), a.detach()
+                if not (bool(torch.isfinite(bd).all()) and bool(torch.isfinite(ad).all())):
+                    res["bad"] += 1
+                else:
+                    mb = float(bd.abs().max()) if bd.numel() else 0.0
+                    if mb == 0.0:
+                        res["zero"] += 1
+                    res["maxb"] = max(res["maxb"], mb)
             if adapter not in (getattr(m, "active_adapters", None) or [adapter]) or getattr(m, "disable_adapters", False):
                 res["active"] = False
             r, alpha = m.r.get(adapter), m.lora_alpha.get(adapter)
@@ -7108,12 +7119,16 @@ def feedback_path(paths):
     return os.path.join(paths.root, "feedback", "ratings.jsonl")
 
 
-def add_feedback(paths, image_path, meta, rating):
+def add_feedback(paths, image_path, meta, rating, score=None):
     """rating: +1 (👍 ödül), -1 (👎 ceza), 0 (geri al). Son kayıt geçerlidir."""
     p = feedback_path(paths)
     os.makedirs(os.path.dirname(p), exist_ok=True)
     meta = meta or {}
+    if score is not None:
+        score = max(1, min(10, int(score)))
+        rating = 1 if score >= 6 else (-1 if score <= 4 else 0)
     rec = {"path": os.path.abspath(image_path), "rating": int(rating), "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+           "score": score,
            "prompt": meta.get("prompt", ""), "negative": meta.get("negative", ""), "model_key": meta.get("model_key", ""),
            "seed": meta.get("seed"), "width": meta.get("width"), "height": meta.get("height")}
     with open(p, "a", encoding="utf-8") as f:
@@ -7121,7 +7136,7 @@ def add_feedback(paths, image_path, meta, rating):
     return rec
 
 
-def load_feedback(paths):
+def load_feedback(paths, with_scores=False):
     """{yol: son kayıt} — 0 puanlılar (geri alınanlar) dahil edilmez."""
     out = {}
     try:
@@ -7134,7 +7149,7 @@ def load_feedback(paths):
                     continue
     except OSError:
         return {}
-    return {k: v for k, v in out.items() if v.get("rating") in (1, -1)}
+    return {k: v for k, v in out.items() if v.get("rating") in (1, -1) or (with_scores and v.get("score"))}
 
 
 def _norm_prompt(p):
@@ -7190,10 +7205,12 @@ def judge_image(models_root, img, prompt=""):
     return round(score, 4), parts
 
 
-def collect_prompt_pool(paths, outdir, limit=300):
+def collect_prompt_pool(paths, outdir, limit=300, model_key="sd15"):
     """Kendi kendine öğrenme için prompt havuzu: puanlanan ve üretilen görsellerin prompt'ları."""
     seen, pool = set(), []
-    for r in load_feedback(paths).values():
+    for r in load_feedback(paths, with_scores=True).values():
+        if r.get("model_key") and r.get("model_key") != model_key:
+            continue
         k = _norm_prompt(r.get("prompt"))
         if k and k not in seen:
             seen.add(k)
@@ -7205,7 +7222,7 @@ def collect_prompt_pool(paths, outdir, limit=300):
             try:
                 with Image.open(f) as im:
                     meta = json.loads(im.info.get("ails", "{}"))
-                if meta.get("model_key") == "sd15" and meta.get("prompt"):
+                if meta.get("model_key") == model_key and meta.get("prompt"):
                     k = _norm_prompt(meta["prompt"])
                     if k not in seen:
                         seen.add(k)
@@ -7367,6 +7384,7 @@ def make_trainer(paths, key, device, rank, lr, resolution=None):
     return FlowLoraTrainer(path, train_base_dir(paths.models, key), model, device, rank=rank, lr=lr,
                            resolution=resolution)
 STYLE_RANK, PREF_RANK = 16, 8
+OOM_RESERVE_GB = 3.5
 STYLE_LR, PREF_LR = 1e-4, 1e-5
 
 LEARN_KINDS = ("style", "place", "subject", "anatomy", "face")
@@ -7526,6 +7544,74 @@ def tensor_nbytes(obj):
         return int(obj.numel() * obj.element_size())
     except Exception:
         return 0
+
+
+def _lora_is_kohya(raw):
+    for k in raw:
+        if k.startswith(("lora_unet_", "lora_te", "lora_transformer")) or ".lora_down." in k or ".lora_up." in k:
+            return True
+    return False
+
+
+def _lora_kohya_to_diffusers(raw, unet, flux):
+    try:
+        if flux:
+            from diffusers.loaders.lora_conversion_utils import _convert_kohya_flux_lora_to_diffusers as fn
+        elif unet:
+            from diffusers.loaders.lora_conversion_utils import _convert_non_diffusers_lora_to_diffusers as fn
+        else:
+            from diffusers.loaders.lora_conversion_utils import _convert_non_diffusers_lora_to_diffusers as fn
+        out = fn(raw)
+    except Exception:
+        return {}
+    d = out[0] if isinstance(out, (tuple, list)) else out
+    if not isinstance(d, dict):
+        return {}
+    pre = "unet." if unet else "transformer."
+    return {k[len(pre):]: v for k, v in d.items() if k.startswith(pre)}
+
+
+def _lora_to_peft(sd, unet):
+    if not sd:
+        return {}
+    if any(".lora_A" in k or ".lora_B" in k for k in sd):
+        return sd
+    if unet:
+        try:
+            from diffusers.utils import convert_unet_state_dict_to_peft
+            return convert_unet_state_dict_to_peft(sd)
+        except Exception:
+            return sd
+    return sd
+
+
+def _lora_peft_sd(raw, prefix, unet=False, flux=False):
+    own = {k[len(prefix):]: v for k, v in raw.items() if k.startswith(prefix)}
+    if own:
+        return _lora_to_peft(own, unet)
+    if _lora_is_kohya(raw):
+        conv = _lora_kohya_to_diffusers(raw, unet, flux)
+        return _lora_to_peft(conv, unet) if conv else {}
+    stripped = {}
+    for k, v in raw.items():
+        kk = k
+        for p in ("base_model.model.", "unet.", "transformer."):
+            if kk.startswith(p):
+                kk = kk[len(p):]
+                break
+        stripped[kk] = v
+    return _lora_to_peft(stripped, unet)
+
+
+def apply_lora_file(module, path, prefix, unet=False, flux=False):
+    from safetensors.torch import load_file
+    from peft import set_peft_model_state_dict
+    sd = _lora_peft_sd(load_file(path), prefix, unet, flux)
+    if not sd:
+        return 0, {}
+    res = set_peft_model_state_dict(module, sd, adapter_name="default")
+    unexp = len(getattr(res, "unexpected_keys", []) or [])
+    return max(0, len(sd) - unexp), sd
 
 
 class LoraTrainer:
@@ -7855,17 +7941,11 @@ class LoraTrainer:
         return out_path
 
     def load_state(self, path):
-        """Önceki eğitimden devam (ör. tercih LoRA'sı her seferinde birikerek gelişir)."""
-        from safetensors.torch import load_file
-        from peft import set_peft_model_state_dict
-        from diffusers.utils import convert_unet_state_dict_to_peft
-        sd = load_file(path)
-        sd = {k[len("unet."):]: v for k, v in sd.items() if k.startswith("unet.")}
-        res = set_peft_model_state_dict(self.unet, convert_unet_state_dict_to_peft(sd), adapter_name="default")
+        n, _sd = apply_lora_file(self.unet, path, "unet.", unet=True)
         for p in self.unet.parameters():
             if p.requires_grad:
                 p.data = p.data.float()
-        return res
+        return n
 
     def sample(self, prompt, negative="", seed=1234, steps=20, cfg=7.0, size=None):
         torch = self.torch
@@ -8587,15 +8667,11 @@ class FlowLoraTrainer(LoraTrainer):
         return out_path
 
     def load_state(self, path):
-        from safetensors.torch import load_file
-        from peft import set_peft_model_state_dict
-        sd = load_file(path)
-        sd = {k[len("transformer."):]: v for k, v in sd.items() if k.startswith("transformer.")}
-        res = set_peft_model_state_dict(self.transformer, sd, adapter_name="default")
+        n, _sd = apply_lora_file(self.transformer, path, "transformer.", flux=bool(getattr(self, "flux", False)))
         for p in self.transformer.parameters():
             if p.requires_grad:
                 p.data = p.data.float()
-        return res
+        return n
 
     def sample(self, prompt, negative="", seed=1234, steps=None, cfg=None, size=None):
         torch = self.torch
@@ -8842,14 +8918,18 @@ class Flux3LoraTrainer(FlowLoraTrainer):
 
     def load_state(self, path):
         from safetensors.torch import load_file
-        sd = load_file(path)
-        sd = {k[len("transformer."):]: v for k, v in sd.items() if k.startswith("transformer.")}
+        sd = _lora_peft_sd(load_file(path), "transformer.", flux=True)
         if not sd:
-            raise RuntimeError("no transformer LoRA weights: " + os.path.basename(path))
+            raise RuntimeError("unsupported LoRA format: " + os.path.basename(path))
         if self.transformer is None:
             self._resume_sd = sd
-            return None
-        return FlowLoraTrainer.load_state(self, path)
+            return len(sd)
+        from peft import set_peft_model_state_dict
+        res = set_peft_model_state_dict(self.transformer, sd, adapter_name="default")
+        for p in self.transformer.parameters():
+            if p.requires_grad:
+                p.data = p.data.float()
+        return max(0, len(sd) - len(getattr(res, "unexpected_keys", []) or []))
 
     def _sample_pipe(self):
         if self._spipe is None:
@@ -9044,9 +9124,29 @@ def record_train_speed(paths, model_key, res, sec_per_step, steps, device=""):
         pass
 
 
+def report_lora_health(trainer, log, msg):
+    mods = [m for m in (getattr(trainer, "transformer", None), getattr(trainer, "unet", None)) if m is not None]
+    try:
+        st = lora_layer_stats(mods, "default") if mods else None
+    except Exception:
+        st = None
+    if not st or not st["layers"]:
+        return st
+    if st["bad"]:
+        log(msg("tr_log_lora_nan", bad=st["bad"], n=st["layers"]))
+    elif st["maxb"] == 0.0:
+        log(msg("tr_log_lora_zero"))
+    else:
+        if st["zero"]:
+            log(msg("tr_log_lora_partial", z=st["zero"], n=st["layers"]))
+        if st["strength"] is not None:
+            log(msg("tr_log_lora_effect", n=st["layers"] - st["zero"], e=100.0 * st["strength"]))
+    return st
+
+
 def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sample_each=True, log_cb=None, msg=None,
                        progress_cb=None, abort_event=None, on_sample=None, model_key="sd15", resolution=None,
-                       max_images=None, clock=time.time, sample_steps=20, learn=None, hide_faces=False):
+                       max_images=None, clock=time.time, sample_steps=20, learn=None, hide_faces=False, reserve_gb=None):
     """Derin mod: veri setindeki görsellerle bir LoRA eğitir."""
     log = log_cb or (lambda s: None)
     msg = msg or (lambda k, **kw: k)
@@ -9083,6 +9183,8 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
     if name != base_name and os.path.exists(os.path.join(lora_dir, base_name + ".safetensors")):
         log(msg("tr_log_keep_old", old=base_name + ".safetensors", new=name + ".safetensors"))
     trainer = make_trainer(paths, model_key, device, rank=preset["rank"], lr=preset["lr"], resolution=resolution)
+    if reserve_gb:
+        trainer.reserve = int(float(reserve_gb) * GB)
     trainer.person_weight = 1.0 if learn == "anatomy" else None
     trainer.abort_event = abort_event
     trainer.noise_offset = preset["noise_offset"]
@@ -9096,6 +9198,10 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
     entries, texts = [], []
     n_img = n_faces = n_with = n_noface = 0
     items = data["items"] if not max_images else data["items"][:max_images]
+    n_skip = sum(1 for it in items if it.get("train_skip"))
+    if n_skip:
+        items = [it for it in items if not it.get("train_skip")]
+        log(msg("tr_log_ds_skip", n=n_skip))
     for it in items:
         if abort_event is not None and abort_event.is_set():
             raise AbortedError("user")
@@ -9223,16 +9329,7 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
         trainer.save(out, info)
         log(msg("tr_log_saved_final" if final else "tr_log_saved", steps=info["steps"], loss=info.get("loss") or 0.0))
         if final:
-            mods = [m for m in (getattr(trainer, "transformer", None), getattr(trainer, "unet", None)) if m is not None]
-            try:
-                st = lora_layer_stats(mods, "default") if mods else None
-            except Exception:
-                st = None
-            if st and st["layers"]:
-                if st["maxb"] == 0.0:
-                    log(msg("tr_log_lora_zero"))
-                elif st["strength"] is not None:
-                    log(msg("tr_log_lora_effect", n=st["layers"], e=100.0 * st["strength"]))
+            report_lora_health(trainer, log, msg)
         return stopped
 
     reason = None
@@ -9292,7 +9389,7 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
 
 def run_preference_training(paths, hw, minutes=None, checkpoint_min=15, sample_each=True, auto_judge=True,
                             prompt_pool=None, log_cb=None, msg=None, progress_cb=None, abort_event=None, on_sample=None,
-                            resolution=None, clock=time.time, gen_steps=20, judge_margin=0.05):
+                            resolution=None, clock=time.time, gen_steps=20, judge_margin=0.05, reserve_gb=None):
     """Kendi kendine öğrenme (ödül/ceza): 👍 = ödül, 👎 = ceza."""
     log = log_cb or (lambda s: None)
     msg = msg or (lambda k, **kw: k)
@@ -9304,6 +9401,8 @@ def run_preference_training(paths, hw, minutes=None, checkpoint_min=15, sample_e
     log(msg("tr_log_load", device="GPU" if device != "cpu" else "CPU"))
     trainer = LoraTrainer(image_model_dir(paths.models, model), model, device, rank=PREF_RANK, lr=PREF_LR,
                           resolution=resolution)
+    if reserve_gb:
+        trainer.reserve = int(float(reserve_gb) * GB)
     out = os.path.join(own_lora_dir(paths), PREF_LORA_NAME + ".safetensors")
     prev = {}
     if os.path.exists(out):
@@ -9358,6 +9457,8 @@ def run_preference_training(paths, hw, minutes=None, checkpoint_min=15, sample_e
                 else:
                     raise
         trainer.save(out, info)
+        if final:
+            report_lora_health(trainer, log, msg)
         log(msg("tr_log_pref_saved", steps=info["steps"], judged=info["judged"],
                 acc=(info["accuracy"] if info["accuracy"] is not None else 0.0) * 100.0))
 
@@ -9481,7 +9582,7 @@ PHONE_JS = r'''
 (function(){
 var BASE="",KEY="",RESET=null,INFO=null,S={},LORAS=[],JOB=null,RESULTS=[],PICK={edit:null,video:null,up:null,vup:null},OFF=0;
 var EN={ph_tab_gen:"🖼 Generate",ph_tab_edit:"✏️ Edit",ph_tab_video:"🎬 Video",ph_tab_up:"⬆️ Upscale",ph_tab_res:"📁 Results",
-ph_pick:"📷 From gallery",ph_last:"↩ Last result",ph_pro_only:"This part is in AI Local Image Studio PRO.",ph_get_pro:"Get PRO on Patreon",
+ph_pick:"📷 From gallery",ph_last:"↩ Last result",ph_pro_only:"This part is in AI Local Image Studio PRO.",ph_get_pro:"Get PRO (one-time purchase)",
 ph_offline:"The PC cannot be reached. Is it on, and is phone access enabled?",ph_busy:"The PC is busy with another job — waiting…",
 ph_save:"💾 Save",ph_share:"↗ Share",ph_to_edit:"✏️ Edit",ph_to_video:"🎬 Video",ph_to_up:"⬆️ Upscale",ph_close:"✕",
 ph_change_key:"🔑 Change key",ph_reload:"🔄 Reload",ph_no_results:"Results from this session appear here.",ph_img_up:"Picture × 2 (Real-ESRGAN)",

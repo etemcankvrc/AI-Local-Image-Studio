@@ -15,7 +15,7 @@ import importlib
 import importlib.util
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.31"
+APP_VERSION = "1.9.40"
 
 
 def _app_dir():
@@ -84,6 +84,7 @@ for _pro_name in PRO_MODULE_NAMES:
 EDITOR = next((m for m in PRO_MODULES if m.__name__ == "ails_editor"), None)
 VIDEO_MOD = next((m for m in PRO_MODULES if m.__name__ == "ails_video"), None)
 APP_EDITION = " PRO" if PRO_MODULES else ""
+PRO_PAGE_URL = "https://www.patreon.com/GTEtemcan"
 
 
 def pro_module_for(item):
@@ -513,9 +514,9 @@ EN = {
     "v2_log_collage_later": "No decision for {n} collage-like image(s) — you'll be asked again when training starts.",
     "v2_caps_count": "{k} / {n} images have a description.",
     "v2_rewards": "Rewards:",
-    "v2_rewards_count": "👍 {up}  ·  👎 {down}  ·  pairs: {pairs}",
+    "v2_rewards_count": "👍 {up}  ·  👎 {down}  ·  pairs: {pairs}  ·  scored: {scored}",
     "v2_auto_judge": "🤖 Auto-judge (generates and scores images itself)",
-    "v2_self_empty": "There is nothing to learn yet: rate images in the gallery with 👍 / 👎 (ideally several for the same prompt), or turn on the auto-judge.",
+    "v2_self_empty": "There is nothing to learn yet: score images in the gallery (1–10 or 👍/👎), or turn on the auto-judge.",
     "v2_status_caption": "Reading images…",
     "v2_prog_caption": "Reading images: {a}/{b}",
     "v2_log_caption_load": "Loading the image reader (Florence-2) on the {device}…",
@@ -593,6 +594,14 @@ EN = {
                      "likely needs more steps.",
     "log_rated_up": "👍 Reward saved — used in self-learning.",
     "log_rated_down": "👎 Penalty saved — used in self-learning.",
+    "gal_score": "Score",
+    "log_scored": "⭐ Score {s}/10 saved — used in judged training.",
+    "pro_judge_btn": "⚖ Judge settings  🔒 PRO",
+    "pro_judge_q": "The judge — self-learning with your own checks, FLUX.2 / SDXL / Z-Image bases and the dataset check — is part of AI Local Image Studio PRO (one-time purchase, no subscription).\n\nOpen the PRO page?",
+    "tr_log_ds_skip": "⏭ {n} image(s) marked “leave out of training” were skipped.",
+    "tr_log_oom_reserve": "⚠️ Not enough graphics memory — trying again at {res} px with more graphics memory kept free…",
+    "tr_log_lora_nan": "⛔ LoRA check: {bad}/{n} layers contain NaN/Inf — the training diverged; do not use this LoRA, train again (lower learning rate or a cleaner dataset).",
+    "tr_log_lora_partial": "⚠️ LoRA check: {z}/{n} layers were not updated (all-zero); the rest are trained.",
     "log_rated_clear": "Rating removed.",
     "meta_liked": "👍 liked",
     "meta_disliked": "👎 disliked",
@@ -857,7 +866,7 @@ EN = {
     "ph_pick": "📷 From gallery",
     "ph_last": "↩ Last result",
     "ph_pro_only": "This part is in AI Local Image Studio PRO.",
-    "ph_get_pro": "Get PRO on Patreon",
+    "ph_get_pro": "Get PRO (one-time purchase)",
     "ph_offline": "The PC cannot be reached. Is it on, and is phone access enabled?",
     "ph_busy": "The PC is busy with another job — waiting…",
     "ph_save": "💾 Save",
@@ -2083,7 +2092,8 @@ class StyleStudioWindow:
         mf = tk.Frame(b, bg=BG)
         mf.grid(row=0, column=1, sticky="w")
         kc = KeyCombo(mf, self.v_mode, lambda: [("light", t("v2_mode_light")), ("deep", t("v2_mode_deep")),
-                                                ("self", t("v2_mode_self"))], width=30)
+                                                ("self", t("v2_mode_self"))],
+                      width=30)
         kc.cb.pack(side="top", anchor="w")
         self.combos.append(kc)
         bf = tk.Frame(mf, bg=BG)
@@ -2113,9 +2123,9 @@ class StyleStudioWindow:
         self.chk_judge = dark_check(rf, self.v_judge, f, fg=WARN)
         self.chk_judge.config(text=t("v2_auto_judge"))
         self.chk_judge.pack(side="left", padx=(12, 0))
-        lab(5, "v2_duration")
+        lab(6, "v2_duration")
         df = tk.Frame(b, bg=BG)
-        df.grid(row=5, column=1, sticky="w")
+        df.grid(row=6, column=1, sticky="w")
         kc = KeyCombo(df, self.v_duration, lambda: [("until_stop", t("v2_until_stop")), ("minutes", t("v2_minutes"))],
                       width=20)
         kc.cb.pack(side="left")
@@ -2130,7 +2140,7 @@ class StyleStudioWindow:
         ttk.Combobox(df, textvariable=self.v_ckpt, values=self.CHECKPOINTS, state="readonly", width=4).pack(side="left")
         tk.Label(df, text=t("v2_min_unit"), bg=BG, fg=TXT, font=f.n9).pack(side="left", padx=4)
         sf = tk.Frame(b, bg=BG)
-        sf.grid(row=6, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        sf.grid(row=7, column=0, columnspan=2, sticky="w", pady=(4, 0))
         c = dark_check(sf, self.v_sample, f, fg=TXT)
         c.config(text=t("v2_sample_each"))
         c.pack(side="left")
@@ -2139,7 +2149,7 @@ class StyleStudioWindow:
         self.chk_hide.pack(side="left", padx=(12, 0))
         n = self._note(b, wrap=640)
         n.config(text=t("v2_analysis_hint"))
-        n.grid(row=7, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        n.grid(row=8, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         b = self._lf(right, "v2_sec_preview", 2)
         self.prev_canvas = tk.Label(b, bg="#111111", width=44, height=16, anchor="center", justify="center",
@@ -2174,6 +2184,8 @@ class StyleStudioWindow:
         self.b_stop = ttk.Button(btns, text=t("v2_stop"), command=self.on_stop)
         self.b_stop.pack(side="left")
         ttk.Button(btns, text=t("adv_close"), command=self.close).pack(side="right")
+        self.b_judge = ttk.Button(btns, text=t("pro_judge_btn"), command=self.pro_upsell)
+        self._judge_shown = False
 
     def alive(self):
         try:
@@ -2285,6 +2297,14 @@ class StyleStudioWindow:
             out.append((k, f"{icon} {m['name']}  ({need})"))
         return out
 
+    def pro_upsell(self):
+        if messagebox.askyesno(APP_NAME, t("pro_judge_q"), parent=self.w):
+            try:
+                import webbrowser
+                webbrowser.open(PRO_PAGE_URL)
+            except Exception:
+                pass
+
     def update_state(self):
         if not self.alive():
             return
@@ -2337,8 +2357,12 @@ class StyleStudioWindow:
             self.lbl_mode.config(text=t("v2_mode_light_info", what=what) + "  " + t("fit_ok"), fg=GREEN)
         self.kc_learn.cb.config(state="disabled" if busy else "readonly")
         self.kc_base.cb.config(state="readonly" if (mode == "deep" and not busy) else "disabled")
-        self.chk_hide.config(state="normal" if (learn in ("place", "anatomy") and mode == "deep" and not busy)
-                             else "disabled")
+        if mode == "self" and not self._judge_shown:
+            self.b_judge.pack(side="right", padx=(0, 8))
+            self._judge_shown = True
+        elif mode != "self" and self._judge_shown:
+            self.b_judge.pack_forget()
+            self._judge_shown = False
         self.chk_judge.config(state="normal" if mode == "self" else "disabled")
         self.b_caption.state(["!disabled"] if (has_ds and not busy) else ["disabled"])
         self.b_start.config(state="normal" if not busy else "disabled")
@@ -2633,7 +2657,9 @@ class StyleStudioWindow:
         else:
             self.lbl_caps.config(text="", fg="#888888")
         _p, _s, st = core.feedback_training_data(self.paths)
-        self.lbl_rewards.config(text=t("v2_rewards_count", up=st["liked"], down=st["disliked"], pairs=st["pairs"]))
+        scored = sum(1 for r in core.load_feedback(self.paths, with_scores=True).values() if r.get("score"))
+        self.lbl_rewards.config(text=t("v2_rewards_count", up=st["liked"], down=st["disliked"], pairs=st["pairs"],
+                                       scored=scored))
 
     def _need_captioner(self, slug):
         """Eksik açıklama varsa ve otomatik okuma açıksa Florence-2 gerekir."""
@@ -2676,13 +2702,19 @@ class StyleStudioWindow:
             if not st["pairs"] and not st["liked"] and not self.v_judge.get():
                 messagebox.showinfo(APP_NAME, t("v2_self_empty"), parent=self.w)
                 return
+        self._start(data, slug)
+
+    def _start(self, data, slug):
+        mode = self.v2["mode"]
         learn = (data or {}).get("learn")
         need_cap = (mode == "light" or (mode == "deep" and learn != "face")) and self._need_captioner(slug)
         if need_cap and not self.app.captioner_ok(parent=self.w):
             need_cap = False
         train = mode in ("deep", "self")
-        base = self.v_base.get() if (mode == "deep" and self.v_base.get() in core.TRAIN_BASES) else "sd15"
-        ready, why = core.train_ready(self.app.hw, base) if mode == "deep" else (True, "")
+        base = self.v_base.get() if (mode in ("deep", "self") and self.v_base.get() in core.TRAIN_BASES) else "sd15"
+        if mode == "self":
+            base = "sd15"
+        ready, why = core.train_ready(self.app.hw, base) if mode in ("deep", "self") else (True, "")
         if not ready:
             hw = self.app.hw
             if why == "ram":
@@ -2702,7 +2734,7 @@ class StyleStudioWindow:
         need_det = hide or (mode == "deep" and learn == "face")
         plan = self.app._plan(engine=True, model=core.IMAGE_MODEL_BY_KEY[base] if train else None,
                               peft=train, captioner=need_cap, detailer=need_det,
-                              train_base=base if mode == "deep" else None)
+                              train_base=base if mode in ("deep", "self") else None)
         if plan is None:
             return
         opts = {"minutes": self.v2["minutes"] if self.v2["duration"] == "minutes" else None,
@@ -2716,7 +2748,6 @@ class StyleStudioWindow:
 
     def job_analysis(self, mode, slug, plan, opts):
         app = self.app
-        m15 = core.IMAGE_MODEL_BY_KEY["sd15"]
         if mode == "caption" and not opts.get("after_import"):
             self._collage_check(slug, can_cancel=False)
         if mode in ("light", "deep"):
@@ -2737,12 +2768,12 @@ class StyleStudioWindow:
             app._install_engine()
         base = opts.get("base") or "sd15"
         if mode in ("deep", "self"):
-            mb = core.IMAGE_MODEL_BY_KEY[base] if mode == "deep" else m15
+            mb = core.IMAGE_MODEL_BY_KEY[base]
             if not core.is_image_model_installed(app.paths.models, mb):
                 if not plan.get("model"):
                     raise JobFail()
                 app._download_image_model(mb)
-            if mode == "deep" and not core.is_train_base_installed(app.paths.models, base):
+            if not core.is_train_base_installed(app.paths.models, base):
                 if not plan.get("train_base"):
                     raise JobFail()
                 sp = core.TRAIN_SPECS[base]
@@ -2907,7 +2938,8 @@ class StyleStudioWindow:
         info = None
         wd = core.RamWatchdog(app.abort, app.hw.ram_total_gb)
         base = kw.get("model_key") or "sd15"
-        tries = (None,) + tuple(core.TRAIN_SPECS[base]["fallback"])
+        tries = [(None, None)] + ([(None, core.OOM_RESERVE_GB)] if base != "sd15" else []) + \
+            [(r, core.OOM_RESERVE_GB) for r in core.TRAIN_SPECS[base]["fallback"]]
         try:
             info = self._train_loop(fn, kw, tries, wd, prog, on_sample)
         finally:
@@ -2918,11 +2950,11 @@ class StyleStudioWindow:
     def _train_loop(self, fn, kw, tries, wd, prog, on_sample):
         app = self.app
         info = None
-        for n_try, res in enumerate(tries):
+        for n_try, (res, reserve) in enumerate(tries):
             try:
                 with wd:
                     info = fn(app.paths, app.hw, log_cb=app.log, msg=t, progress_cb=prog, abort_event=app.abort,
-                              on_sample=on_sample, resolution=res, **kw)
+                              on_sample=on_sample, resolution=res, reserve_gb=reserve, **kw)
                 break
             except core.NothingToTrainError:
                 app.log(t("tr_log_nothing"))
@@ -2939,7 +2971,12 @@ class StyleStudioWindow:
             except Exception as e:
                 if n_try + 1 < len(tries) and core.is_oom_error(e):
                     core.free_gpu_memory()
-                    app.log(t("tr_log_oom_res", res=tries[n_try + 1]))
+                    nres, nres_reserve = tries[n_try + 1]
+                    if nres is None:
+                        app.log(t("tr_log_oom_reserve", res=core.TRAIN_SPECS.get(kw.get("model_key") or "sd15",
+                                                                                  {}).get("res", 512)))
+                    else:
+                        app.log(t("tr_log_oom_res", res=nres))
                     continue
                 if core.is_oom_error(e):
                     core.free_gpu_memory()
@@ -3709,7 +3746,8 @@ class ApiBackend:
         st = app.st
         llm_ok = bool(st.get("llm")) and (st.get("llm_host") != "local" or core.ollama_installed(app.paths))
         strings = {k: t(k) for k in PHONE_KEYS}
-        feats = {"upscale": bool(core.is_upscaler_installed(app.paths.models)), "edit": EDITOR is not None,
+        feats = {"upscale": bool(core.is_upscaler_installed(app.paths.models) or core.engine_status(app.paths)),
+                 "edit": EDITOR is not None,
                  "video": VIDEO_MOD is not None, "vupscale": VIDEO_MOD is not None}
         info.update(app=APP_NAME, pro=bool(PRO_MODULES), lang=T.code, models=self.models(),
                     default_model=self.current_model(), aspects=list(core.ASPECTS), llm={"ok": llm_ok},
@@ -3939,8 +3977,8 @@ class ApiBackend:
                 raise core.ApiError(400, "prompt text is empty")
             return p
         if kind == "upscale":
-            if not core.is_upscaler_installed(app.paths.models):
-                raise core.ApiError(503, "the upscaler model is not installed on the server")
+            if not core.is_upscaler_installed(app.paths.models) and not core.engine_status(app.paths):
+                raise core.ApiError(503, "the image engine is not installed on the server")
             p["_input_path"] = self._save_input(body)
             p["meta"] = body.get("meta") if isinstance(body.get("meta"), dict) else {}
             return p
@@ -4045,6 +4083,18 @@ class ApiBackend:
         from PIL.PngImagePlugin import PngInfo
         self._wait_idle(job)
         job.log(t("api_log_upscale_in", host=job.source))
+        if not core.is_upscaler_installed(app.paths.models):
+            u = core.UPSCALER
+            dest = core.upscaler_path(app.paths.models)
+            job.text = t("status_download")
+            job.log(t("log_download_start", name=u["name"], size=u["size"], path=dest))
+
+            def dl(a, b):
+                if b:
+                    job.progress = min(99.0, a * 100.0 / b)
+            core.download_file(u["url"], dest, dl, job.abort, need_gb=u["size_gb"])
+            core.copy_license_files(os.path.dirname(dest), core.UPSCALE_LICENSE)
+            job.log(t("log_download_done", name=u["name"]))
         hw = app.hw
         device = hw.device if (hw.cuda_usable and hw.vram_gb >= 1.5) else "cpu"
         tile = 256 if hw.vram_gb >= 3 else 160
@@ -4225,7 +4275,7 @@ class ImageStudio:
         threading.Thread(target=core.ensure_license_copies, args=(paths.models, _lic_models), daemon=True).start()
         self.lora_win = None
         self.after_job = None
-        self.ratings = core.load_feedback(paths)
+        self.ratings = core.load_feedback(paths, with_scores=True)
         self.combos = []
         self._shutdown_active = False
         core.NET_RETRY_HOOK = lambda n, m, w: self.log(t("log_net_retry", n=n, m=m, s=w))
@@ -4570,6 +4620,11 @@ class ImageStudio:
         self.b_dislike = ttk.Button(rate, width=4, command=lambda: self.on_rate(-1))
         self.b_like.pack(side="left", padx=(0, 3))
         self.b_dislike.pack(side="left")
+        self.v_score = tk.StringVar(value="—")
+        self.cb_score = ttk.Combobox(rate, textvariable=self.v_score, values=["—"] + [str(i) for i in range(1, 11)],
+                                     state="readonly", width=3)
+        self.cb_score.pack(side="left", padx=(6, 0))
+        self.cb_score.bind("<<ComboboxSelected>>", lambda e: self.on_score(self.v_score.get()))
         meta_row.bind("<Configure>", lambda e: self.lbl_meta.config(
             wraplength=max(140, e.width - rate.winfo_reqwidth() - 12)))
         acts = tk.Frame(self.gal_fr, bg=BG)
@@ -6008,15 +6063,39 @@ class ImageStudio:
         if self.style_win is not None and self.style_win.alive():
             self.style_win.update_state()
 
+    def on_score(self, val):
+        it = self.selected_item()
+        if not it:
+            self._update_rate_buttons()
+            return
+        key = os.path.abspath(it["path"])
+        if val in ("—", ""):
+            rec = core.add_feedback(self.paths, it["path"], it.get("meta") or {}, 0)
+            self.ratings.pop(key, None)
+            self.log(t("log_rated_clear"))
+        else:
+            s_ = max(1, min(10, int(val)))
+            rec = core.add_feedback(self.paths, it["path"], it.get("meta") or {}, 0, score=s_)
+            self.ratings[key] = rec
+            self.log(t("log_scored", s=s_))
+        self._update_rate_buttons()
+        self._refresh_caption(it)
+        if self.style_win is not None and self.style_win.alive():
+            self.style_win.update_state()
+
     def _rating_of(self, it):
         return self.ratings.get(os.path.abspath(it["path"]), {}).get("rating", 0) if it else 0
 
     def _update_rate_buttons(self):
         if not hasattr(self, "b_like"):
             return
-        r = self._rating_of(self.selected_item())
+        it = self.selected_item()
+        r = self._rating_of(it)
         self.b_like.config(text="👍✓" if r > 0 else "👍")
         self.b_dislike.config(text="👎✓" if r < 0 else "👎")
+        if hasattr(self, "v_score"):
+            sc = self.ratings.get(os.path.abspath(it["path"]), {}).get("score") if it else None
+            self.v_score.set(str(sc) if sc else "—")
 
     def _caption_text(self, path, meta):
         if meta and meta.get("stage") == "sample":
@@ -6025,7 +6104,10 @@ class ImageStudio:
             base = f"{meta.get('width', '')}×{meta.get('height', '')}"
         else:
             base = os.path.basename(path)[:18]
-        r = self.ratings.get(os.path.abspath(path), {}).get("rating", 0)
+        rec = self.ratings.get(os.path.abspath(path), {})
+        if rec.get("score"):
+            return base + f" ★{rec['score']}"
+        r = rec.get("rating", 0)
         return base + (" 👍" if r > 0 else " 👎" if r < 0 else "")
 
     def _refresh_caption(self, it):
