@@ -10,13 +10,13 @@
 
 **1. yol — Windows kurulumu (en kolayı, Python gerekmez):**
 
-**[💿 Kurulum EXE'sini indir — free v1.9.40](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v1.9.40/AI_Local_Image_Studio_Setup_v1.9.40_FREE.exe)**
+**[💿 Kurulum EXE'sini indir — free v1.9.40](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/1.9.40/AI_Local_Image_Studio_Setup_v1.9.40_FREE.exe)**
 
 Kurulumu çalıştır, programı Başlat menüsünden ya da masaüstü kısayolundan aç. Windows SmartScreen "Windows bilgisayarınızı korudu" derse **Ek bilgi → Yine de çalıştır**'a tıkla.
 
 **2. yol — Kaynak kod (geliştiriciler için):**
 
-**[📦 Kaynak kodu indir — free v1.9.40 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v1.9.40/AI_Local_Image_Studio_free_v1.9.40.zip)**
+**[📦 Kaynak kodu indir — free v1.9.40 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/1.9.40/AI_Local_Image_Studio_free_v1.9.40.zip)**
 
 Zip'i bir yere çıkar, klasörün içinde `python ai_local_image_studio.py` çalıştır (Python 3.10+).
 
