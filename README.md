@@ -155,6 +155,7 @@ Everything in this repository — **image generation, prompt writer, RAM-assiste
 - 🎬 **Image → Video** & **video LoRA training**
 - ✏️ **Image editor / retouch** — change any image with one sentence
 - 🔍 **AI upscale** — adds real detail, not just bigger pixels
+- ⚖️ **Self-learning judge** — the model rates its own output against checks you write (FLUX.2 / SDXL / Z-Image)
 - 🧰 **Dataset Studio** (automated homogeneous character-LoRA dataset builder)
 
 👉 **[Get PRO — $15 one-time](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**
