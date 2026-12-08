@@ -6,6 +6,13 @@ a one-time purchase, no subscription — adds separate advanced tools: image→v
 editor/retouch tool, a batch upscaler, the judge for self-learning, and **Dataset Studio** —
 at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 1.9.41
+
+- **Fix: a correctly trained LoRA was wrongly refused as "all weights are zero" on low-VRAM cards.** When the model
+  is offloaded to fit in VRAM (e.g. a 4 GB card), its weights sit on the "meta" device while the LoRA is checked, so
+  the zero/NaN check could not read them and reported a good LoRA as empty. The check now reads the LoRA file
+  directly, so a correctly trained LoRA loads normally and a genuinely empty or NaN one is still caught.
+
 ## 1.9.40
 
 - **LoRA loading understands more file formats.** Continuing training from a LoRA now reads kohya- and

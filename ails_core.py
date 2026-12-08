@@ -4238,12 +4238,14 @@ class ImageEngine:
                 st = lora_adapter_stats(self.pipe, n, weight=w)
                 st.update(key=key, weight=w, total=lora_file_pairs(path))
                 self.lora_report.append(st)
+                fh = lora_file_health(path)
+                nan_bad = bool(fh["bad"]) if fh else bool(st["bad"])
+                all_zero = (fh["maxb"] == 0.0) if fh else (st["maxb"] == 0.0 and st["meta"] == 0 and st["layers"] > 0)
                 if not st["layers"]:
                     errors.append((key, f"0/{st['total'] or '?'} layers bound — the LoRA has no effect on this model"))
-                elif st["bad"]:
-                    errors.append((key, f"{st['bad']}/{st['layers']} layers contain NaN/Inf — the training diverged; "
-                                        "this LoRA would break the image"))
-                elif st["maxb"] == 0.0:
+                elif nan_bad:
+                    errors.append((key, "layers contain NaN/Inf — the training diverged; this LoRA would break the image"))
+                elif all_zero:
                     errors.append((key, "all LoRA weights are zero — it cannot change the image (training did not "
                                         "update it)"))
                 elif not st["scale_ok"] or not st["active"]:
@@ -6317,6 +6319,31 @@ def lora_file_pairs(path):
     return sum(1 for k in keys if ".lora_A." in k or ".lora_down." in k or k.endswith(".lora_down.weight")) or None
 
 
+def lora_file_health(path):
+    try:
+        from safetensors import safe_open
+        torch = import_torch()
+        maxb = 0.0
+        bad = False
+        seen = 0
+        with safe_open(path, "pt") as f:
+            for k in f.keys():
+                if k.endswith(("lora_B.weight", "lora_up.weight", "lora.up.weight")):
+                    seen += 1
+                    t = f.get_tensor(k).float()
+                    if not bool(torch.isfinite(t).all()):
+                        bad = True
+                    elif t.numel():
+                        v = float(t.abs().max())
+                        if v > maxb:
+                            maxb = v
+    except Exception:
+        return None
+    if not seen:
+        return None
+    return {"maxb": maxb, "bad": bad, "pairs": seen}
+
+
 def _lora_components(pipe):
     torch = import_torch()
     names = getattr(pipe, "_lora_loadable_modules", None) or ("transformer", "unet", "text_encoder", "text_encoder_2")
@@ -6349,7 +6376,7 @@ def lora_layer_stats(modules, adapter, weight=None, sample=16):
             if la is not None and hasattr(la, "keys") and adapter in la.keys():
                 layers.append(m)
     res = {"layers": len(layers), "maxb": 0.0, "strength": None, "scale_ok": True, "active": True, "moved": 0,
-           "zero": 0, "bad": 0}
+           "zero": 0, "bad": 0, "meta": 0}
     rels = []
     step = max(1, len(layers) // max(1, sample))
     with torch.no_grad():
@@ -6371,6 +6398,8 @@ def lora_layer_stats(modules, adapter, weight=None, sample=16):
                     if mb == 0.0:
                         res["zero"] += 1
                     res["maxb"] = max(res["maxb"], mb)
+            else:
+                res["meta"] += 1
             if adapter not in (getattr(m, "active_adapters", None) or [adapter]) or getattr(m, "disable_adapters", False):
                 res["active"] = False
             r, alpha = m.r.get(adapter), m.lora_alpha.get(adapter)
@@ -9134,7 +9163,7 @@ def report_lora_health(trainer, log, msg):
         return st
     if st["bad"]:
         log(msg("tr_log_lora_nan", bad=st["bad"], n=st["layers"]))
-    elif st["maxb"] == 0.0:
+    elif st["maxb"] == 0.0 and not st["meta"] and st["zero"] == st["layers"]:
         log(msg("tr_log_lora_zero"))
     else:
         if st["zero"]:
