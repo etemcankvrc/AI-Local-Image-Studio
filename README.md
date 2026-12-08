@@ -4,7 +4,7 @@
 
 🔊 **[Watch the 1-minute video with English voiceover (MP4)](media/promo_free_60s_EN.mp4)**
 
-### ⬇️ [Download for Windows (Setup EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v1.9.40/AI_Local_Image_Studio_Setup_v1.9.41_FREE.exe) &nbsp;·&nbsp; [Source code (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v1.9.40/AI_Local_Image_Studio_free_v1.9.41.zip)
+### ⬇️ [Download for Windows (Setup EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v1.9.41/AI_Local_Image_Studio_Setup_v1.9.41_FREE.exe) &nbsp;·&nbsp; [Source code (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v1.9.41/AI_Local_Image_Studio_free_v1.9.41.zip)
 
 **100% local AI image generator with built-in LoRA training.** Generate images with Stable Diffusion 1.5, SDXL, Z-Image-Turbo, and FLUX.2 [klein] on your own PC — no cloud, no API keys. A local LLM (Ollama) translates prompts from your own language into English. The interface is available in **English, Türkçe, 한국어, and Deutsch**.
 
