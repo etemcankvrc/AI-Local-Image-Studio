@@ -31,6 +31,9 @@ Zip'i bir yere çıkar, klasörün içinde `python ai_local_image_studio.py` ça
 <img src="media/phone_train.gif" alt="Telefondan LoRA eğitimi" width="300" />
 
 - **Telefondan eğitim:** Yeni **Eğitim** sekmesi telefondaki fotoğrafları bilgisayardaki veri setine gönderir, LoRA eğitimini başlatır ve son örnek görselle ilerlemeyi gösterir.
+<img src="media/face_hand_refine.gif" alt="Yüz ve el düzeltme stüdyosu" width="720" />
+
+- **Yüz & El Düzeltme Stüdyosu (FREE'de de var):** Bulanık ya da bozuk yüz ve eller yeniden çizilir. Yüzler ve eller kendiliğinden bulunup kutulanır (Y1, Y2… / E1…); düzeltilecekleri işaretle, istersen her yüze bir LoRA seç ve **İşle**'ye bas. Sadece o bölge yeniden çizilir, resmin geri kalanı değişmez. **Basılı tut, karşılaştır** orijinali gösterir, kaçırılan eli fareyle kutulayabilirsin, **Yeni tohumla tekrar dene** başka bir sürüm verir.
 - **Telefonda yüz düzeltme:** Oluştur ekranında 🙂 Yüz düzeltme kutusu, Büyütme sekmesinde yüz ve el düzeltme kartı.
 
 ## v1.8.1'de yeni — LoRA silme düzeltmesi, eğitimde canlı önizleme, kararlı yapılar

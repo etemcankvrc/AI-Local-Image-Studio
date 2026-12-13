@@ -37,6 +37,17 @@ The new **Train** tab sends photos from your phone straight into a dataset on yo
 
 </td>
 </tr>
+<tr>
+<td colspan="2" valign="top">
+
+### 🙂 Face & Hand Refine Studio
+
+<img src="media/face_hand_refine.gif" alt="Face and hand refine studio" width="100%" />
+
+Blurry or broken faces and hands get redrawn — free version included. Faces and hands are found and boxed automatically (Y1, Y2… / E1…); tick the ones to fix, optionally pick a LoRA for each face, and press **Process**. Only that region is redrawn, the rest of the picture stays untouched. **Hold to compare** shows the original, a missed hand can be boxed by dragging with the mouse, and **Try again with a new seed** gives another version.
+
+</td>
+</tr>
 </table>
 
 ---
