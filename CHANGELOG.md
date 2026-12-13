@@ -6,6 +6,17 @@ a one-time purchase, no subscription — adds separate advanced tools: image→v
 editor/retouch tool, a batch upscaler, the judge for self-learning, and **Dataset Studio** —
 at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+
+## 2.1.1
+
+- **Phone QR code is back.** The network window showed no QR code when the QR library wasn't available to the
+  program itself (for example in the Windows build, or when the phone tunnel tool had been downloaded before). The QR
+  code is now made through the program's own environment, which installs the small library by itself if needed, and
+  it no longer slows the window down.
+- **New guides for adding models:** step-by-step downloads and what works with each model — FLUX.2 [klein] 9B,
+  FLUX.2 [dev], Qwen-Image, FLUX.3, SD 1.5 / SDXL checkpoints, image LoRAs and video LoRAs. See `ADDING_MODELS.md`
+  (English) and `MODEL_EKLEME.md` (Türkçe).
+- Version 2.1.1.
 ## 2.1.0
 
 - **Phone: two more tools.** Generate has a 🙂 face-fix tick (overrides the PC setting for that request). The

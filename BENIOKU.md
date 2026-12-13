@@ -14,7 +14,7 @@
 >
 > Bu depodaki açık kaynak sürüm tek başına tamamen kullanılabilir: üretim, istem yazarı, LoRA eğitimi, 📦 model yöneticisi, 🙂 yüz ve el düzeltme stüdyosu, ağ sunucusu ve telefon uygulaması (telefondan LoRA eğitimi dahil). 👉 **[PRO'yu al — 15 $, tek seferlik](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**
 >
-> 🎬 PRO'nun neler eklediğini 80 saniyede gör: **[PRO tanıtım videosu (MP4)](media/promo_pro_EN.mp4)**
+> 🎬 PRO'nun neler eklediğini 90 saniyede gör: **[PRO tanıtım videosu (MP4)](media/promo_pro_EN.mp4)**
 
 ## 🚀 Kurulum — hangisini çalıştırmalı?
 
@@ -33,6 +33,11 @@ Zip'i bir yere çıkar, klasörün içinde `python ai_local_image_studio.py` ça
 Free v2.1.0 içinde: görsel üretimi, LoRA eğitimi, 📦 model yöneticisi, 🙂 yüz ve el düzeltme stüdyosu ve telefon uygulaması (telefondan LoRA eğitimi dahil). Düzenleyici, AI büyütme, görselden video ve Dataset Studio **[PRO sürümde](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
 
 İlk açılışta program dosyaların nereye kaydedileceğini sorar ve kendi ortamını orada kurar.
+
+## v2.1.1 — telefon QR kodu düzeltmesi
+
+- **QR kod geri geldi:** Ağ penceresinde bazı kurulumlarda (Windows kurulumu ya da tünel aracı önceden inmişse) QR kod görünmüyordu. QR artık programın kendi ortamında çiziliyor ve yeniden görünüyor.
+- **Model ekleme rehberleri:** FLUX.2, Qwen-Image, FLUX.3, SD 1.5 / SDXL modelleri ve video LoRA'ları için adım adım rehber: **[MODEL_EKLEME.md](MODEL_EKLEME.md)**
 
 ## 📦 Kendi modellerini ekle
 

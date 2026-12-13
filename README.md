@@ -1,8 +1,8 @@
 # 🎨 AI Local Image Studio (Open Source)
 
-[![AI Local Image Studio — 1-minute preview](media/promo_preview.gif)](media/promo_free_60s_EN.mp4)
+[![AI Local Image Studio — video preview](media/promo_preview.gif)](media/promo_free_60s_EN.mp4)
 
-🔊 **[Watch the 1-minute video with English voiceover (MP4)](media/promo_free_60s_EN.mp4)**
+🔊 **[Watch the video with English voiceover (MP4)](media/promo_free_60s_EN.mp4)**
 
 ### ⬇️ [Download for Windows (Setup EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_Setup_v2.1.0_FREE.exe) &nbsp;·&nbsp; [Source code (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_free_v2.1.0.zip)
 
@@ -115,6 +115,7 @@ Use one PC's GPU and models from other devices on your network (like Ollama, but
 
 ## 🆕 Recent Updates
 
+- **v2.1.1 — Phone QR code fixed:** The network window showed no QR code in some setups (Windows build, or when the tunnel tool was already downloaded). The QR code is now made through the program's own environment and appears again. Also new: step-by-step guides for adding your own models — **[ADDING_MODELS.md](ADDING_MODELS.md)** · 🇹🇷 **[MODEL_EKLEME.md](MODEL_EKLEME.md)**.
 - **v2.1.0 — Model manager & phone training:** A tabbed model manager replaces the old download row; the phone can upload training photos, start LoRA training, use face fix, and run the face & hand fix card.
 - **v2.0 — Face & Hand Refine Studio:** Redraws faces and hands at higher detail; FLUX.1 downloads fall back to a mirror automatically.
 - **📱 Phone app (new):** Reach your PC from your phone anywhere — generate and ×2 upscale in the free version, with the menus mirroring the desktop app. One-time QR/key pairing over your own free Cloudflare relay. See the **[setup guide](PHONE_SETUP.md)**.
@@ -208,7 +209,7 @@ Everything in this repository is free and open source: **image generation, the p
 
 The PRO license is locked to one computer. You can also support development on **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
-### 🎬 What PRO adds — in 80 seconds
+### 🎬 What PRO adds — in 90 seconds
 
 [![AI Local Image Studio PRO — what it adds](media/promo_pro_preview.gif)](media/promo_pro_EN.mp4)
 
