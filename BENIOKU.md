@@ -1,10 +1,20 @@
-# 🎨 AI Local Image Studio v1.8.7
+# 🎨 AI Local Image Studio v2.1.0
 
 > 🇬🇧 English overview: **[README.md](README.md)**
 
 %100 yerel çalışan yapay zeka görsel oluşturucu. Görsel tarz **AI Local Translator** (SRT projesi) ile aynı: koyu tema, numaralı 1–7 bölümler, GPU çubuğu, log ekranı.
 
-> 💛 **PRO sürüm (tek seferlik satın alma — 15 $, abonelik yok):** tek tıkla kurulan Windows yapısı; bu depoda olmayan ayrı gelişmiş araçları ekler — 🎬 görselden video + video LoRA eğitimi, ✏️ ayrı görüntü editörü/rötuş, 🔍 ayrı toplu büyütme aracı, ⚖ kendi yazdığın kontrollerle puanlayan hakem ve 🧰 **Dataset Studio** (karakter LoRA'sı için homojen veri seti: tutarlı detaylı etiketleme, akıllı video kare seçimi, çeşitlilik/kalite dengeli seçim). Bu depodaki açık kaynak sürüm tek başına tamamen kullanılabilir (üretim, istem yazarı, LoRA eğitimi, ağ sunucusu). 👉 **[PRO'yu al — 15 $, tek seferlik](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**
+> 💛 **PRO sürüm (tek seferlik satın alma — 15 $, abonelik yok):** bu depoda olmayan ayrı araçlar ekler:
+> - ✏️ **Görüntü düzenleyici** — resmi tek cümleyle değiştirir, sadece istediğin yer değişir; **kadrajı genişlet** ile resmi istediğin yöne büyütür, yapay zeka yeni alanı uyumlu boyar.
+> - 🔍 **AI büyütme** — bulanıklığı, gürültüyü ve JPEG bloklarını temizler, kendi görsel modelinle gerçek detay ekler.
+> - 🎬 **Görselden video** (yerelde çalışır), **video büyütme** ve **video LoRA eğitimi**.
+> - 🧰 **Dataset Studio** — yapay zeka küratörü (Qwen3-VL) amacına uyan resimleri seçer, internetten daha fazlasını arar, küçük ama iyi olanları büyütür, ayrıntılı açıklamalar yazar (makyaj dahil) ve eğitim süresi önerir.
+> - ⚖️ **Kendi kendine öğrenen hakem** — sonucu senin herhangi bir dilde yazdığın kontrollere göre 1–10 puanlar.
+> - 📱 **Telefonda PRO** — düzenleyici, kadraj genişletme, görselden video ve video büyütme; iş bilgisayarında yapılır.
+>
+> Bu depodaki açık kaynak sürüm tek başına tamamen kullanılabilir: üretim, istem yazarı, LoRA eğitimi, 📦 model yöneticisi, 🙂 yüz ve el düzeltme stüdyosu, ağ sunucusu ve telefon uygulaması (telefondan LoRA eğitimi dahil). 👉 **[PRO'yu al — 15 $, tek seferlik](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**
+>
+> 🎬 PRO'nun neler eklediğini 80 saniyede gör: **[PRO tanıtım videosu (MP4)](media/promo_pro_EN.mp4)**
 
 ## 🚀 Kurulum — hangisini çalıştırmalı?
 
@@ -20,6 +30,8 @@ Kurulumu çalıştır, programı Başlat menüsünden ya da masaüstü kısayolu
 
 Zip'i bir yere çıkar, klasörün içinde `python ai_local_image_studio.py` çalıştır (Python 3.10+).
 
+Free v2.1.0 içinde: görsel üretimi, LoRA eğitimi, 📦 model yöneticisi, 🙂 yüz ve el düzeltme stüdyosu ve telefon uygulaması (telefondan LoRA eğitimi dahil). Düzenleyici, AI büyütme, görselden video ve Dataset Studio **[PRO sürümde](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
+
 İlk açılışta program dosyaların nereye kaydedileceğini sorar ve kendi ortamını orada kurar.
 
 ## v2.1'de yeni — model yöneticisi ve telefondan LoRA eğitimi
@@ -31,6 +43,7 @@ Zip'i bir yere çıkar, klasörün içinde `python ai_local_image_studio.py` ça
 <img src="media/phone_train.gif" alt="Telefondan LoRA eğitimi" width="300" />
 
 - **Telefondan eğitim:** Yeni **Eğitim** sekmesi telefondaki fotoğrafları bilgisayardaki veri setine gönderir, LoRA eğitimini başlatır ve son örnek görselle ilerlemeyi gösterir.
+
 <img src="media/face_hand_refine.gif" alt="Yüz ve el düzeltme stüdyosu" width="720" />
 
 - **Yüz & El Düzeltme Stüdyosu (FREE'de de var):** Bulanık ya da bozuk yüz ve eller yeniden çizilir. Yüzler ve eller kendiliğinden bulunup kutulanır (Y1, Y2… / E1…); düzeltilecekleri işaretle, istersen her yüze bir LoRA seç ve **İşle**'ye bas. Sadece o bölge yeniden çizilir, resmin geri kalanı değişmez. **Basılı tut, karşılaştır** orijinali gösterir, kaçırılan eli fareyle kutulayabilirsin, **Yeni tohumla tekrar dene** başka bir sürüm verir.

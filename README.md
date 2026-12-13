@@ -145,6 +145,8 @@ Use one PC's GPU and models from other devices on your network (like Ollama, but
 
 Run the setup and start the app from the Start menu or desktop shortcut. If Windows SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
 
+The free v2.1.0 build includes image generation, LoRA training, the 📦 model manager, the 🙂 face & hand fix studio and the phone app (including LoRA training from your phone). The editor, AI upscale, image → video and Dataset Studio are in the **[PRO build](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
+
 **Option 2 — Source code (for developers):**
 
 **[📦 Download the source code — free v2.1.0 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_free_v2.1.0.zip)**
@@ -173,6 +175,7 @@ python ai_local_image_studio.py
 1. Choose a **data folder** (the drive with the most free space is suggested).
 2. On your first generation, the app lists required downloads (engine, model, optional LLM) with sizes and asks for confirmation once.
 3. Open **🧠 TRAINING / IMAGE ANALYSIS** to build datasets and train your own LoRAs.
+4. Open **📦 Model manager** any time to download or delete models, sorted by what they do (engine, image, LLM, image analysis, upscale, face/hand).
 
 All downloaded files stay inside your chosen data folder:
 ```text
@@ -191,14 +194,15 @@ All downloaded files stay inside your chosen data folder:
 
 ## 💛 Support & Early-Access Builds (Optional)
 
-Everything in this repository — **image generation, prompt writer, RAM-assisted LoRA training (all teach modes), LoRA tools, and the LAN API server** — is free and open source.
+Everything in this repository is free and open source: **image generation, the prompt writer, LoRA training (all teach modes), the 📦 model manager, the 🙂 face & hand fix studio, the LAN API server and the phone app** (generate, upscale, face fix and LoRA training from your phone).
 
 **AI Local Image Studio PRO** adds separate modules, available as a **one-time purchase — $15, no subscription**:
-- 🎬 **Image → Video** & **video LoRA training**
-- ✏️ **Image editor / retouch** — change any image with one sentence
-- 🔍 **AI upscale** — adds real detail, not just bigger pixels
-- ⚖️ **Self-learning judge** — the model rates its own output against checks you write (FLUX.2 / SDXL / Z-Image)
-- 🧰 **Dataset Studio** (automated homogeneous character-LoRA dataset builder)
+- ✏️ **Image editor** — change any picture with one sentence; only what you ask for changes. **Expand the frame** to any side and the AI paints the new area to match.
+- 🔍 **AI upscale** — cleans blur, noise and JPEG blocks, then adds real detail with your own image model.
+- 🎬 **Image → video** (runs locally), **video upscale** and **video LoRA training**.
+- 🧰 **Dataset Studio** — an AI curator (Qwen3-VL) picks the pictures that fit your goal, searches the web for more, upscales the small good ones, writes detailed captions (including makeup) and shows a training-time suggestion.
+- ⚖️ **Self-learning judge** — rates the output 1–10 against checks you write in any language (FLUX.2 / SDXL / Z-Image).
+- 📱 **PRO on your phone** — editor, frame expand, image → video and video upscale, all running on your PC.
 
 👉 **[Get PRO — $15 one-time](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**
 
