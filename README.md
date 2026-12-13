@@ -4,7 +4,7 @@
 
 🔊 **[Watch the 1-minute video with English voiceover (MP4)](media/promo_free_60s_EN.mp4)**
 
-### ⬇️ [Download for Windows (Setup EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v1.9.41/AI_Local_Image_Studio_Setup_v1.9.41_FREE.exe) &nbsp;·&nbsp; [Source code (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v1.9.41/AI_Local_Image_Studio_free_v1.9.41.zip)
+### ⬇️ [Download for Windows (Setup EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_Setup_v2.1.0_FREE.exe) &nbsp;·&nbsp; [Source code (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_free_v2.1.0.zip)
 
 **100% local AI image generator with built-in LoRA training.** Generate images with Stable Diffusion 1.5, SDXL, Z-Image-Turbo, and FLUX.2 [klein] on your own PC — no cloud, no API keys. A local LLM (Ollama) translates prompts from your own language into English. The interface is available in **English, Türkçe, 한국어, and Deutsch**.
 
@@ -130,13 +130,13 @@ Use one PC's GPU and models from other devices on your network (like Ollama, but
 
 **Option 1 — Windows installer (easiest, no Python needed):**
 
-**[💿 Download the Setup EXE — free v1.9.41](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v1.9.41/AI_Local_Image_Studio_Setup_v1.9.41_FREE.exe)**
+**[💿 Download the Setup EXE — free v2.1.0](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_Setup_v2.1.0_FREE.exe)**
 
 Run the setup and start the app from the Start menu or desktop shortcut. If Windows SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
 
 **Option 2 — Source code (for developers):**
 
-**[📦 Download the source code — free v1.9.41 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v1.9.41/AI_Local_Image_Studio_free_v1.9.41.zip)**
+**[📦 Download the source code — free v2.1.0 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_free_v2.1.0.zip)**
 
 Extract it anywhere, open the folder and run `python ai_local_image_studio.py` (Python 3.10+). On first start the app sets up its own environment in a data folder you choose.
 
