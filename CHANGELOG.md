@@ -6,6 +6,16 @@ a one-time purchase, no subscription — adds separate advanced tools: image→v
 editor/retouch tool, a batch upscaler, the judge for self-learning, and **Dataset Studio** —
 at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 2.0.1
+
+- **Face & Hand Refine Studio fixes.** The quick face fix no longer skips normal-sized faces on 1024 px pictures (the
+  "already large" limit now follows the picture size). Regions that barely changed are named in the log with a hint
+  to raise Denoise. The panel also opens from a new button under the gallery and uses the newest picture when nothing
+  is selected. LoRAs are swapped without reloading them from disk for every face.
+- **Gallery:** with a narrow window the action buttons could vanish because the layout ran out of rows; fixed.
+- **Face/hand detector:** keeps working with OpenCV 5 (the optional anime-face detector is skipped there).
+- Version 2.0.1.
+
 ## 2.0.0
 
 - **New: Face & Hand Refine Studio (free and PRO).** Open it from the 🧑‍🤝‍🧑 button under the prompt or let it open

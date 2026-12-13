@@ -15,7 +15,7 @@ import importlib
 import importlib.util
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 
 
 def _app_dir():
@@ -4600,7 +4600,8 @@ class ImageStudio:
         self.b_up = ttk.Button(acts, command=self.on_upscale)
         self.b_copy = ttk.Button(acts, command=self.on_copy_prompt)
         self.b_reuse = ttk.Button(acts, command=self.on_reuse)
-        self._act_btns = (self.b_show, self.b_up, self.b_copy, self.b_reuse)
+        self.b_refine_gal = ttk.Button(acts, command=self.open_refine)
+        self._act_btns = (self.b_show, self.b_up, self.b_copy, self.b_reuse, self.b_refine_gal)
         self.pro_gal_btns = []
         for m in PRO_MODULES:
             b = ttk.Button(acts, command=lambda m=m: self.on_pro_selected(m))
@@ -4812,6 +4813,7 @@ class ImageStudio:
         self._update_rate_buttons()
         self.b_copy.config(text=t("btn_copy_prompt"))
         self.b_reuse.config(text=t("btn_reuse"))
+        self.b_refine_gal.config(text=t("btn_refine_panel"))
         self._act_sig = None
         self.r.after(60, self._layout_actions)
         self._set_running_ui(self.running())
@@ -5984,11 +5986,14 @@ class ImageStudio:
 
     def open_refine(self, path=None):
         if path is None:
-            it = self.selected_item()
+            it = self.selected_item() or (self.gallery[0] if self.gallery else None)
             if not it:
                 messagebox.showinfo(APP_NAME, t("no_image"), parent=self.r)
                 return None
             path = it["path"]
+        if not os.path.exists(path):
+            messagebox.showinfo(APP_NAME, t("no_image"), parent=self.r)
+            return None
         return ails_refine.open_window(self, path)
 
     def update_lora_label(self):
@@ -6981,6 +6986,8 @@ class ImageStudio:
             b.pack_forget()
         for fr in self._act_rows:
             fr.pack_forget()
+        while len(self._act_rows) < len(rows):
+            self._act_rows.append(tk.Frame(acts, bg=BG))
         for i, r in enumerate(rows):
             fr = self._act_rows[i]
             fr.pack(side="top", fill="x", pady=(0 if i == 0 else 3, 0))

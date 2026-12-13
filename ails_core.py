@@ -3945,6 +3945,7 @@ class ImageEngine:
         self.sampler = "default"
         self._orig_sched = None
         self._variant = None
+        self._inpaint_variant = None
         self._loras = {}
         self.lora_report = []
         self.lock = threading.RLock()
@@ -3953,6 +3954,7 @@ class ImageEngine:
         with self.lock:
             self.pipe = None
             self._variant = None
+            self._inpaint_variant = None
             self._orig_sched = None
             self._loras = {}
             self.sampler = "default"
@@ -4083,6 +4085,7 @@ class ImageEngine:
             self._orig_sched = getattr(pipe, "scheduler", None)
             self.sampler = "default"
             self._variant = None
+            self._inpaint_variant = None
             self._loras = {}
             return True
 
@@ -4099,7 +4102,7 @@ class ImageEngine:
         self._loras = {}
         return err
 
-    def set_loras(self, specs):
+    def set_loras(self, specs, keep_loaded=False):
         import hashlib
         with self.lock:
             if self.pipe is None:
@@ -4111,6 +4114,12 @@ class ImageEngine:
                 want[name] = (path, float(weight), key)
             if not want:
                 if self._loras:
+                    if keep_loaded:
+                        try:
+                            self.pipe.set_adapters(list(self._loras), adapter_weights=[0.0] * len(self._loras))
+                            return [], []
+                        except Exception:
+                            pass
                     self.pipe.unload_lora_weights()
                     self._loras = {}
                 return [], []
@@ -4122,7 +4131,7 @@ class ImageEngine:
                 present = set()
             for n in [n for n in self._loras if n not in present]:
                 self._loras.pop(n, None)
-            stale = [n for n in self._loras if n not in want]
+            stale = [] if keep_loaded else [n for n in self._loras if n not in want]
             if stale:
                 try:
                     self.pipe.delete_adapters(stale)
@@ -4211,8 +4220,9 @@ class ImageEngine:
             except Exception:
                 sch, name = self._orig_sched, "default"
             self.pipe.scheduler = sch
-            if self._variant is not None:
-                self._variant.scheduler = sch
+            for v in (self._variant, self._inpaint_variant):
+                if v is not None:
+                    v.scheduler = sch
             self.sampler = name
             return name
 
@@ -4323,9 +4333,24 @@ class ImageEngine:
     def _img2img(self, model):
         if self._variant is not None:
             return self._variant
+        self._variant = self._build_variant(model.get("img2img") or "")
+        return self._variant
+
+    def _inpaint(self, model):
+        name = inpaint_class(model)
+        if not name:
+            return None
+        if name == model.get("img2img"):
+            return self._img2img(model)
+        if self._inpaint_variant is not None and type(self._inpaint_variant).__name__ == name:
+            return self._inpaint_variant
+        self._inpaint_variant = self._build_variant(name)
+        return self._inpaint_variant
+
+    def _build_variant(self, name):
         import inspect
         import diffusers
-        cls = getattr(diffusers, model.get("img2img") or "", None)
+        cls = getattr(diffusers, name or "", None)
         if cls is None:
             raise RuntimeError("img2img pipeline not available in this diffusers version")
         params = inspect.signature(cls.__init__).parameters
@@ -4341,7 +4366,6 @@ class ImageEngine:
             v.set_progress_bar_config(disable=True)
         except Exception:
             pass
-        self._variant = v
         return v
 
     def refine(self, model, image, prompt, negative, strength, steps, cfg, seed, step_cb, abort_event):
@@ -4569,7 +4593,7 @@ def is_detailer_installed(paths):
 
 
 _CV2_VERIFY = ("import json\ntry:\n    import cv2\n    print('AILS_CV2 ' + json.dumps({'ok': hasattr(cv2, 'FaceDetectorYN') "
-               "and hasattr(cv2, 'dnn') and hasattr(cv2, 'CascadeClassifier'), 'ver': cv2.__version__}))\n"
+               "and hasattr(cv2, 'dnn'), 'ver': cv2.__version__}))\n"
                "except BaseException as e:\n    print('AILS_CV2 ' + json.dumps({'ok': False, 'err': (type(e).__name__ "
                "+ ': ' + str(e))[:300]}))\n")
 
@@ -4673,8 +4697,8 @@ class FaceHandDetector:
         f = {x["key"]: os.path.join(det_dir, x["file"]) for x in DETECTOR_FILES}
         self.yunet = cv2.FaceDetectorYN.create(f["face"], "", (320, 320), 0.5, 0.3, 200)
         self.palm = cv2.dnn.readNet(f["hand"])
-        cas = cv2.CascadeClassifier(f["anime"])
-        self.anime = None if cas.empty() else cas
+        cas = cv2.CascadeClassifier(f["anime"]) if hasattr(cv2, "CascadeClassifier") else None
+        self.anime = None if (cas is None or cas.empty()) else cas
         self.anchors = _palm_anchors()
 
     def faces(self, rgb, score=0.5):
@@ -4770,6 +4794,20 @@ REFINE_KINDS = {
 FACE_SKIP_FRAC = 0.35
 FACE_SKIP_PX = 256
 FACE_LORA_WORDS = ("face", "character", "karakter", "yüz", "yuz", "person", "portrait", "subject", "kişi")
+
+
+INPAINT_CLASSES = {"sd15": "StableDiffusionInpaintPipeline", "sdxl": "StableDiffusionXLInpaintPipeline",
+                   "flux1_schnell": "FluxInpaintPipeline", "flux2_klein_4b": "Flux2KleinInpaintPipeline",
+                   "zimage_turbo": "ZImageInpaintPipeline"}
+
+
+def inpaint_class(model):
+    if model.get("modular"):
+        return ""
+    i2i = model.get("img2img") or ""
+    if "Inpaint" in i2i:
+        return i2i
+    return INPAINT_CLASSES.get(model_family(model), "")
 
 
 def refine_px(model):
@@ -4884,6 +4922,26 @@ def refine_region(engine, model, img, box, kind, extra="", denoise=None, seed=No
     return out, sd
 
 
+def change_fraction(a, b, mask=None, box=None, thr=24, side=256):
+    import numpy as np
+    from PIL import Image
+    if box is not None:
+        x, y, w, h = [int(v) for v in box]
+        a, b = a.crop((x, y, x + w, y + h)), b.crop((x, y, x + w, y + h))
+        mask = mask.crop((x, y, x + w, y + h)) if mask is not None else None
+    if b.size != a.size:
+        b = b.resize(a.size, Image.BILINEAR)
+    s = min(1.0, side / float(max(1, max(a.size))))
+    size = (max(8, int(a.width * s)), max(8, int(a.height * s)))
+    A = np.asarray(a.convert("RGB").resize(size, Image.BILINEAR)).astype(np.int16)
+    B = np.asarray(b.convert("RGB").resize(size, Image.BILINEAR)).astype(np.int16)
+    diff = np.abs(A - B).max(axis=2) > thr
+    if mask is not None:
+        M = np.asarray(mask.convert("L").resize(size, Image.BILINEAR)) > 127
+        return float(diff[M].mean()) if M.any() else 0.0
+    return float(diff.mean())
+
+
 def is_face_lora(item):
     if not item or item.get("kind") == "card":
         return False
@@ -4895,7 +4953,8 @@ def is_face_lora(item):
 
 def face_too_big(box, W, H):
     side = max(box[2], box[3])
-    return side > FACE_SKIP_FRAC * min(W, H) or side > FACE_SKIP_PX
+    short = min(W, H)
+    return side > FACE_SKIP_FRAC * short or side > FACE_SKIP_PX * max(1.0, short / 512.0)
 
 
 def quick_face_refine(engine, model, img, models_root, specs, denoise=None, seed=None, step_cb=None,
@@ -4937,14 +4996,14 @@ def refine_regions(engine, model, img, rows, kind, main_specs, denoise=None, see
                 raise AbortedError("user")
             if progress_cb:
                 progress_cb(k, len(todo), r["id"])
-            engine.set_loras(region_lora_specs(main_specs, kind, r.get("lora")))
+            engine.set_loras(region_lora_specs(main_specs, kind, r.get("lora")), keep_loaded=True)
             sd = None if seed is None else (int(seed) + k) % (2 ** 31 - 1)
             out, seeds[r["id"]] = refine_region(engine, model, out, r["box"], kind, r.get("prompt") or "", denoise,
                                                 sd, step_cb, abort_event)
             free_gpu_memory()
     finally:
         try:
-            engine.set_loras([tuple(sp[:3]) for sp in main_specs])
+            engine.set_loras([tuple(sp[:3]) for sp in main_specs], keep_loaded=True)
         except Exception:
             pass
         free_gpu_memory()

@@ -12,6 +12,8 @@ KINDS = ("face", "hand")
 
 STR = {
     "en": {
+        "rf_denoise_hint": "0.30–0.45: same face, sharper · 0.55–0.70: the chosen LoRA character / a new expression takes over",
+        "rf_low_change": "⚠️ {ids}: almost unchanged — raise Denoise and try again.",
         "rf_title": "🙂 Face & Hand Refine Studio",
         "rf_tab_face": "🙂 Faces",
         "rf_tab_hand": "✋ Hands",
@@ -57,6 +59,8 @@ STR = {
         "rf_what_hand": "hand(s)",
     },
     "tr": {
+        "rf_denoise_hint": "0.30–0.45: aynı yüz, daha net · 0.55–0.70: seçilen LoRA karakteri / yeni ifade öne çıkar",
+        "rf_low_change": "⚠️ {ids}: neredeyse değişmedi — Denoise'u artırıp tekrar dene.",
         "rf_title": "🙂 Yüz ve El Düzeltme Stüdyosu",
         "rf_tab_face": "🙂 Yüzler",
         "rf_tab_hand": "✋ Eller",
@@ -102,6 +106,8 @@ STR = {
         "rf_what_hand": "el",
     },
     "de": {
+        "rf_denoise_hint": "0.30–0.45: gleiches Gesicht, schärfer · 0.55–0.70: der gewählte LoRA-Charakter / ein neuer Ausdruck setzt sich durch",
+        "rf_low_change": "⚠️ {ids}: fast unverändert — Denoise erhöhen und erneut versuchen.",
         "rf_title": "🙂 Gesichts- & Hand-Studio",
         "rf_tab_face": "🙂 Gesichter",
         "rf_tab_hand": "✋ Hände",
@@ -148,6 +154,8 @@ STR = {
         "rf_what_hand": "Hand/Hände",
     },
     "ko": {
+        "rf_denoise_hint": "0.30–0.45: 같은 얼굴, 더 선명 · 0.55–0.70: 고른 LoRA 캐릭터 / 새 표정이 드러남",
+        "rf_low_change": "⚠️ {ids}: 거의 바뀌지 않았습니다 — 디노이즈를 높여 다시 시도하세요.",
         "rf_title": "🙂 얼굴·손 보정 스튜디오",
         "rf_tab_face": "🙂 얼굴",
         "rf_tab_hand": "✋ 손",
@@ -344,6 +352,8 @@ class RefineTab:
                                 orient="horizontal", length=200, command=lambda v: self._labels())
         self.sc_den.grid(row=0, column=1, sticky="w", padx=6)
         self.lbl_den.grid(row=0, column=2, sticky="w")
+        tk.Label(c, text=tr("rf_denoise_hint"), bg=NS.BG, fg=NS.LBL, font=f.n9, anchor="w", justify="left",
+                 wraplength=440).grid(row=3, column=0, columnspan=3, sticky="w", pady=(2, 0))
         tk.Label(c, text=tr("rf_sens"), bg=NS.BG, fg=NS.TXT, font=f.b9).grid(row=1, column=0, sticky="w")
         self.lbl_sens = tk.Label(c, bg=NS.BG, fg=NS.BLUE, font=f.b9, width=5)
         lo, hi = (0.25, 0.9) if self.kind == "face" else (0.15, 0.8)
@@ -961,7 +971,10 @@ class RefineWindow:
 
         out, seeds = core.refine_regions(app.engine, m, p["img"], rows, p["kind"], specs, p["denoise"], p["seed"],
                                          progress_cb=pcb, step_cb=scb, abort_event=app.abort)
-        info = {"kind": p["kind"], "denoise": round(p["denoise"], 2), "seeds": seeds,
+        low = [r["id"] for r in todo if core.change_fraction(p["img"], out, box=r["box"], thr=12) < 0.02]
+        if low:
+            app.log(tr("rf_low_change", ids=", ".join(low)))
+        info = {"kind": p["kind"], "denoise": round(p["denoise"], 2), "seeds": seeds, "low": low,
                 "regions": [{"id": r["id"], "box": list(r["box"]), "lora": r["lora"][3]["name"] if r["lora"] else "",
                              "w": r["lora"][2] if r["lora"] else 0, "prompt": r["prompt"]} for r in todo]}
         app.post(self.show_result, out, info)
@@ -972,8 +985,10 @@ class RefineWindow:
             return
         self.cur = img
         self.last_info = info
-        self.set_progress(100, tr("rf_done", n=len(info["seeds"]),
-                                  seeds=", ".join(f"{k}:{v}" for k, v in info["seeds"].items())))
+        txt = tr("rf_done", n=len(info["seeds"]), seeds=", ".join(f"{k}:{v}" for k, v in info["seeds"].items()))
+        if info.get("low"):
+            txt += "   " + tr("rf_low_change", ids=", ".join(info["low"]))
+        self.set_progress(100, txt)
         for t in self.tabs.values():
             t.rebuild_rows()
             t.render()
