@@ -12,6 +12,20 @@ KINDS = ("face", "hand")
 
 STR = {
     "en": {
+        "rf_ph_title": "🙂 Face & hand fix",
+        "rf_ph_face": "Faces",
+        "rf_ph_hand": "Hands",
+        "rf_ph_strength": "Strength:",
+        "rf_ph_low": "Light",
+        "rf_ph_mid": "Normal",
+        "rf_ph_high": "Strong",
+        "rf_ph_model": "Model:",
+        "rf_ph_btn": "🙂 Fix faces / hands",
+        "rf_ph_hint": "Finds the faces and hands by itself and redraws them. For drawing boxes by hand use the PC.",
+        "rf_ph_none": "No face or hand found in this picture.",
+        "rf_ph_need_det": "The face/hand finder is not downloaded on the PC yet — download it there first.",
+        "rf_ph_kind": "Choose faces, hands or both.",
+        "rf_ph_log": "🙂 Phone fix: {n} region(s) — {ids}",
         "rf_denoise_hint": "0.30–0.45: same face, sharper · 0.55–0.70: the chosen LoRA character / a new expression takes over",
         "rf_low_change": "⚠️ {ids}: almost unchanged — raise Denoise and try again.",
         "rf_title": "🙂 Face & Hand Refine Studio",
@@ -59,6 +73,20 @@ STR = {
         "rf_what_hand": "hand(s)",
     },
     "tr": {
+        "rf_ph_title": "🙂 Yüz ve el düzeltme",
+        "rf_ph_face": "Yüzler",
+        "rf_ph_hand": "Eller",
+        "rf_ph_strength": "Güç:",
+        "rf_ph_low": "Hafif",
+        "rf_ph_mid": "Normal",
+        "rf_ph_high": "Güçlü",
+        "rf_ph_model": "Model:",
+        "rf_ph_btn": "🙂 Yüzleri / elleri düzelt",
+        "rf_ph_hint": "Yüzleri ve elleri kendisi bulup yeniden çizer. Elle kutu çizmek için bilgisayarı kullan.",
+        "rf_ph_none": "Bu görselde yüz ya da el bulunamadı.",
+        "rf_ph_need_det": "Yüz/el bulucu bilgisayarda henüz indirilmemiş — önce orada indir.",
+        "rf_ph_kind": "Yüzleri, elleri ya da ikisini seç.",
+        "rf_ph_log": "🙂 Telefondan düzeltme: {n} bölge — {ids}",
         "rf_denoise_hint": "0.30–0.45: aynı yüz, daha net · 0.55–0.70: seçilen LoRA karakteri / yeni ifade öne çıkar",
         "rf_low_change": "⚠️ {ids}: neredeyse değişmedi — Denoise'u artırıp tekrar dene.",
         "rf_title": "🙂 Yüz ve El Düzeltme Stüdyosu",
@@ -106,6 +134,20 @@ STR = {
         "rf_what_hand": "el",
     },
     "de": {
+        "rf_ph_title": "🙂 Gesicht & Hand korrigieren",
+        "rf_ph_face": "Gesichter",
+        "rf_ph_hand": "Hände",
+        "rf_ph_strength": "Stärke:",
+        "rf_ph_low": "Leicht",
+        "rf_ph_mid": "Normal",
+        "rf_ph_high": "Stark",
+        "rf_ph_model": "Modell:",
+        "rf_ph_btn": "🙂 Gesichter / Hände korrigieren",
+        "rf_ph_hint": "Findet Gesichter und Hände selbst und zeichnet sie neu. Zum Boxen-Zeichnen den PC nutzen.",
+        "rf_ph_none": "In diesem Bild wurde kein Gesicht und keine Hand gefunden.",
+        "rf_ph_need_det": "Der Gesichts-/Handfinder ist am PC noch nicht geladen — zuerst dort laden.",
+        "rf_ph_kind": "Gesichter, Hände oder beides wählen.",
+        "rf_ph_log": "🙂 Korrektur vom Telefon: {n} Bereich(e) — {ids}",
         "rf_denoise_hint": "0.30–0.45: gleiches Gesicht, schärfer · 0.55–0.70: der gewählte LoRA-Charakter / ein neuer Ausdruck setzt sich durch",
         "rf_low_change": "⚠️ {ids}: fast unverändert — Denoise erhöhen und erneut versuchen.",
         "rf_title": "🙂 Gesichts- & Hand-Studio",
@@ -154,6 +196,20 @@ STR = {
         "rf_what_hand": "Hand/Hände",
     },
     "ko": {
+        "rf_ph_title": "🙂 얼굴·손 보정",
+        "rf_ph_face": "얼굴",
+        "rf_ph_hand": "손",
+        "rf_ph_strength": "강도:",
+        "rf_ph_low": "약하게",
+        "rf_ph_mid": "보통",
+        "rf_ph_high": "강하게",
+        "rf_ph_model": "모델:",
+        "rf_ph_btn": "🙂 얼굴 / 손 보정",
+        "rf_ph_hint": "얼굴과 손을 자동으로 찾아 다시 그립니다. 직접 상자를 그리려면 PC를 사용하세요.",
+        "rf_ph_none": "이 이미지에서 얼굴이나 손을 찾지 못했습니다.",
+        "rf_ph_need_det": "얼굴/손 탐지기가 아직 PC에 없습니다 — 먼저 PC에서 내려받으세요.",
+        "rf_ph_kind": "얼굴, 손 또는 둘 다 고르세요.",
+        "rf_ph_log": "🙂 휴대폰 보정: {n}개 영역 — {ids}",
         "rf_denoise_hint": "0.30–0.45: 같은 얼굴, 더 선명 · 0.55–0.70: 고른 LoRA 캐릭터 / 새 표정이 드러남",
         "rf_low_change": "⚠️ {ids}: 거의 바뀌지 않았습니다 — 디노이즈를 높여 다시 시도하세요.",
         "rf_title": "🙂 얼굴·손 보정 스튜디오",
@@ -1013,3 +1069,82 @@ class RefineWindow:
         except Exception:
             pass
         self.app.refine_win = None
+
+
+PHONE_KEYS = ("rf_ph_title", "rf_ph_face", "rf_ph_hand", "rf_ph_strength", "rf_ph_low", "rf_ph_mid", "rf_ph_high",
+              "rf_ph_model", "rf_ph_btn", "rf_ph_hint", "rf_ph_none", "rf_ph_kind")
+PHONE_DENOISE = {"face": {"low": 0.30, "mid": 0.42, "high": 0.58}, "hand": {"low": 0.40, "mid": 0.50, "high": 0.62}}
+
+
+def remote_info(app):
+    models = []
+    for m in core.IMAGE_MODEL_BY_KEY.values():
+        try:
+            if not m.get("modular") and core.is_image_model_installed(app.paths.models, m):
+                models.append({"key": m["key"], "name": m["name"]})
+        except Exception:
+            continue
+    cur = app.st.get("model")
+    keys = [m["key"] for m in models]
+    return {"models": models, "default": cur if cur in keys else (keys[0] if keys else ""),
+            "detector": bool(core.is_detailer_installed(app.paths))}
+
+
+def remote_params(app, body, input_path):
+    info = remote_info(app)
+    key = str(body.get("model") or info["default"])
+    if key not in {m["key"] for m in info["models"]}:
+        raise core.ApiError(400, NS.t("ph_none_installed"))
+    if not info["detector"]:
+        raise core.ApiError(400, tr("rf_ph_need_det"))
+    kinds = [k for k in KINDS if k in (body.get("kinds") or [])]
+    if not kinds:
+        raise core.ApiError(400, tr("rf_ph_kind"))
+    strength = str(body.get("strength") or "mid")
+    strength = strength if strength in ("low", "mid", "high") else "mid"
+    img = load_image(input_path)
+    jobs = []
+    for kind in kinds:
+        regs = core.find_regions(app.paths.models, img, kind)
+        if kind == "hand":
+            regs = core.merge_near_regions(regs, kind)
+        rows = [{"id": r["id"], "box": tuple(r["box"]), "on": True, "lora": None, "prompt": ""} for r in regs]
+        if rows:
+            jobs.append((kind, rows, PHONE_DENOISE[kind][strength]))
+    if not jobs:
+        raise core.ApiError(400, tr("rf_ph_none"))
+    m = core.IMAGE_MODEL_BY_KEY[key]
+    return {"img": img, "model": m, "jobs": jobs, "profile": app.effective_profile(m),
+            "outdir": os.path.join(app.v_outdir.get(), "refined")}
+
+
+def remote_job(app, p, sink):
+    m = p["model"]
+    if app.engine.key != m["key"] or app.engine.profile != p["profile"]:
+        sink.progress(None, NS.t("status_loading"))
+        app.log(NS.t("log_loading", name=m["name"]))
+        app.engine.load(m, core.image_model_dir(app.paths.models, m), p["profile"], app.hw)
+    else:
+        app.engine.unpark()
+    ids = [r["id"] for _k, rows, _d in p["jobs"] for r in rows]
+    app.log(tr("rf_ph_log", n=len(ids), ids=", ".join(ids)))
+    total = max(1, len(ids))
+    done = {"n": 0}
+    out = p["img"]
+    seeds = {}
+    for kind, rows, den in p["jobs"]:
+        base = done["n"]
+
+        def pcb(k, n, rid, base=base):
+            done["n"] = base + k
+            sink.progress(done["n"] * 100.0 / total, rid)
+
+        out, sd = core.refine_regions(app.engine, m, out, rows, kind, [], den, None, progress_cb=pcb,
+                                      abort_event=app.abort)
+        seeds.update(sd)
+        done["n"] = base + len(rows)
+    meta = {"app": "%s %s" % (NS.APP_NAME, NS.APP_VERSION), "stage": "refine", "model": m["name"],
+            "model_key": m["key"], "seeds": seeds, "regions": ids, "width": out.width, "height": out.height}
+    path = save_refined(out, p["outdir"], "phone_" + time.strftime("%Y%m%d_%H%M%S"), meta)
+    app.log("💾 " + path)
+    sink.add(path, "image")

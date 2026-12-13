@@ -22,6 +22,17 @@ Zip'i bir yere çıkar, klasörün içinde `python ai_local_image_studio.py` ça
 
 İlk açılışta program dosyaların nereye kaydedileceğini sorar ve kendi ortamını orada kurar.
 
+## v2.1'de yeni — model yöneticisi ve telefondan LoRA eğitimi
+
+<img src="media/model_manager.gif" alt="Model yöneticisi" width="720" />
+
+- **Model yöneticisi:** İndirilebilen her şey tek pencerede, sekmelere ayrılmış: Motor · Görsel · LLM (metin) · VLM (görsel analiz) · Büyütme · Yüz/el, açıklamalar. Her satırda boyut, lisans, bilgisayarında çalışıp çalışmayacağı ve ne işe yaradığı yazar. Daha fazla görsel analiz (Qwen3-VL 2B–30B, Qwen2.5-VL, Gemma 3) ve metin modeli eklendi.
+
+<img src="media/phone_train.gif" alt="Telefondan LoRA eğitimi" width="300" />
+
+- **Telefondan eğitim:** Yeni **Eğitim** sekmesi telefondaki fotoğrafları bilgisayardaki veri setine gönderir, LoRA eğitimini başlatır ve son örnek görselle ilerlemeyi gösterir.
+- **Telefonda yüz düzeltme:** Oluştur ekranında 🙂 Yüz düzeltme kutusu, Büyütme sekmesinde yüz ve el düzeltme kartı.
+
 ## v1.8.1'de yeni — LoRA silme düzeltmesi, eğitimde canlı önizleme, kararlı yapılar
 
 - **LoRA silme düzeltildi:** artık yalnızca programın eğittiği değil, **kendi eklediğiniz LoRA'ları da** silebilirsiniz. Dosya silmeden önce serbest bırakılıp taşıma birkaç kez denenir; yüklü bir LoRA artık silmeyi engellemez. Silinenler yine `loras\.trash`'e taşınır, üzerine yazılmaz.

@@ -162,11 +162,11 @@ def looks_like_engine_broken(exc):
 
 def import_torch():
     try:
-        import torch  # noqa
+        import torch
         return torch
     except (KeyboardInterrupt, SystemExit):
         raise
-    except BaseException as e:  # noqa
+    except BaseException as e:
         raise EngineBrokenError(f"{type(e).__name__}: {str(e)[:300]}") from e
 
 
@@ -708,8 +708,25 @@ LLM_MODELS = [
     {"key": "qwen3:1.7b", "name": "Qwen3 1.7B", "size": "~1.4 GB", "size_gb": 1.4, "license": "Apache-2.0", "vram": 2.0, "desc": "desc_qwen3_17b"},
     {"key": "qwen3:8b", "name": "Qwen3 8B", "size": "~5.2 GB", "size_gb": 5.2, "license": "Apache-2.0", "vram": 6.0, "desc": "desc_qwen3_8b"},
     {"key": "qwen2.5:7b", "name": "Qwen2.5 7B", "size": "~4.7 GB", "size_gb": 4.7, "license": "Apache-2.0", "vram": 5.5, "desc": "desc_qwen25_7b"},
+    {"key": "qwen3:14b", "name": "Qwen3 14B", "size": "~9.3 GB", "size_gb": 9.3, "license": "Apache-2.0", "vram": 11.0, "desc": "desc_qwen3_14b"},
 ]
-LLM_MODEL_BY_KEY = {m["key"]: m for m in LLM_MODELS}
+VLM_MODELS = [
+    {"key": "qwen3-vl:2b", "name": "Qwen3-VL 2B", "size": "~1.9 GB", "size_gb": 1.9, "license": "Apache-2.0", "vram": 3.0, "desc": "desc_vlm_qwen3vl_2b"},
+    {"key": "qwen3-vl:4b", "name": "Qwen3-VL 4B", "size": "~3.3 GB", "size_gb": 3.3, "license": "Apache-2.0", "vram": 5.0, "desc": "desc_vlm_qwen3vl_4b"},
+    {"key": "qwen3-vl:8b", "name": "Qwen3-VL 8B", "size": "~6.1 GB", "size_gb": 6.1, "license": "Apache-2.0", "vram": 8.0, "desc": "desc_vlm_qwen3vl_8b"},
+    {"key": "qwen3-vl:30b", "name": "Qwen3-VL 30B-A3B", "size": "~19 GB", "size_gb": 19.0, "license": "Apache-2.0", "vram": 20.0, "desc": "desc_vlm_qwen3vl_30b"},
+    {"key": "qwen2.5vl:7b", "name": "Qwen2.5-VL 7B", "size": "~6.0 GB", "size_gb": 6.0, "license": "Apache-2.0", "vram": 8.0, "desc": "desc_vlm_qwen25vl_7b"},
+    {"key": "gemma3:4b", "name": "Gemma 3 4B", "size": "~3.3 GB", "size_gb": 3.3, "license": "Gemma Terms", "vram": 5.0, "desc": "desc_vlm_gemma3_4b"},
+    {"key": "gemma3:12b", "name": "Gemma 3 12B", "size": "~8.1 GB", "size_gb": 8.1, "license": "Gemma Terms", "vram": 10.0, "desc": "desc_vlm_gemma3_12b"},
+]
+VLM_BY_KEY = {m["key"]: m for m in VLM_MODELS}
+VISION_NAME_HINTS = ("-vl", "vl:", "vision", "llava", "gemma3", "minicpm-v", "moondream", "bakllava", "mistral-small3")
+LLM_MODEL_BY_KEY = {m["key"]: m for m in LLM_MODELS + VLM_MODELS}
+
+
+def looks_like_vlm(name):
+    low = (name or "").lower()
+    return low in VLM_BY_KEY or any(h in low for h in VISION_NAME_HINTS)
 DEFAULT_LLM = "qwen3:4b"
 
 UPSCALER = {
@@ -967,7 +984,7 @@ def download_image_model(models_root, model, progress_cb, abort_event):
             _x, result["repo"] = hf_try_repos(model_repos(model), lambda r: hf_snapshot_retry(
                 abort_event, repo_id=r, local_dir=dest, allow_patterns=allow_patterns(model),
                 ignore_patterns=ignore_patterns(model), max_workers=2))
-        except Exception as e:  # noqa
+        except Exception as e:
             result["err"] = e
 
     t = threading.Thread(target=_run, daemon=True)
@@ -2963,7 +2980,7 @@ class ApiServer:
                 job.state, job.error = "stopped", "stopped"
             except ApiError as e:
                 job.state, job.error = "error", e.message
-            except Exception as e:  # noqa
+            except Exception as e:
                 job.state, job.error = "error", f"{type(e).__name__}: {str(e)[:300]}"
             finally:
                 job.progress = 100.0 if job.state == "done" else job.progress
@@ -3094,6 +3111,8 @@ def _make_api_handler(server):
                     return self._send_file(p)
                 if method == "POST" and path == "/api/loras/upload":
                     return self._upload(qs)
+                if path.startswith("/api/datasets") or path.startswith("/api/train"):
+                    return self._train_route(method, path, qs)
                 if method == "POST" and path == "/api/jobs":
                     params = b.prepare(self._body(), source=self.client_address[0], kind="ails")
                     job = server.submit(params, self.client_address[0])
@@ -3143,7 +3162,7 @@ def _make_api_handler(server):
                 raise ApiError(404, "unknown endpoint")
             except ApiError as e:
                 return self._err(e.status, e.message)
-            except Exception as e:  # noqa
+            except Exception as e:
                 return self._err(500, f"{type(e).__name__}: {str(e)[:200]}")
 
         def _a1111(self, method, ep):
@@ -3204,6 +3223,43 @@ def _make_api_handler(server):
                     if not chunk:
                         break
                     self.wfile.write(chunk)
+
+        def _train_route(self, method, path, qs):
+            b = server.backend
+            if not hasattr(b, "phone_datasets"):
+                raise ApiError(404, "unknown endpoint")
+            if method == "GET" and path == "/api/datasets":
+                return self._send(200, b.phone_datasets())
+            if method == "POST" and path == "/api/datasets/upload":
+                n = int(self.headers.get("Content-Length") or 0)
+                if n <= 0 or n > API_MAX_UPLOAD:
+                    raise ApiError(413, "file too large")
+                tmp = b.upload_tmp_path()
+                left = n
+                with open(tmp, "wb") as f:
+                    while left > 0:
+                        chunk = self.rfile.read(min(1 * MB, left))
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        left -= len(chunk)
+                if left:
+                    os.remove(tmp)
+                    raise ApiError(400, "upload incomplete")
+                q = lambda k: (qs.get(k) or [""])[0]
+                return self._send(200, b.phone_dataset_add(tmp, q("slug"), q("name"), q("learn"), q("fname")))
+            if method == "GET" and path == "/api/train":
+                return self._send(200, b.phone_train_state())
+            if method == "GET" and path == "/api/train/sample":
+                p = b.phone_train_sample()
+                if not p:
+                    raise ApiError(404, "no sample yet")
+                return self._send_file(p)
+            if method == "POST" and path == "/api/train":
+                return self._send(200, b.phone_train(self._body()))
+            if method == "POST" and path == "/api/train/stop":
+                return self._send(200, b.phone_train_stop())
+            raise ApiError(404, "unknown endpoint")
 
         def _upload(self, qs):
             b = server.backend
@@ -4006,7 +4062,7 @@ class ImageEngine:
                     pass
             except (KeyboardInterrupt, SystemExit):
                 raise
-            except BaseException as e:  # noqa
+            except BaseException as e:
                 raise EngineBrokenError(f"diffusers: {type(e).__name__}: {str(e)[:200]}") from e
 
             ver = getattr(diffusers, "__version__", "?")
@@ -4326,7 +4382,7 @@ class ImageEngine:
             return True
         try:
             import diffusers
-        except BaseException:  # noqa
+        except BaseException:
             return False
         return bool(model.get("img2img")) and hasattr(diffusers, model["img2img"])
 
@@ -6688,7 +6744,7 @@ def download_model_config(models_root, family, progress_cb=None, abort_event=Non
             hf_try_repos(model_repos(base), lambda r: snapshot_download(
                 r, local_dir=dest, allow_patterns=["model_index.json", "*/*.json", "*/*.txt"],
                 ignore_patterns=["*.safetensors", "*.bin", "*.ckpt", "*.onnx*", "*.msgpack", "*.h5"], max_workers=2))
-        except Exception as e:  # noqa
+        except Exception as e:
             result["err"] = e
 
     t = threading.Thread(target=_run, daemon=True)
@@ -6862,7 +6918,7 @@ def download_captioner(models_root, progress_cb, abort_event):
         try:
             hf_snapshot_retry(abort_event, repo_id=CAPTIONER["repo"], local_dir=dest, allow_patterns=allow,
                               max_workers=2)
-        except Exception as e:  # noqa
+        except Exception as e:
             result["err"] = e
 
     t = threading.Thread(target=_run, daemon=True)
@@ -7373,7 +7429,7 @@ def download_train_base(models_root, key, progress_cb=None, abort_event=None):
         try:
             hf_snapshot_retry(abort_event, repo_id=sp["base_repo"], local_dir=dest, allow_patterns=allow,
                               max_workers=2)
-        except Exception as e:  # noqa
+        except Exception as e:
             result["err"] = e
 
     t = threading.Thread(target=_run, daemon=True)
@@ -9546,6 +9602,9 @@ input[type=range]{width:100%}
 #job .bar{height:8px;background:#333;border-radius:4px;overflow:hidden}
 #job .bar i{display:block;height:100%;width:0;background:var(--or);transition:width .4s}
 #job .bar.ind i{width:30%;animation:ind 1.2s infinite linear}
+#tr_bar{height:8px;background:#333;border-radius:4px;overflow:hidden}
+#tr_bar i{display:block;height:100%;width:0;background:var(--or);transition:width .4s}
+#tr_bar.ind i{width:30%;animation:ind 1.2s infinite linear}
 @keyframes ind{0%{margin-left:-30%}100%{margin-left:100%}}
 #job .t{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px;color:var(--lbl)}
 #job .t span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -9569,7 +9628,7 @@ input[type=range]{width:100%}
 
 PHONE_JS = r'''
 (function(){
-var BASE="",KEY="",RESET=null,INFO=null,S={},LORAS=[],JOB=null,RESULTS=[],PICK={edit:null,video:null,up:null,vup:null},OFF=0;
+var BASE="",KEY="",RESET=null,INFO=null,S={},LORAS=[],JOB=null,RESULTS=[],PICK={edit:null,video:null,up:null,vup:null,rf:null},OFF=0;
 var EN={ph_tab_gen:"🖼 Generate",ph_tab_edit:"✏️ Edit",ph_tab_video:"🎬 Video",ph_tab_up:"⬆️ Upscale",ph_tab_res:"📁 Results",
 ph_pick:"📷 From gallery",ph_last:"↩ Last result",ph_pro_only:"This part is in AI Local Image Studio PRO.",ph_get_pro:"Get PRO (one-time purchase)",
 ph_offline:"The PC cannot be reached. Is it on, and is phone access enabled?",ph_busy:"The PC is busy with another job — waiting…",
@@ -9609,7 +9668,7 @@ function imgPicker(key){return picker(key,"image/*",function(f){toast(L("ph_send
 el("button",{cls:"btn",onclick:function(){var r=RESULTS.filter(function(x){return x.kind==="image";})[0];if(!r){toast(L("ph_no_results"));return;}blobToB64(r.blob).then(function(b){setPick(key,{b64:b,url:r.url,blob:r.blob});});}},L("ph_last")));}
 function saveForm(name,ids){var o={};ids.forEach(function(i){var e=$(i);if(!e)return;o[i]=e.type==="checkbox"?e.checked:e.value;});store.set("f_"+name,o);}
 function loadForm(name,ids){var o=store.get("f_"+name,{});ids.forEach(function(i){var e=$(i);if(!e||!(i in o))return;if(e.type==="checkbox")e.checked=!!o[i];else{var v=o[i];if(e.tagName==="SELECT"&&![].some.call(e.options,function(x){return x.value===String(v)&&!x.disabled;}))return;e.value=v;}});}
-var GEN_IDS=["g_text","g_llm","g_aspect","g_orient","g_res","g_count","g_model","g_quality","g_creat","g_neg"];
+var GEN_IDS=["g_text","g_llm","g_det","g_aspect","g_orient","g_res","g_count","g_model","g_quality","g_creat","g_neg"];
 function buildGen(sec){
 var m0=INFO.default_model;
 var tx=el("textarea",{id:"g_text",placeholder:"…"});
@@ -9626,7 +9685,8 @@ var lb=el("button",{cls:"btn",id:"g_lora_b",onclick:function(){var b=$("g_loras"
 var lbox=el("div",{id:"g_loras",style:"display:none;margin-top:6px"});
 var neg=el("textarea",{id:"g_neg",placeholder:"…"});var nh=el("div",{cls:"hint",id:"g_neg_h"});
 var go=el("button",{cls:"big",id:"g_go",onclick:doGen},L("btn_start"));
-sec.appendChild(card(L("sec1"),tx,llm));
+var det=chk("g_det",L("use_detailer"),false);
+sec.appendChild(card(L("sec1"),tx,llm,det));
 sec.appendChild(card(L("sec3"),row(L("lbl_aspect"),asp),row(L("lbl_orient"),ori),row(L("lbl_res"),res),row(L("lbl_count"),cnt)));
 sec.appendChild(card(L("sec4"),row(L("lbl_image_model"),mdl),row(L("adv_quality"),q),crw,el("div",{cls:"btns",style:"margin-top:8px"},lb),lbox));
 sec.appendChild(card(L("sec5"),neg,nh));
@@ -9646,7 +9706,7 @@ c.addEventListener("change",upd);w.addEventListener("change",upd);
 box.appendChild(el("div",{cls:"lora"},c,el("div",{cls:"n"},x.name,x.trigger?el("div",{cls:"sub"},x.trigger):null),w));});
 function cntL(){var n=list.filter(function(x){return(sel[x.sha1]||{}).on;}).length;$("g_lora_b").textContent=L("ph_lora")+(n?" ("+n+")":"");}cntL();}
 function genBody(){var m=model(),sel=store.get("loras",{});var loras=LORAS.filter(function(x){var c=(x.compat||{})[m.key];return c&&c!=="no"&&(sel[x.sha1]||{}).on;}).map(function(x){return{sha1:x.sha1,name:x.name,weight:sel[x.sha1].w};});
-return{phone:true,prompt:$("g_text").value.trim(),negative:m.neg?$("g_neg").value.trim():"",model:m.key,aspect:$("g_aspect").value,orient:$("g_orient").value,res:$("g_res").value,quality:$("g_quality").value,count:+$("g_count").value,use_llm:$("g_llm").checked,creativity:+$("g_creat").value,seed:-1,loras:loras};}
+return{phone:true,prompt:$("g_text").value.trim(),negative:m.neg?$("g_neg").value.trim():"",model:m.key,aspect:$("g_aspect").value,orient:$("g_orient").value,res:$("g_res").value,quality:$("g_quality").value,count:+$("g_count").value,use_llm:$("g_llm").checked,detailer:$("g_det").checked,creativity:+$("g_creat").value,seed:-1,loras:loras};}
 function doGen(){var b=genBody();if(!b.prompt){toast(L("ph_need_text"));return;}saveForm("gen",GEN_IDS);runJob(function(){return jpost("/api/jobs",b);},"gen");}
 var ED_IDS=["e_text","e_engine","e_strength","e_count","e_llm","e_region","e_skin"];
 function buildEdit(sec){var f=INFO.features||{};if(!f.edit){sec.appendChild(proLock());return;}
@@ -9657,8 +9717,16 @@ sec.appendChild(card(L("ed_sec_image"),imgPicker("edit")));
 sec.appendChild(card(L("ed_sec_prompt"),el("textarea",{id:"e_text",placeholder:L("ed_examples")}),chk("e_llm",L("ed_use_llm"),INFO.llm&&INFO.llm.ok),chk("e_region",L("ed_auto_region"),true),chk("e_skin",L("ed_keep_skin"),true)));
 sec.appendChild(card(null,row(L("ed_engine"),eng),row(L("ed_strength"),st),row(L("ed_count"),cnt)));
 sec.appendChild(el("button",{cls:"big",onclick:doEdit},L("ed_btn_edit")));
+if(f.expand){var dirs=el("div",{cls:"btns"},[["l","ed_ph_left"],["r","ed_ph_right"],["t","ed_ph_top"],["b","ed_ph_bottom"]].map(function(d){return chk("x_"+d[0],L(d[1]),d[0]==="r");}));
+var am=el("select",{id:"x_amt"});opt(am,[["0.1","10%"],["0.25","25%"],["0.5","50%"],["0.75","75%"],["1","100%"]],"0.25");
+sec.appendChild(card(L("ed_ph_exp_title"),el("div",{cls:"hint"},L("ed_ph_exp_hint")),row(L("ed_ph_exp_dirs"),dirs),row(L("ed_ph_exp_amount"),am),el("button",{cls:"big",onclick:doExpand},L("ed_ph_exp_btn"))));}
 if(!(INFO.llm&&INFO.llm.ok))$("e_llm").disabled=true;
 loadForm("edit",ED_IDS);ED_IDS.forEach(function(i){var e=$(i);if(e)e.addEventListener("change",function(){saveForm("edit",ED_IDS);});});}
+function doExpand(){var p=PICK.edit;if(!p){toast(L("ph_need_image"));return;}var eng=$("e_engine").value;if(!eng){toast(L("ph_none_installed"),true);return;}
+var e=((INFO.edit||{}).engines||[]).filter(function(x){return x.key===eng;})[0]||{};if(e.expand===false){toast(L("ph_none_installed"),true);return;}
+var d=["l","r","t","b"].filter(function(k){var c=$("x_"+k);return c&&c.checked;});if(!d.length){toast(L("ed_ph_exp_dirs"),true);return;}
+var b={_kind:"expand",_input_png:p.b64,text:$("e_text").value.trim(),engine:eng,dirs:d,amount:parseFloat($("x_amt").value)||0.25,use_llm:$("e_llm").checked};
+runJob(function(){return jpost("/api/op",b);},"expand");}
 function doEdit(){var p=PICK.edit;if(!p){toast(L("ph_need_image"));return;}var t=$("e_text").value.trim();if(!t){toast(L("ph_need_text"));return;}if(!$("e_engine").value){toast(L("ph_none_installed"),true);return;}saveForm("edit",ED_IDS);
 var b={_kind:"edit",_input_png:p.b64,text:t,engine:$("e_engine").value,strength:$("e_strength").value,count:+$("e_count").value,use_llm:$("e_llm").checked,auto_region:$("e_region").checked,keep_skin:$("e_skin").checked};
 runJob(function(){return jpost("/api/op",b);},"edit");}
@@ -9680,7 +9748,15 @@ loadForm("video",VD_IDS);VD_IDS.forEach(function(i){var e=$(i);if(e)e.addEventLi
 function doVideo(){var p=PICK.video;if(!p){toast(L("ph_need_image"));return;}var t=$("v_text").value.trim();if(!t){toast(L("ph_need_text"));return;}if(!$("v_model").value){toast(L("ph_none_installed"),true);return;}saveForm("video",VD_IDS);
 var b={_kind:"video",_input_png:p.b64,text:t,model:$("v_model").value,seconds:+$("v_sec").value,quality:$("v_quality").value,res:$("v_res").value,motion:$("v_motion").value,use_llm:$("v_llm").checked,memory:$("v_mem").checked,up_after:$("v_up").value};
 runJob(function(){return jpost("/api/op",b);},"video");}
-function buildUp(sec){var f=INFO.features||{};
+function buildRefine(sec){var f=INFO.features||{},R=INFO.refine||{};if(!f.refine)return;
+var md=el("select",{id:"r_model"});opt(md,(R.models||[]).map(function(m){return[m.key,m.name];}),R.default);
+var st=el("select",{id:"r_str"});opt(st,[["low",L("rf_ph_low")],["mid",L("rf_ph_mid")],["high",L("rf_ph_high")]],"mid");
+var c=card(L("rf_ph_title"),el("div",{cls:"hint"},L("rf_ph_hint")),imgPicker("rf"),el("div",{cls:"btns"},chk("r_face",L("rf_ph_face"),true),chk("r_hand",L("rf_ph_hand"),false)),row(L("rf_ph_strength"),st),row(L("rf_ph_model"),md),el("button",{cls:"big",onclick:doRefine},L("rf_ph_btn")));
+if(!(R.models||[]).length)c.appendChild(el("div",{cls:"hint warn"},L("ph_none_installed")));sec.appendChild(c);}
+function doRefine(){var p=PICK.rf;if(!p){toast(L("ph_need_image"));return;}var k=[];if($("r_face").checked)k.push("face");if($("r_hand").checked)k.push("hand");if(!k.length){toast(L("rf_ph_kind"),true);return;}
+if(!$("r_model").value){toast(L("ph_none_installed"),true);return;}
+runJob(function(){return jpost("/api/op",{_kind:"refine",_input_png:p.b64,kinds:k,strength:$("r_str").value,model:$("r_model").value});},"refine");}
+function buildUp(sec){var f=INFO.features||{};buildRefine(sec);
 var c1=card(L("ph_img_up"),imgPicker("up"),el("button",{cls:"big",onclick:doUpImg},L("btn_upscale")));if(!f.upscale){c1.appendChild(el("div",{cls:"hint warn"},L("ph_none_installed")));}
 sec.appendChild(c1);
 if(!f.vupscale){var c=card(L("ph_video_up"));c.appendChild(proLock());sec.appendChild(c);return;}
@@ -9692,6 +9768,58 @@ sec.appendChild(card(L("ph_video_up"),vp,row(L("ph_up_scale"),s),row(L("ph_up_ki
 function doUpImg(){var p=PICK.up;if(!p){toast(L("ph_need_image"));return;}runJob(function(){return jpost("/api/op",{_kind:"upscale",_input_png:p.b64,meta:{}});},"up");}
 function doUpVid(){var p=PICK.vup;if(!p){toast(L("ph_need_image"));return;}if(!$("u_kind").value){toast(L("ph_none_installed"),true);return;}var b={_kind:"vupscale",scale:+$("u_scale").value,kind:$("u_kind").value};if(p.last)b.use_last=true;else{b._input_video=p.b64;b.name=p.name||"video.mp4";}
 runJob(function(){return jpost("/api/op",b);},"vup");}
+var TR={ds:null,h:null,ss:null,url:null,up:false};
+function fmtT(sec){sec=Math.max(0,Math.round(sec||0));var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;return(h?h+":"+(m<10?"0":"")+m:m)+":"+(x<10?"0":"")+x;}
+function buildTrain(sec){var f=INFO.features||{};if(!f.train){sec.appendChild(card(null,el("div",{cls:"hint"},L("ph_none_installed"))));return;}
+sec.appendChild(el("div",{id:"tr_box"},el("div",{cls:"hint"},"…")));loadTrain();}
+function loadTrain(sel){return jget("/api/datasets").then(function(d){TR.ds=d;if(sel!=null)store.set("tr_set",sel);renderTrain();}).catch(function(e){toast(L("ph_err",0,{e:e.message}),true);});}
+function curSet(){var d=TR.ds||{datasets:[]},v=($("tr_set")||{}).value;return d.datasets.filter(function(x){return x.slug===v;})[0]||null;}
+function renderTrain(){var d=TR.ds,box=$("tr_box");if(!box||!d)return;box.innerHTML="";
+var items=d.datasets.map(function(x){return[x.slug,x.name+" ("+x.count+")"];});items.push(["",L("ph_tr_new")]);
+var sel=el("select",{id:"tr_set"});opt(sel,items,store.get("tr_set",d.datasets.length?d.datasets[0].slug:""));
+var nm=el("input",{type:"text",id:"tr_name",placeholder:L("ph_tr_name")});
+var lr=el("select",{id:"tr_learn"});opt(lr,d.learn||[],store.get("tr_learn","style"));
+var nw=el("div",{id:"tr_neww"},row(L("ph_tr_name"),nm),row(L("ph_tr_learn"),lr));
+var cnt=el("div",{cls:"hint",id:"tr_cnt"});var upi=el("div",{cls:"hint",id:"tr_upinfo"},TR.msg||"");
+var inp=el("input",{type:"file",accept:"image/*,video/*",multiple:"",style:"display:none"});
+inp.addEventListener("change",function(){var fs=[].slice.call(inp.files||[]);inp.value="";if(fs.length)uploadFiles(fs);});
+var add=el("button",{cls:"big",id:"tr_add",onclick:function(){if(!sel.value&&!nm.value.trim()){toast(L("ph_tr_name"),true);nm.focus();return;}inp.click();}},L("ph_tr_add"));
+box.appendChild(card(L("ph_tr_sec_data"),row(L("ph_tr_set"),sel),nw,cnt,add,inp,upi));
+var bs=el("select",{id:"tr_base"});opt(bs,(d.bases||[]).map(function(b){return[b.key,b.name+(b.installed?"":" — "+L("ph_tr_need_dl"))+(b.slow?" · "+L("ph_tr_slow"):""),!b.ready];}),store.get("tr_base",d.base));
+var mn=el("input",{type:"number",id:"tr_min",min:"5",step:"5",value:String(store.get("tr_min",d.minutes||60))});
+var cons=chk("tr_consent",L("ph_tr_consent"),false);
+var go=el("button",{cls:"big",id:"tr_go",onclick:startTrain},L("ph_tr_start"));
+box.appendChild(card(L("ph_tr_sec_train"),row(L("ph_tr_base"),bs),row(L("ph_tr_minutes"),mn),cons,go));
+var stx=el("div",{id:"tr_state",cls:"hint"},L("ph_tr_idle"));var bar=el("div",{cls:"bar",id:"tr_bar",style:"margin-top:8px"},el("i"));
+var im=el("img",{cls:"prev",id:"tr_img"});var cap=el("div",{cls:"hint",id:"tr_cap"});
+var stop=el("button",{cls:"btn",id:"tr_stop",style:"margin-top:8px;display:none",onclick:function(){api("/api/train/stop",{method:"POST",body:"{}"}).catch(function(){});}},L("ph_tr_stop"));
+box.appendChild(card(L("ph_tr_sec_state"),stx,bar,stop,im,cap));
+function sync(){var c=curSet();nw.style.display=sel.value?"none":"block";store.set("tr_set",sel.value);
+cnt.textContent=c?L("ph_tr_count",0,{n:c.count}):"";var lk=c?c.learn:lr.value;cons.style.display=lk==="face"?"flex":"none";
+go.disabled=!c||!c.count||TR.up;}
+sel.addEventListener("change",sync);lr.addEventListener("change",function(){store.set("tr_learn",lr.value);sync();});
+bs.addEventListener("change",function(){store.set("tr_base",bs.value);});mn.addEventListener("change",function(){store.set("tr_min",+mn.value||60);});
+sync();if(TR.url){im.src=TR.url;im.className="prev on";}
+if(!TR.h){TR.h=setInterval(trainPoll,3000);}trainPoll();}
+function uploadFiles(fs){var mx=(TR.ds&&TR.ds.max_upload_mb)||70,i=0,ok=0,fail=0;TR.up=true;$("tr_go").disabled=true;$("tr_add").disabled=true;
+function next(){if(i>=fs.length){TR.up=false;$("tr_add").disabled=false;TR.msg=L("ph_tr_uploaded",0,{n:ok,c:TR.last||0})+(fail?" · "+L("ph_tr_upfail",0,{n:fail}):"");$("tr_upinfo").textContent=TR.msg;loadTrain(store.get("tr_set",""));return;}
+var f=fs[i++];$("tr_upinfo").textContent=L("ph_tr_uploading",0,{i:i,n:fs.length});
+var isV=(f.type||"").indexOf("video")===0;var prep=isV?(f.size>mx*1048576?Promise.reject(new Error(L("ph_too_big",0,{mb:mx}))):Promise.resolve({blob:f,name:f.name})):prepImage(f,2048).then(function(v){return{blob:v.blob,name:(f.name||"photo").replace(/\.[^.]+$/,"")+".jpg"};});
+prep.then(function(p){var sel=$("tr_set");var q="?slug="+encodeURIComponent(sel.value)+"&name="+encodeURIComponent(($("tr_name")||{}).value||"")+"&learn="+encodeURIComponent(($("tr_learn")||{}).value||"style")+"&fname="+encodeURIComponent(p.name);
+return fetch(BASE+"/api/datasets/upload"+q,{method:"POST",headers:{"Authorization":"Bearer "+KEY,"Content-Type":"application/octet-stream"},body:p.blob}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||r.status);return j;});});})
+.then(function(j){ok+=j.added>0?1:0;TR.last=j.count;var sel=$("tr_set");if(sel.value!==j.slug){store.set("tr_set",j.slug);if(![].some.call(sel.options,function(o){return o.value===j.slug;}))sel.appendChild(el("option",{value:j.slug},j.slug));sel.value=j.slug;$("tr_neww").style.display="none";}next();})
+.catch(function(e){fail++;toast(L("ph_err",0,{e:e.message||e}),true);next();});}
+next();}
+function startTrain(){var c=curSet();if(!c)return;if(!$("tr_base").value){toast(L("ph_tr_need_dl"),true);return;}var b={slug:c.slug,base:$("tr_base").value,minutes:+$("tr_min").value||60,consent:$("tr_consent").checked};
+$("tr_go").disabled=true;jpost("/api/train",b).then(function(){toast(L("ph_tr_started"));trainPoll();}).catch(function(e){toast(L("ph_err",0,{e:e.message}),true);$("tr_go").disabled=false;});}
+function trainPoll(){if(!$("tr_state"))return;if(document.hidden)return;jget("/api/train").then(function(st){var stx=$("tr_state"),bar=$("tr_bar"),stop=$("tr_stop"),go=$("tr_go");if(!stx)return;
+if(st.on){stx.textContent=L("ph_tr_running",0,{steps:st.steps||0,time:fmtT(st.elapsed)})+(st.tag?" · "+st.tag:"");stop.style.display="inline-block";
+if(st.frac==null){bar.className="bar ind";}else{bar.className="bar";bar.querySelector("i").style.width=Math.round(st.frac*100)+"%";}go.disabled=true;}
+else{stop.style.display="none";bar.className="bar";bar.querySelector("i").style.width=st.result?"100%":"0%";var r=st.result;
+stx.textContent=r?(r.stopped?L("ph_tr_stopped_saved",0,{name:r.name,steps:r.steps}):L("ph_tr_done",0,{name:r.name,steps:r.steps})):(st.ok===false?L("ph_tr_failed"):L("ph_tr_idle"));
+var c=curSet();go.disabled=!c||!c.count||TR.up||st.busy;}
+if(st.has_sample&&st.sample_steps!==TR.ss){var want=st.sample_steps;api("/api/train/sample").then(function(r){return r.blob();}).then(function(b){if(TR.url)URL.revokeObjectURL(TR.url);TR.url=URL.createObjectURL(b);TR.ss=want;var im=$("tr_img");if(im){im.src=TR.url;im.className="prev on";$("tr_cap").textContent=L("ph_tr_sample",0,{s:want});}}).catch(function(){});}
+}).catch(function(){});}
 function addResult(r){RESULTS.unshift(r);renderRes();}
 function renderRes(){var sec=$("s_res");sec.innerHTML="";if(!RESULTS.length){sec.appendChild(el("div",{cls:"empty"},L("ph_no_results")));return;}
 var g=el("div",{cls:"grid"});RESULTS.forEach(function(r){var m=r.kind==="video"?el("video",{src:r.url,muted:"",playsinline:"",preload:"metadata"}):el("img",{src:r.url,loading:"lazy"});
@@ -9703,9 +9831,10 @@ if(navigator.share)a.appendChild(el("button",{cls:"btn",onclick:function(){share
 if(r.kind==="image"){var f=INFO.features||{};
 if(f.edit)a.appendChild(el("button",{cls:"btn",onclick:function(){useIn("edit",r);}},L("ph_to_edit")));
 if(f.video)a.appendChild(el("button",{cls:"btn",onclick:function(){useIn("video",r);}},L("ph_to_video")));
-a.appendChild(el("button",{cls:"btn",onclick:function(){useIn("up",r);}},L("ph_to_up")));}
+a.appendChild(el("button",{cls:"btn",onclick:function(){useIn("up",r);}},L("ph_to_up")));
+if(f.refine)a.appendChild(el("button",{cls:"btn",onclick:function(){useIn("rf",r);}},"🙂"));}
 a.appendChild(el("button",{cls:"btn",onclick:function(){v.className="";m.innerHTML="";}},L("ph_close")));v.className="on";}
-function useIn(tab,r){blobToB64(r.blob).then(function(b){setPick(tab,{b64:b,url:r.url,blob:r.blob});$("viewer").className="";show(tab==="up"?"up":tab);});}
+function useIn(tab,r){blobToB64(r.blob).then(function(b){setPick(tab,{b64:b,url:r.url,blob:r.blob});$("viewer").className="";show(tab==="up"||tab==="rf"?"up":tab);});}
 function save(r){var a=el("a",{href:r.url,download:r.name});document.body.appendChild(a);a.click();a.remove();}
 function share(r){try{var f=new File([r.blob],r.name,{type:r.blob.type});if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(function(){});else save(r);}catch(e){save(r);}}
 function jobUI(on,pct,text,log){var j=$("job");j.className=on?"on":"";if(!on)return;var bar=j.querySelector(".bar");if(pct==null){bar.className="bar ind";}else{bar.className="bar";bar.querySelector("i").style.width=Math.max(0,Math.min(100,pct))+"%";}
@@ -9731,11 +9860,11 @@ var hd=el("header",{},el("b",{},"AI Local Image Studio"),el("span",{cls:"ver"},"
 el("button",{cls:"ib",onclick:function(){var o=$("menu");o.style.display=o.style.display==="block"?"none":"block";}},"⋮"));
 var menu=el("div",{id:"menu",cls:"card",style:"display:none;position:fixed;right:8px;top:56px;z-index:8;min-width:200px"},
 el("div",{cls:"btns",style:"flex-direction:column"},el("button",{cls:"btn",onclick:function(){location.reload();}},L("ph_reload")),el("button",{cls:"btn",onclick:function(){if(RESET)RESET();}},L("ph_change_key"))));
-var tabs=[["gen",L("ph_tab_gen")],["edit",L("ph_tab_edit")],["video",L("ph_tab_video")],["up",L("ph_tab_up")],["res",L("ph_tab_res")]];
+var tabs=[["gen",L("ph_tab_gen")],["edit",L("ph_tab_edit")],["video",L("ph_tab_video")],["up",L("ph_tab_up")],["train",L("ph_tab_train")],["res",L("ph_tab_res")]];
 var nav=el("nav",{});tabs.forEach(function(t){nav.appendChild(el("button",{"data-t":t[0],onclick:function(){show(t[0]);}},t[1]));});
 root.appendChild(hd);root.appendChild(menu);root.appendChild(nav);
 tabs.forEach(function(t){root.appendChild(el("section",{id:"s_"+t[0]}));});
-buildGen($("s_gen"));buildEdit($("s_edit"));buildVideo($("s_video"));buildUp($("s_up"));renderRes();
+buildGen($("s_gen"));buildEdit($("s_edit"));buildVideo($("s_video"));buildUp($("s_up"));buildTrain($("s_train"));renderRes();
 var job=el("div",{id:"job"},el("div",{cls:"bar"},el("i")),el("div",{cls:"t"},el("span"),el("button",{cls:"btn",onclick:stopJob},L("btn_stop"))),el("div",{cls:"log"}));
 document.body.appendChild(job);document.body.appendChild(el("div",{id:"viewer"},el("div",{cls:"m"}),el("div",{cls:"a"})));document.body.appendChild(el("div",{id:"toast"}));
 show(store.get("tab","gen"));}

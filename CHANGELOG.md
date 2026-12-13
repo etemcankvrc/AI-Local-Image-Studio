@@ -6,6 +6,35 @@ a one-time purchase, no subscription — adds separate advanced tools: image→v
 editor/retouch tool, a batch upscaler, the judge for self-learning, and **Dataset Studio** —
 at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 2.1.0
+
+- **Phone: two more tools.** Generate has a 🙂 face-fix tick (overrides the PC setting for that request). The
+  Upscale tab has a face & hand fix card: pick a picture, choose faces / hands / both and the strength; the PC finds
+  them by itself and redraws them. Results also get a 🙂 button to send them straight there.
+- Code: leftover technical comment markers removed.
+- Version 2.1.0.
+
+## 2.0.9
+
+- **Phone: training data and LoRA training.** A new 🎓 Train tab on the phone: pick photos and videos from the
+  phone's gallery and send them into a dataset on the PC (a new one is created by name, later photos are added to it;
+  photos are sent at up to 2048 px, duplicates are skipped). Then pick the base model and the training time and start
+  LoRA training on the PC from the phone. The phone shows steps, elapsed time, progress and the latest sample, and can
+  stop the training (the latest state is saved). If something is missing on the PC, the phone lists what to download
+  there first; face datasets need the consent tick. No dialog pops up on the PC for phone requests.
+- **Fix: starting SD 1.5 training when SD 1.5 was not downloaded yet crashed** before the download question appeared.
+- Version 2.0.9.
+
+## 2.0.4
+
+- **New model manager.** The download row in the main window is now one button that opens a model manager: engine,
+  image generators, LLM (text) and VLM (image analysis) each in their own tab, with installed state, size, license,
+  fit for your PC and purpose; download, delete, stop and progress in the same window.
+- **More models to download:** Qwen3-VL 2B / 4B / 8B / 30B-A3B, Qwen2.5-VL 7B (Apache-2.0), Gemma 3 4B / 12B (Gemma
+  Terms) and Qwen3 14B (Apache-2.0). Models already in Ollama that are not on the list are shown too, so they can be
+  deleted from here.
+- Version 2.0.4.
+
 ## 2.0.1
 
 - **Face & Hand Refine Studio fixes.** The quick face fix no longer skips normal-sized faces on 1024 px pictures (the

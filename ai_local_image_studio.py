@@ -2,6 +2,7 @@
 import os
 import sys
 import json
+import re
 import time
 import random
 import shutil
@@ -15,7 +16,7 @@ import importlib
 import importlib.util
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.1.0"
 
 
 def _app_dir():
@@ -60,14 +61,14 @@ SCRIPT_PATH = sys.executable if getattr(sys, "frozen", False) else os.path.abspa
 if APP_DIR not in sys.path:
     sys.path.insert(0, APP_DIR)
 
-import tkinter as tk                              # noqa: E402
-from tkinter import ttk, filedialog, messagebox, simpledialog  # noqa: E402
-import tkinter.font as tkfont                     # noqa: E402
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox, simpledialog
+import tkinter.font as tkfont
 
-import ails_core as core                          # noqa: E402
-import ails_refine                                # noqa: E402
+import ails_core as core
+import ails_refine
 try:
-    import ails_phone                             # noqa: E402
+    import ails_phone
 except ImportError:
     ails_phone = core
 
@@ -256,6 +257,71 @@ EN = {
     "kind_engine": "Engine",
     "kind_image": "Image",
     "kind_llm": "LLM",
+    "ph_tab_train": "🎓 Train",
+    "ph_tr_sec_data": "Training pictures",
+    "ph_tr_sec_train": "Start LoRA training on the PC",
+    "ph_tr_sec_state": "Training status",
+    "ph_tr_set": "Dataset:",
+    "ph_tr_new": "＋ New dataset",
+    "ph_tr_name": "Name of the new dataset",
+    "ph_tr_learn": "What it learns:",
+    "ph_tr_add": "📷 Add photos / videos",
+    "ph_tr_uploading": "Sending {i}/{n}…",
+    "ph_tr_uploaded": "{n} added · the dataset now has {c} pictures",
+    "ph_tr_upfail": "{n} failed",
+    "ph_tr_count": "{n} pictures in this dataset",
+    "ph_tr_base": "Base model:",
+    "ph_tr_minutes": "Training time (minutes):",
+    "ph_tr_consent": "This is my own face, or the person agreed to it",
+    "ph_tr_start": "▶ Start training on the PC",
+    "ph_tr_stop": "⏹ Stop training (saves the latest state)",
+    "ph_tr_started": "Training started on the PC.",
+    "ph_tr_idle": "No training running.",
+    "ph_tr_running": "Training: {steps} steps · {time}",
+    "ph_tr_done": "Finished: {name} · {steps} steps",
+    "ph_tr_stopped_saved": "Stopped and saved: {name} · {steps} steps",
+    "ph_tr_failed": "Training ended with an error — see the log on the PC.",
+    "ph_tr_sample": "Latest sample (step {s})",
+    "ph_tr_slow": "slow on this PC",
+    "ph_tr_need_dl": "download it on the PC first",
+    "ph_tr_need_consent": "Face training needs consent: tick “This is my own face, or the person agreed to it”.",
+    "ph_tr_missing": "Missing on the PC: {items} — download it on the PC first.",
+    "ph_tr_busy": "The PC is busy with another job — try again when it ends.",
+    "ph_tr_badfile": "Not a picture or video: {name}",
+    "ph_tr_noname": "Give the new dataset a name first.",
+    "ph_tr_novideo": "Videos need OpenCV on the PC — add a video once on the PC, then try again.",
+    "ph_tr_noset": "Dataset not found on the PC.",
+    "ph_tr_empty": "This dataset has no pictures yet.",
+    "btn_models": "📦 Model manager — download & delete",
+    "kind_vlm": "VLM",
+    "mp_title": "Model manager",
+    "mp_hint": "Every downloadable part of the program in one place, sorted by what it does. Select a row and press Download (or double-click); ✔ = installed. LLM and VLM models are downloaded through Ollama.",
+    "mp_col_st": "✔",
+    "mp_col_name": "Name",
+    "mp_col_size": "Size",
+    "mp_col_lic": "License",
+    "mp_col_fit": "Your PC",
+    "mp_col_desc": "What it does",
+    "mp_tab_engine": "⚙ Engine",
+    "mp_tab_img": "🖼 Image",
+    "mp_tab_llm": "🧠 LLM (text)",
+    "mp_tab_vlm": "👁 VLM (image analysis)",
+    "mp_tab_up": "🔍 Upscale",
+    "mp_tab_edit": "✏️ Editor",
+    "mp_tab_fix": "🙂 Face/hand, captions",
+    "mp_tab_vid": "🎬 Video",
+    "mp_stop": "⏹ Stop",
+    "mp_close": "Close",
+    "mp_refresh": "🔄 Refresh",
+    "mp_other_ollama": "Installed in Ollama (not from this list)",
+    "desc_qwen3_14b": "🧠 Strongest prompt helper — needs ~11 GB VRAM",
+    "desc_vlm_qwen3vl_2b": "👁 Small & fast image reader — weak PCs",
+    "desc_vlm_qwen3vl_4b": "👁 Recommended — dataset curator & captions",
+    "desc_vlm_qwen3vl_8b": "👁 More accurate image analysis — 8 GB+ VRAM",
+    "desc_vlm_qwen3vl_30b": "👁 Top quality (MoE) — 24 GB VRAM or lots of RAM",
+    "desc_vlm_qwen25vl_7b": "👁 Previous Qwen vision model — alternative",
+    "desc_vlm_gemma3_4b": "👁 Google Gemma 3 — alternative image reader",
+    "desc_vlm_gemma3_12b": "👁 Google Gemma 3 12B — detailed analysis",
     "kind_upscale": "Upscale",
     "engine_name": "Image engine (PyTorch + diffusers)",
     "engine_size": "{dl} download, {disk} on disk",
@@ -1287,7 +1353,7 @@ class TaskWindow:
         def work():
             try:
                 self.result = ("ok", fn(self))
-            except BaseException as e:  # noqa
+            except BaseException as e:
                 self.result = ("err", e)
             self.q.put(("done", None))
 
@@ -1315,7 +1381,7 @@ def open_folder(path):
     try:
         os.makedirs(path, exist_ok=True)
         if IS_WIN:
-            os.startfile(path)  # noqa
+            os.startfile(path)
         elif sys.platform == "darwin":
             subprocess.Popen(["open", path])
         else:
@@ -1337,7 +1403,7 @@ def license_groups():
             free[lic].append(name)
     for m in core.IMAGE_MODELS:
         add(m["name"], m["license"])
-    for m in core.LLM_MODELS:
+    for m in core.LLM_MODELS + core.VLM_MODELS:
         add(m["name"] + " (Ollama)", m["license"])
     for sp in core.TRAIN_SPECS.values():
         if sp.get("base_name"):
@@ -1629,7 +1695,7 @@ def _prepare_runtime(paths, choice=None, force_new=False):
                     new_env = True
                 except core.AbortedError:
                     raise
-                except Exception as e:  # noqa
+                except Exception as e:
                     core.setup_log(paths, "portable python failed:\n" + traceback.format_exc())
                     if not _can_use_system():
                         raise
@@ -1641,7 +1707,7 @@ def _prepare_runtime(paths, choice=None, force_new=False):
             core.check_space(paths.root, 0.5)
             try:
                 core.create_venv(paths, w.log, python_exe=py)
-            except Exception:  # noqa
+            except Exception:
                 if not py or not os.path.exists(core.uv_exe_path(paths)):
                     raise
                 core.setup_log(paths, "python -m venv failed with the program's own Python — trying 'uv venv':\n" +
@@ -1792,6 +1858,9 @@ def set_dark(rt, fonts):
     s.configure("Treeview", background=FRM, fieldbackground=FRM, foreground=TXT, font=fonts.n9, rowheight=rh)
     s.configure("Treeview.Heading", background=BTN, foreground=TXT, font=fonts.b9)
     s.map("Treeview", background=[("selected", "#0d47a1")], foreground=[("selected", "white")])
+    s.configure("TNotebook", background=BG, borderwidth=0)
+    s.configure("TNotebook.Tab", background=BTN, foreground=TXT, font=fonts.n9, padding=(8, 4))
+    s.map("TNotebook.Tab", background=[("selected", "#0d47a1")], foreground=[("selected", "white")])
     rt.configure(bg=BG)
 
 
@@ -2676,11 +2745,23 @@ class StyleStudioWindow:
                 return
         self._start(data, slug)
 
-    def _start(self, data, slug):
+    def _start(self, data, slug, remote=None):
         mode = self.v2["mode"]
+
+        def say(txt, ask=False):
+            if remote is not None:
+                remote["error"] = txt
+                return False
+            if ask:
+                return messagebox.askyesno(APP_NAME, txt, parent=self.w)
+            messagebox.showinfo(APP_NAME, txt, parent=self.w)
+            return False
         learn = (data or {}).get("learn")
         need_cap = (mode == "light" or (mode == "deep" and learn != "face")) and self._need_captioner(slug)
-        if need_cap and not self.app.captioner_ok(parent=self.w):
+        if need_cap and remote is not None and core.engine_status(self.paths) and not os.path.isdir(
+                os.path.join(self.paths.site_packages(), "transformers", "models", "florence2")):
+            need_cap = False
+        elif need_cap and remote is None and not self.app.captioner_ok(parent=self.w):
             need_cap = False
         train = mode in ("deep", "self")
         base = self.v_base.get() if (mode in ("deep", "self") and self.v_base.get() in core.TRAIN_BASES) else "sd15"
@@ -2695,10 +2776,14 @@ class StyleStudioWindow:
             else:
                 txt = t("v2_base_vram_q", name=core.IMAGE_MODEL_BY_KEY[base]["name"], need=core.SWAP_MIN_VRAM,
                         have=hw.vram_gb if hw.cuda_usable else 0.0)
-            messagebox.showinfo(APP_NAME, txt, parent=self.w)
+            say(txt)
             return
         if mode == "deep" and learn == "face" and not data.get("face_ok"):
-            if not messagebox.askyesno(APP_NAME, t("v2_face_consent_q"), parent=self.w):
+            if remote is not None:
+                if not remote.get("consent"):
+                    say(t("ph_tr_need_consent"))
+                    return
+            elif not messagebox.askyesno(APP_NAME, t("v2_face_consent_q"), parent=self.w):
                 return
             data["face_ok"] = True
             core.save_dataset(self.paths, slug, data)
@@ -2706,8 +2791,10 @@ class StyleStudioWindow:
         need_det = hide or (mode == "deep" and learn == "face")
         plan = self.app._plan(engine=True, model=core.IMAGE_MODEL_BY_KEY[base] if train else None,
                               peft=train, captioner=need_cap, detailer=need_det,
-                              train_base=base if mode in ("deep", "self") else None)
+                              train_base=base if mode in ("deep", "self") else None, quiet=remote is not None)
         if plan is None:
+            if remote is not None:
+                say(t("ph_tr_missing", items=", ".join(self.app.plan_missing) or "?"))
             return
         opts = {"minutes": self.v2["minutes"] if self.v2["duration"] == "minutes" else None,
                 "checkpoint": self.v2["checkpoint"], "sample": self.v2["sample_each"], "judge": self.v2["auto_judge"],
@@ -2715,8 +2802,14 @@ class StyleStudioWindow:
                 "llm": (self.app.v_llm_host.get(), self.app.v_llm.get()), "outdir": self.app.v_outdir.get(),
                 "hide_faces": hide, "need_detector": need_det, "base": base, "autocap": bool(self.v_autocap.get()),
                 "learn": learn}
-        self.app.start_job("analysis", self.job_analysis, mode, slug, plan, opts)
+        self.app.train_state = {"on": True, "slug": slug, "tag": opts["tag"], "base": base, "steps": 0, "frac": None,
+                                "elapsed": 0.0, "sample": None, "sample_steps": None, "result": None,
+                                "started": time.time(), "train": train}
+        started = self.app.start_job("analysis", self.job_analysis, mode, slug, plan, opts)
+        if not started:
+            self.app.train_state["on"] = False
         self.update_state()
+        return started
 
     def job_analysis(self, mode, slug, plan, opts):
         app = self.app
@@ -2877,6 +2970,7 @@ class StyleStudioWindow:
 
         def prog(frac, steps, elapsed):
             live.update(steps=steps, elapsed=elapsed, at=time.time(), frac=frac)
+            app.train_state.update(steps=steps, elapsed=elapsed, frac=frac)
             show(frac, steps, elapsed)
 
         def tick():
@@ -2902,6 +2996,7 @@ class StyleStudioWindow:
         def on_sample(path, info):
             meta = {"model": "LoRA: %s" % info.get("name", ""), "stage": "sample", "steps": info.get("steps"),
                     "width": info.get("res"), "height": info.get("res"), "prompt": info.get("trigger", "")}
+            app.train_state.update(sample=path, sample_steps=info.get("steps"))
             app.post(app.add_to_gallery, path, meta, True)
             app.post(self.set_preview, path, info.get("steps"))
             app.log(t("tr_log_sample", path=path))
@@ -2958,6 +3053,8 @@ class StyleStudioWindow:
 
     def _train_done(self, info, wd):
         app = self.app
+        app.train_state["result"] = {"name": info.get("name", ""), "steps": info.get("steps", 0),
+                                     "stopped": info.get("stop_reason") == "stop"}
         if wd.triggered:
             app.log(t("log_ram_guard", free=wd.free_at_trigger))
         app.log(t("tr_log_done", name=info.get("name", ""), steps=info.get("steps", 0), path=info.get("path", "")))
@@ -3018,7 +3115,7 @@ class StyleStudioWindow:
                                                                               p=int(a * 100 / max(1, b)))))
                     except core.AbortedError:
                         raise
-                    except Exception as e:  # noqa
+                    except Exception as e:
                         app._write_file_log(traceback.format_exc())
                         app.log(t("v2_log_video_fail", name=name, err=friendly_error(e)))
                         continue
@@ -3372,7 +3469,7 @@ class StyleStudioWindow:
         try:
             importlib.import_module("cv2")
             return True
-        except Exception as e:  # noqa
+        except Exception as e:
             app._write_file_log(traceback.format_exc())
             app.log(t("v2_log_video_fail", name="OpenCV", err=friendly_error(e)))
             return False
@@ -3409,6 +3506,225 @@ class StyleStudioWindow:
             self.app.log(t("v2_log_web_stopped"))
         self.app.post(self.set_progress, 1, 1, msg)
         self.app.status("status_done")
+
+
+MODEL_TABS = ("engine", "img", "llm", "vlm", "up", "edit", "fix", "vid")
+
+
+def model_tab(key):
+    pre = key.split(":", 1)[0]
+    if key == "engine":
+        return "engine"
+    if pre == "llm":
+        return "vlm" if core.looks_like_vlm(key[4:]) else "llm"
+    return {"img": "img", "up": "up", "aiup": "up", "edit": "edit", "vid": "vid"}.get(pre, "fix")
+
+
+def split_manage_label(label):
+    parts = [x.strip() for x in str(label).split(" | ")]
+    head = parts[0]
+    status = head[:1] if head[:1] in ("✔", "⬇") else ""
+    name = re.sub(r"^[✔⬇]\s*", "", head)
+    name = re.sub(r"^\[[^\]]*\]\s*", "", name)
+    rest = (parts[1:] + ["", "", "", ""])[:4]
+    return [status, name] + rest
+
+
+class ModelPanel:
+    COLS = ("st", "name", "size", "lic", "fit", "desc")
+
+    def __init__(self, app):
+        self.app = app
+        f = app.f
+        w = self.w = tk.Toplevel(app.r)
+        w.configure(bg=BG)
+        w.geometry("1280x620")
+        w.minsize(820, 420)
+        self.lbl_title = tk.Label(w, bg=BG, fg=BLUE, font=f.b12)
+        self.lbl_title.pack(pady=(10, 0))
+        self.lbl_hint = tk.Label(w, bg=BG, fg=LBL, font=f.n9, wraplength=1100, justify="center")
+        self.lbl_hint.pack(pady=(2, 6))
+        self.nb = ttk.Notebook(w)
+        self.nb.pack(fill="both", expand=True, padx=12)
+        self.frames, self.trees = {}, {}
+        widths = {"st": 34, "name": 250, "size": 85, "lic": 130, "fit": 165, "desc": 420}
+        for tab in MODEL_TABS:
+            fr = tk.Frame(self.nb, bg=BG)
+            tree = ttk.Treeview(fr, columns=self.COLS, show="headings", selectmode="browse")
+            for c in self.COLS:
+                tree.column(c, width=widths[c], anchor="center" if c == "st" else "w",
+                            stretch=c in ("name", "desc"))
+            tree.tag_configure("on", foreground=GREEN)
+            sb = ttk.Scrollbar(fr, orient="vertical", command=tree.yview)
+            tree.configure(yscrollcommand=sb.set)
+            tree.pack(side="left", fill="both", expand=True)
+            sb.pack(side="right", fill="y")
+            tree.bind("<Double-1>", lambda e: self.download())
+            tree.bind("<<TreeviewSelect>>", lambda e: self._sync_buttons())
+            self.nb.add(fr, text=tab)
+            self.frames[tab], self.trees[tab] = fr, tree
+        self.nb.bind("<<NotebookTabChanged>>", lambda e: self._sync_buttons())
+        bar = tk.Frame(w, bg=BG)
+        bar.pack(fill="x", padx=12, pady=(6, 2))
+        self.pg = ttk.Progressbar(bar, mode="determinate", maximum=100)
+        self.pg.pack(side="left", fill="x", expand=True)
+        self.lbl_prog = tk.Label(bar, bg=BG, fg=LBL, font=f.n9, width=26, anchor="e")
+        self.lbl_prog.pack(side="left", padx=(8, 0))
+        tk.Label(w, textvariable=app.v_status, bg=BG, fg=BLUE, font=f.b9).pack(fill="x", padx=12)
+        btns = tk.Frame(w, bg=BG)
+        btns.pack(fill="x", padx=12, pady=(4, 10))
+        self.b_dl = ttk.Button(btns, command=self.download)
+        self.b_dl.pack(side="left")
+        self.b_del = ttk.Button(btns, command=self.delete)
+        self.b_del.pack(side="left", padx=6)
+        self.b_stop = ttk.Button(btns, command=self.stop)
+        self.b_stop.pack(side="left")
+        self.b_close = ttk.Button(btns, command=self.close)
+        self.b_close.pack(side="right")
+        self.b_dir = ttk.Button(btns, command=app.on_data_dir)
+        self.b_dir.pack(side="right", padx=6)
+        self.b_ref = ttk.Button(btns, command=self.reload)
+        self.b_ref.pack(side="right")
+        w.protocol("WM_DELETE_WINDOW", self.close)
+        self.retext()
+        self.refresh()
+
+    def alive(self):
+        try:
+            return bool(self.w.winfo_exists())
+        except Exception:
+            return False
+
+    def close(self):
+        self.app.model_panel = None
+        try:
+            self.w.destroy()
+        except Exception:
+            pass
+
+    def retext(self):
+        self.w.title(t("mp_title"))
+        self.lbl_title.config(text=t("mp_title"))
+        self.lbl_hint.config(text=t("mp_hint"))
+        for c in self.COLS:
+            for tree in self.trees.values():
+                tree.heading(c, text=t("mp_col_" + c))
+        self.b_dl.config(text=t("btn_download"))
+        self.b_del.config(text=t("btn_delete"))
+        self.b_stop.config(text=t("mp_stop"))
+        self.b_close.config(text=t("mp_close"))
+        self.b_dir.config(text=t("btn_data_dir"))
+        self.b_ref.config(text=t("mp_refresh"))
+        if hasattr(self, "counts"):
+            self._tab_titles()
+
+    def items(self):
+        app = self.app
+        out = list(app._manage_items())
+        known = {k for k, _ in out}
+        for name in app._host_names():
+            key = "llm:" + name
+            if key in known or any(core.model_in_list(k[4:], [name]) for k in known if k.startswith("llm:")):
+                continue
+            kind = t("kind_vlm") if core.looks_like_vlm(name) else t("kind_llm")
+            out.append((key, f"✔ [{kind}] {name} | — | — | — | {t('mp_other_ollama')}"))
+        return out
+
+    def refresh(self):
+        keep = self.selected()
+        self.counts = {tab: [0, 0] for tab in MODEL_TABS}
+        for tree in self.trees.values():
+            tree.delete(*tree.get_children())
+        for key, label in self.items():
+            tab = model_tab(key)
+            vals = split_manage_label(label)
+            on = vals[0] == "✔"
+            self.trees[tab].insert("", "end", iid=key, values=vals, tags=("on",) if on else ())
+            self.counts[tab][1] += 1
+            self.counts[tab][0] += 1 if on else 0
+        self._tab_titles()
+        if keep:
+            tree = self.trees[model_tab(keep)]
+            if tree.exists(keep):
+                tree.selection_set(keep)
+                tree.see(keep)
+        self._sync_buttons()
+
+    def _tab_titles(self):
+        for tab in MODEL_TABS:
+            have, total = self.counts.get(tab, (0, 0))
+            self.nb.tab(self.frames[tab], text=f"{t('mp_tab_' + tab)}  {have}/{total}",
+                        state="normal" if total else "hidden")
+
+    def reload(self):
+        if self.app.v_llm_host.get() == "local":
+            try:
+                self.app._refresh_local_models()
+            except Exception:
+                pass
+        self.refresh()
+
+    def show_tab(self, tab):
+        if tab in self.frames and self.counts.get(tab, (0, 0))[1]:
+            self.nb.select(self.frames[tab])
+
+    def current_tree(self):
+        try:
+            cur = self.nb.select()
+        except Exception:
+            return None
+        for tab, fr in self.frames.items():
+            if str(fr) == str(cur):
+                return self.trees[tab]
+        return None
+
+    def selected(self):
+        tree = self.current_tree()
+        sel = tree.selection() if tree is not None else ()
+        return sel[0] if sel else None
+
+    def _sync_buttons(self):
+        key = self.selected()
+        busy = self.app.running()
+        st = self.trees[model_tab(key)].set(key, "st") if key else ""
+        self.b_dl.state(["!disabled"] if key and not busy and st != "✔" else ["disabled"])
+        self.b_del.state(["!disabled"] if key and not busy and st == "✔" else ["disabled"])
+        self.b_stop.state(["!disabled"] if busy else ["disabled"])
+
+    def set_progress(self, pct, counter=None):
+        if pct is None:
+            if str(self.pg["mode"]) != "indeterminate":
+                self.pg.config(mode="indeterminate")
+                self.pg.start(12)
+        else:
+            if str(self.pg["mode"]) != "determinate":
+                self.pg.stop()
+                self.pg.config(mode="determinate")
+            self.pg["value"] = pct
+        if counter is not None:
+            self.lbl_prog.config(text=counter)
+        self._sync_buttons()
+
+    def stop(self):
+        if self.app.running() and not self.app.abort.is_set():
+            self.app.abort.set()
+            self.app.status("v2_status_stopping")
+
+    def download(self):
+        key = self.selected()
+        if not key or self.app.running():
+            return
+        self.app.v_manage.set(key)
+        self.app.on_download()
+        self._sync_buttons()
+
+    def delete(self):
+        key = self.selected()
+        if not key or self.app.running():
+            return
+        self.app.v_manage.set(key)
+        self.app.on_delete()
+        self._sync_buttons()
 
 
 class LoraPickerWindow:
@@ -3659,9 +3975,15 @@ PHONE_KEYS = ("sec1", "use_llm", "sec3", "lbl_aspect", "lbl_orient", "lbl_res", 
               "ph_change_key", "ph_reload", "ph_no_results", "ph_img_up", "ph_video_up", "ph_last_video",
               "ph_pick_video", "ph_too_big", "ph_err", "ph_done", "ph_stopped", "ph_queued", "ph_conn_lost", "ph_lora",
               "ph_lora_none", "ph_need_image", "ph_need_text", "ph_up_scale", "ph_up_kind", "ph_not_installed",
-              "ph_creat_cfg", "ph_sending", "ph_downloading", "ph_none_installed")
+              "ph_creat_cfg", "ph_sending", "ph_downloading", "ph_none_installed", "ph_tab_train", "ph_tr_set",
+              "ph_tr_new", "ph_tr_name", "ph_tr_learn", "ph_tr_add", "ph_tr_uploading", "ph_tr_uploaded",
+              "ph_tr_upfail", "ph_tr_base", "ph_tr_minutes", "ph_tr_consent", "ph_tr_start", "ph_tr_stop",
+              "ph_tr_idle", "ph_tr_running", "ph_tr_done", "ph_tr_stopped_saved", "ph_tr_failed", "ph_tr_sample",
+              "ph_tr_count", "ph_tr_sec_data", "ph_tr_sec_train", "ph_tr_sec_state", "ph_tr_slow",
+              "ph_tr_need_dl", "ph_tr_started", "use_detailer")
 PHONE_MAX_UPLOAD_MB = 70
-PRO_OPS = {"edit": ("edit", "remote_params", "remote_job"), "video": ("video", "remote_params", "remote_job"),
+PRO_OPS = {"edit": ("edit", "remote_params", "remote_job"), "expand": ("edit", "remote_expand_params", "remote_expand_job"),
+           "refine": ("refine", "remote_params", "remote_job"), "video": ("video", "remote_params", "remote_job"),
            "vupscale": ("vup", "remote_vup_params", "remote_vup_job")}
 
 
@@ -3688,12 +4010,15 @@ class ApiBackend:
         self.outdir = os.path.join(app.v_outdir.get(), "network")
         self.uploads = bool(app.st.get("api", {}).get("uploads", True))
         self.sha_cache = os.path.join(app.paths.cache, "lora_sha1.json")
+        self._ds_lock = threading.Lock()
 
     def version(self):
         return APP_VERSION
 
     def _pro_mod(self, kind):
-        return EDITOR if kind == "edit" else (VIDEO_MOD if kind in ("video", "vupscale") else None)
+        if kind == "refine":
+            return ails_refine
+        return EDITOR if kind in ("edit", "expand") else (VIDEO_MOD if kind in ("video", "vupscale") else None)
 
     def phone_loras(self):
         fams = {m["key"]: core.model_family(m) for m in self.models()}
@@ -3711,15 +4036,21 @@ class ApiBackend:
         st = app.st
         llm_ok = bool(st.get("llm")) and (st.get("llm_host") != "local" or core.ollama_installed(app.paths))
         strings = {k: t(k) for k in PHONE_KEYS}
-        feats = {"upscale": bool(core.is_upscaler_installed(app.paths.models) or core.engine_status(app.paths)),
+        feats = {"train": True, "refine": True, "expand": EDITOR is not None,
+                 "upscale": bool(core.is_upscaler_installed(app.paths.models) or core.engine_status(app.paths)),
                  "edit": EDITOR is not None,
                  "video": VIDEO_MOD is not None, "vupscale": VIDEO_MOD is not None}
         info.update(app=APP_NAME, pro=bool(PRO_MODULES), lang=T.code, models=self.models(),
                     default_model=self.current_model(), aspects=list(core.ASPECTS), llm={"ok": llm_ok},
                     features=feats, max_upload_mb=PHONE_MAX_UPLOAD_MB, loras=self.phone_loras())
+        strings.update({k: ails_refine.tr(k) for k in ails_refine.PHONE_KEYS})
+        info["refine"] = ails_refine.remote_info(app)
         if EDITOR is not None:
             strings.update({k: EDITOR.tr(k) for k in EDITOR.PHONE_KEYS})
             info["edit"] = EDITOR.remote_info(app)
+            for e in info["edit"]["engines"]:
+                e["expand"] = bool(EDITOR.can_expand(EDITOR.engine_model(e["key"]))) if e["key"] in EDITOR.ENGINES \
+                    else bool(EDITOR.can_expand(core.IMAGE_MODEL_BY_KEY.get(e["key"]) or {}))
         if VIDEO_MOD is not None:
             strings.update({k: VIDEO_MOD.tr(k) for k in VIDEO_MOD.PHONE_KEYS})
             info["video"] = VIDEO_MOD.remote_info(app)
@@ -3780,6 +4111,130 @@ class ApiBackend:
             if sha == (sha1 or "").lower():
                 return it["path"]
         return None
+
+    def phone_datasets(self):
+        app = self.app
+        sets = [{"slug": d["slug"], "name": d["name"], "count": d["count"],
+                 "learn": (core.load_dataset(app.paths, d["slug"]) or {}).get("learn", "style")}
+                for d in core.list_datasets(app.paths)]
+        bases = []
+        for k in core.TRAIN_BASES:
+            ok, why = core.train_ready(app.hw, k)
+            bases.append({"key": k, "name": core.IMAGE_MODEL_BY_KEY[k]["name"], "ready": bool(ok),
+                          "slow": why == "swap",
+                          "installed": bool(core.is_train_base_installed(app.paths.models, k))})
+        v2 = app.st.get("v2") or {}
+        return {"datasets": sets, "learn": [[k, t("learn_" + k)] for k in core.LEARN_KINDS], "bases": bases,
+                "base": v2.get("base_model") if v2.get("base_model") in core.TRAIN_BASES else "sd15",
+                "minutes": int(v2.get("minutes") or 60), "busy": app.job is not None,
+                "max_upload_mb": PHONE_MAX_UPLOAD_MB}
+
+    def phone_dataset_add(self, tmp, slug, name, learn, fname):
+        app = self.app
+        ext = os.path.splitext(fname or "")[1].lower()
+        try:
+            if app.job is not None and app.train_state.get("on"):
+                raise core.ApiError(409, t("ph_tr_busy"))
+            if ext not in core.IMAGE_EXTS + core.VIDEO_EXTS:
+                raise core.ApiError(400, t("ph_tr_badfile", name=fname or "?"))
+            with self._ds_lock:
+                if not slug or core.load_dataset(app.paths, slug) is None:
+                    nm = (name or "").strip()
+                    if not nm:
+                        raise core.ApiError(400, t("ph_tr_noname"))
+                    slug = next((d["slug"] for d in core.list_datasets(app.paths) if d["name"] == nm), None) or \
+                        core.create_dataset(app.paths, nm[:60], learn=core.norm_learn(learn))
+                path = tmp + ext
+                os.replace(tmp, path)
+                tmp = path
+                v2 = app.st.get("v2") or {}
+                min_side = int(v2.get("min_side", 256) or 0)
+                if ext in core.VIDEO_EXTS:
+                    if not core.cv2_installed(app.paths):
+                        raise core.ApiError(400, t("ph_tr_novideo"))
+                    st = core.extract_video_frames(app.paths, slug, path, max_frames=int(v2.get("video_frames", 120)),
+                                                   min_side=min_side)
+                    added = int(st.get("added", 0))
+                else:
+                    st = core.import_images(app.paths, slug, [path], copy=True, min_side=min_side)
+                    added = st["added"]
+                data = core.load_dataset(app.paths, slug) or {"items": []}
+        finally:
+            for f in (tmp,):
+                try:
+                    if os.path.exists(f):
+                        os.remove(f)
+                except OSError:
+                    pass
+        if app.style_win is not None:
+            app.post(lambda: app.style_win.refresh_datasets() if app.style_win is not None and
+                     app.style_win.alive() else None)
+        return {"slug": slug, "added": added, "count": len(data["items"])}
+
+    def phone_train(self, body):
+        app = self.app
+        slug = str(body.get("slug") or "")
+        if core.load_dataset(app.paths, slug) is None:
+            raise core.ApiError(404, t("ph_tr_noset"))
+        if app.job is not None:
+            raise core.ApiError(409, t("ph_tr_busy"))
+        base = str(body.get("base") or "")
+        if base not in core.TRAIN_BASES:
+            raise core.ApiError(400, "unknown base model")
+        try:
+            minutes = max(5, min(100000, int(body.get("minutes") or 60)))
+        except (TypeError, ValueError):
+            minutes = 60
+        remote = {"consent": bool(body.get("consent"))}
+
+        def go():
+            app.open_style_window()
+            w = app.style_win
+            w.v_ds.set(slug)
+            w.on_dataset_change()
+            w.v_mode.set("deep")
+            w.v_base.set(base)
+            w.v_duration.set("minutes")
+            w.v_minutes.set(str(minutes))
+            w.collect()
+            data = core.load_dataset(app.paths, slug)
+            if not data or not data["items"]:
+                remote["error"] = t("ph_tr_empty")
+                return False
+            return bool(w._start(data, slug, remote=remote))
+
+        def safe():
+            try:
+                return go()
+            except Exception as e:
+                app._write_file_log(traceback.format_exc())
+                remote["error"] = friendly_error(e)
+                return False
+
+        if not app.call_ui(safe):
+            raise core.ApiError(400, remote.get("error") or t("ph_tr_busy"))
+        return {"ok": True}
+
+    def phone_train_state(self):
+        st = dict(self.app.train_state)
+        sample = st.get("sample")
+        st["has_sample"] = bool(sample and os.path.exists(sample))
+        st.pop("sample", None)
+        if st.get("on"):
+            st["elapsed"] = float(st.get("elapsed") or 0.0)
+        st["busy"] = self.app.job is not None
+        return st
+
+    def phone_train_sample(self):
+        p = self.app.train_state.get("sample")
+        return p if p and os.path.exists(p) else None
+
+    def phone_train_stop(self):
+        app = self.app
+        if app.job is not None and app.train_state.get("on") and not app.abort.is_set():
+            app.abort.set()
+            app.status("v2_status_stopping")
+        return {"ok": True}
 
     def allow_upload(self):
         return self.uploads
@@ -3871,7 +4326,7 @@ class ApiBackend:
             p["use_llm"] = bool(body.get("use_llm")) and bool(st.get("llm"))
             p["llm"], p["llm_host"] = st.get("llm") or "", host
             p["hires"] = str(st.get("hires") or "auto")
-            p["detailer"] = bool(st.get("detailer", False))
+            p["detailer"] = bool(body["detailer"]) if "detailer" in body else bool(st.get("detailer", False))
         if p["aspect"] == "auto":
             p["aspect"] = "1:1"
         if p["orient"] == "auto":
@@ -4230,6 +4685,9 @@ class ImageStudio:
         self.video_win = None
         self.aiup_win = None
         self.refine_win = None
+        self.model_panel = None
+        self.train_state = {"on": False}
+        self.plan_missing = []
         _pro_ns = _ProNS(globals())
         ails_refine.attach(_pro_ns)
         for _m in PRO_MODULES:
@@ -4521,12 +4979,11 @@ class ImageStudio:
         self.b_ddir = ttk.Button(row6, command=self.on_data_dir)
         self.b_ddir.pack(side="right", padx=(4, 4))
         self.b_del = ttk.Button(row6, command=self.on_delete)
-        self.b_del.pack(side="right", padx=4)
         self.b_dl = ttk.Button(row6, command=self.on_download)
-        self.b_dl.pack(side="right", padx=4)
         self.kc_manage = KeyCombo(row6, self.v_manage, self._manage_items, width=40)
-        self.kc_manage.cb.pack(side="left", fill="x", expand=True, padx=(4, 4))
         self.combos.append(self.kc_manage)
+        self.b_models = ttk.Button(row6, command=self.open_models)
+        self.b_models.pack(side="left", fill="x", expand=True, padx=(4, 4))
 
         self.l7 = self._labelframe(left, 9)
         self.cb_lang = ttk.Combobox(self.l7, textvariable=self.v_lang, values=list(LANGS.keys()), state="readonly", width=22)
@@ -4730,6 +5187,11 @@ class ImageStudio:
             fit = "ok" if (self.v_llm_host.get() != "local" or self.hw.vram_gb >= m["vram"]) else "slow"
             out.append(("llm:" + m["key"], f"{'✔' if inst else '⬇'} [{t('kind_llm')}] {m['name']} | {m['size']} | "
                                            f"{m['license']} | {self._fit_text(fit)} | {t(m['desc'])}"))
+        for m in core.VLM_MODELS:
+            inst = core.model_in_list(m["key"], names)
+            fit = "ok" if (self.v_llm_host.get() != "local" or self.hw.vram_gb >= m["vram"]) else "slow"
+            out.append(("llm:" + m["key"], f"{'✔' if inst else '⬇'} [{t('kind_vlm')}] {m['name']} | {m['size']} | "
+                                           f"{m['license']} | {self._fit_text(fit)} | {t(m['desc'])}"))
         u = core.UPSCALER
         inst = core.is_upscaler_installed(root)
         out.append(("up:" + u["key"], f"{'✔' if inst else '⬇'} [{t('kind_upscale')}] {u['name']} | {u['size']} | "
@@ -4749,7 +5211,18 @@ class ImageStudio:
                 self._write_file_log(f"{m.__name__}.manage_items:\n" + traceback.format_exc())
         return out
 
+    def open_models(self, tab=None):
+        if self.model_panel is not None and self.model_panel.alive():
+            self.model_panel.w.deiconify()
+            self.model_panel.w.lift()
+        else:
+            self.model_panel = ModelPanel(self)
+        if tab:
+            self.model_panel.show_tab(tab)
+
     def refresh_lists(self):
+        if self.model_panel is not None and self.model_panel.alive():
+            self.model_panel.refresh()
         for kc in self.combos:
             kc.refresh()
         self.update_profile_info()
@@ -4802,6 +5275,9 @@ class ImageStudio:
         self._sync_step5()
         self.l6.config(text=t("sec6"))
         self.b_dl.config(text=t("btn_download"))
+        self.b_models.config(text=t("btn_models"))
+        if self.model_panel is not None:
+            self.model_panel.retext()
         self.b_del.config(text=t("btn_delete"))
         self.b_ddir.config(text=t("btn_data_dir"))
         self.l7.config(text=t("sec7"))
@@ -4968,6 +5444,8 @@ class ImageStudio:
         pct = max(0.0, min(100.0, float(pct)))
         self.pg["value"] = pct
         self.lbl_pct.config(text=t("progress", p=int(pct)))
+        if self.model_panel is not None and self.model_panel.alive():
+            self.model_panel.set_progress(pct, counter)
         if counter is not None:
             self.lbl_counter.config(text=counter)
 
@@ -4977,6 +5455,8 @@ class ImageStudio:
             self.pg.start(12)
         self.lbl_pct.config(text="")
         self.lbl_counter.config(text=counter)
+        if self.model_panel is not None and self.model_panel.alive():
+            self.model_panel.set_progress(None, counter)
 
     def progress(self, pct, counter=None):
         job = getattr(self, "_api_job", None)
@@ -5057,6 +5537,8 @@ class ImageStudio:
             return
         self.job = None
         self._gen_ticker_owner = None
+        if kind == "analysis" and self.train_state.get("on"):
+            self.train_state.update(on=False, ok=ok, ended=time.time())
         core.nectar_notify("done" if ok else "clear", project=kind, enabled=bool(self.st.get("nectar", True)))
         self._set_running_ui(False)
         if str(self.pg["mode"]) != "determinate":
@@ -5759,14 +6241,18 @@ class ImageStudio:
         self.status("status_done")
 
     def _plan(self, engine=False, model=None, upscaler=False, llm=None, detailer=False, peft=False, captioner=False,
-              cv2=False, train_base=None, extra=None):
+              cv2=False, train_base=None, extra=None, quiet=False):
         items, plan = [], {}
+        self.plan_missing = []
         if engine and not core.engine_status(self.paths):
             dl, disk = core.ENGINE_SIZE[core.engine_kind(self.hw)]
             items.append((t("engine_name"), t("engine_size", dl=dl, disk=disk), self.paths.runtime))
             plan["engine"] = True
         if model and model.get("custom"):
             if not self.st.get("custom_license_ok"):
+                if quiet:
+                    self.plan_missing = [t("custom_license_q")]
+                    return None
                 if not messagebox.askyesno(APP_NAME, t("custom_license_q"), parent=self.r):
                     return None
                 self.st["custom_license_ok"] = True
@@ -5780,7 +6266,8 @@ class ImageStudio:
             items.append((f"{model['name']} — {model['license']}", f"~{model['size_gb']:.1f} GB",
                           os.path.dirname(core.image_model_dir(self.paths.models, model))))
             plan["model"] = True
-        if train_base and not core.is_train_base_installed(self.paths.models, train_base):
+        if train_base and core.TRAIN_SPECS[train_base].get("base_repo") and \
+                not core.is_train_base_installed(self.paths.models, train_base):
             sp = core.TRAIN_SPECS[train_base]
             items.append((t("train_base_item", name=sp["base_name"], lic=sp["license"]), f"~{sp['base_gb']:.1f} GB",
                           core.train_base_dir(self.paths.models, train_base)))
@@ -5817,7 +6304,7 @@ class ImageStudio:
                 names = c.installed_models() if alive else core.installed_models_fs(mdir)
                 self.llm_installed["local"] = names
                 if not core.model_in_list(llm, names):
-                    if src == "default" and not core.same_drive(mdir, self.paths.root) and \
+                    if src == "default" and not core.same_drive(mdir, self.paths.root) and not quiet and \
                             not self.st.get("ollama_offer_done"):
                         self.st["ollama_offer_done"] = True
                         self.save()
@@ -5831,6 +6318,9 @@ class ImageStudio:
         for name, size, dest, key in (extra or ()):
             items.append((name, size, dest))
             plan[key] = True
+        if items and quiet:
+            self.plan_missing = [name for name, _s, _d in items]
+            return None
         if items and not self._confirm_downloads(items):
             return None
         return plan
@@ -7430,7 +7920,7 @@ class ImageStudio:
         try:
             os.makedirs(p, exist_ok=True)
             if IS_WIN:
-                os.startfile(p)  # noqa
+                os.startfile(p)
             elif sys.platform == "darwin":
                 subprocess.Popen(["open", p])
             else:
@@ -7461,7 +7951,7 @@ class ImageStudio:
         lines = [t("licenses_title"), "", t("lic_intro"), "", "— Models —"]
         for m in core.IMAGE_MODELS:
             lines.append(f"• {m['name']}  ({m['repo']}) — {m['license']}")
-        for m in core.LLM_MODELS:
+        for m in core.LLM_MODELS + core.VLM_MODELS:
             lines.append(f"• {m['name']}  (Ollama: {m['key']}) — {m['license']}")
         for k, sp in core.TRAIN_SPECS.items():
             if sp.get("base_repo"):

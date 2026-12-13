@@ -14,7 +14,34 @@
 
 ---
 
-## 📱 Phone App &nbsp;·&nbsp; 🆕 NEW
+## 🆕 NEW in v2.1
+
+<table>
+<tr>
+<td width="62%" valign="top">
+
+### 🗂️ Model Manager
+
+<img src="media/model_manager.gif" alt="Model manager with separate tabs" width="100%" />
+
+Every downloadable part in one window, split into tabs: **Engine · Image · LLM (text) · VLM (image analysis) · Upscale · Face/hand, captions**. Each row shows size, license, whether it runs on your PC, and what it does — select and press **Download**. More vision (Qwen3-VL 2B–30B, Qwen2.5-VL, Gemma 3) and text models were added.
+
+</td>
+<td width="38%" valign="top">
+
+### 📱 Train a LoRA from your phone
+
+<img src="media/phone_train.gif" alt="LoRA training from the phone" width="100%" />
+
+The new **Train** tab sends photos from your phone straight into a dataset on your PC, starts LoRA training, and shows progress with the latest sample. Generate also has a **🙂 Face fix** tick, and the Upscale tab got a **face & hand fix** card.
+
+</td>
+</tr>
+</table>
+
+---
+
+## 📱 Phone App
 
 <img src="media/phone_preview.gif" alt="AI Local Image Studio on your phone" width="300" />
 
@@ -24,6 +51,8 @@
 
 - 🖼️ **Generate** — full controls: model, LoRA, aspect ratio, count, quality, creativity, and the model-specific 5th step.
 - ⬆️ **Upscale** — enlarge any picture ×2 with Real-ESRGAN.
+- 🙂 **Face & hand fix** — pick a picture; the PC finds faces / hands and redraws them.
+- 🎓 **Train** — upload photos into a dataset and start LoRA training on the PC.
 - 📁 **Results & gallery** — everything from the session, each with Save / Share.
 
 *(Phone editor, image→video, and video upscale are part of the PRO build.)*
@@ -75,6 +104,8 @@ Use one PC's GPU and models from other devices on your network (like Ollama, but
 
 ## 🆕 Recent Updates
 
+- **v2.1.0 — Model manager & phone training:** A tabbed model manager replaces the old download row; the phone can upload training photos, start LoRA training, use face fix, and run the face & hand fix card.
+- **v2.0 — Face & Hand Refine Studio:** Redraws faces and hands at higher detail; FLUX.1 downloads fall back to a mirror automatically.
 - **📱 Phone app (new):** Reach your PC from your phone anywhere — generate and ×2 upscale in the free version, with the menus mirroring the desktop app. One-time QR/key pairing over your own free Cloudflare relay. See the **[setup guide](PHONE_SETUP.md)**.
 - **Tunnel reliability:** The phone tunnel now falls back to http2 automatically when a network blocks QUIC/UDP, so phone access no longer gets stuck on "opening the tunnel".
 - **Fixed LoRA deletion:** You can now delete user-added LoRAs as well as trained ones. Loaded files are released before moving to `loras\.trash` so active LoRAs no longer block deletion.
