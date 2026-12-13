@@ -142,7 +142,7 @@ Use one PC's GPU and models from other devices on your network (like Ollama, but
 
 **Option 1 — Windows installer (easiest, no Python needed):**
 
-**[💿 Download the Setup EXE — free v2.1.0](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_Setup_v2.1.0_FREE.exe)**
+**[💿 Download the Setup EXE — free v2.1.1](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1FİX/AI_Local_Image_Studio_Setup_v2.1.1_FREE.exe)**
 
 Run the setup and start the app from the Start menu or desktop shortcut. If Windows SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
 
@@ -150,7 +150,7 @@ The free v2.1.0 build includes image generation, LoRA training, the 📦 model m
 
 **Option 2 — Source code (for developers):**
 
-**[📦 Download the source code — free v2.1.0 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_free_v2.1.0.zip)**
+**[📦 Download the source code — free v2.1.1 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1FİX/AI_Local_Image_Studio_free_v2.1.1.zip)**
 
 Extract it anywhere, open the folder and run `python ai_local_image_studio.py` (Python 3.10+). On first start the app sets up its own environment in a data folder you choose.
 
