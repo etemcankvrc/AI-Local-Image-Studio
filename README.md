@@ -204,6 +204,12 @@ Everything in this repository — **image generation, prompt writer, RAM-assiste
 
 The PRO license is locked to one computer. You can also support development on **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+### 🎬 What PRO adds — in 80 seconds
+
+[![AI Local Image Studio PRO — what it adds](media/promo_pro_preview.gif)](media/promo_pro_EN.mp4)
+
+🔊 **[Watch the PRO video with English voiceover (MP4)](media/promo_pro_EN.mp4)**
+
 ---
 
 ## 📜 Licenses
