@@ -34,6 +34,10 @@ Free v2.1.0 içinde: görsel üretimi, LoRA eğitimi, 📦 model yöneticisi, �
 
 İlk açılışta program dosyaların nereye kaydedileceğini sorar ve kendi ortamını orada kurar.
 
+## 📦 Kendi modellerini ekle
+
+FLUX.2 [klein] 9B, FLUX.2 [dev], Qwen-Image, FLUX.3 ya da Civitai'den herhangi bir SD 1.5 / SDXL modelini kendin ekleyebilirsin; video LoRA'ları da (PRO). Adım adım indirme komutları ve her modelde nelerin çalıştığı: **[MODEL_EKLEME.md](MODEL_EKLEME.md)**
+
 ## v2.1'de yeni — model yöneticisi ve telefondan LoRA eğitimi
 
 <img src="media/model_manager.gif" alt="Model yöneticisi" width="720" />

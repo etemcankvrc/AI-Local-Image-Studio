@@ -98,7 +98,7 @@ Blurry or broken faces and hands get redrawn — free version included. Faces an
 
 ### 📦 Custom Models & LoRA Management
 - **Bring your own models:** Drop single-file SD 1.5 or SDXL `.safetensors` models (e.g., from Civitai or Hugging Face) into `addons\models\` to see them in the model list (📦). The app never downloads third-party checkpoints and refuses `.ckpt` / `.pt` files for safety. First-time use needs either the matching built-in model or a ~4 MB config pack (no weights, asked first). Model licenses are your responsibility.
-- **FLUX.3 and other diffusers models:** you can also add full **diffusers** / **Modular Diffusers** models (including **FLUX.3 Image Klein**) — put the model folder in `models\image\` or `addons\models\` and it appears as 📦 (never downloaded by the app). See **[ADDING_MODELS.md](ADDING_MODELS.md)** for step-by-step instructions: folder layout, Hugging Face token, and the `cmd` download commands.
+- **Bring your own models:** add bigger or different image models yourself — **FLUX.2 [klein] 9B, FLUX.2 [dev], Qwen-Image, FLUX.3** or any **SD 1.5 / SDXL checkpoint** from Civitai. Put the model in `models\image\` or `addons\models\` and it appears as 📦 (never downloaded by the app). Video LoRAs for Wan2.1 1.3B / Wan2.2 5B can be added too (PRO). Step-by-step guide with Hugging Face download commands and what works with each model: **[ADDING_MODELS.md](ADDING_MODELS.md)** · 🇹🇷 **[MODEL_EKLEME.md](MODEL_EKLEME.md)**
 - **LoRA picker:** Lists LoRAs from `addons\` alongside your trained LoRAs with search, weight sliders, and compatibility checks. Deleted LoRAs move safely to `loras\.trash` without overwriting existing files.
 
 

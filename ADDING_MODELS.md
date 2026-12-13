@@ -1,129 +1,197 @@
-# Adding your own models (FLUX.3 and other diffusers models)
+# Adding your own models — image models, LoRAs and video
 
-AI Local Image Studio can use image models you download yourself — including **FLUX.3 Image Klein** and other
-models that ship in the **Diffusers** or **Modular Diffusers** format. The app **never downloads these for you**.
-You download the model once, drop the folder in the right place, and it shows up in the model list marked **📦**.
-If the folder isn't there, nothing extra is listed.
+🇹🇷 Türkçe: **[MODEL_EKLEME.md](MODEL_EKLEME.md)**
 
-Once a model is detected it can be used for **image generation**, the **hi‑res detail** pass, the **AI upscaler's
-detail step** (PRO) and the **image editor** (PRO). A **FLUX.3 [klein] base** folder also shows up in **LoRA
-training**.
+The models in the app's **📦 Model manager** download with one click. Everything else — bigger FLUX.2 models,
+Qwen-Image, FLUX.3, Civitai checkpoints — you download yourself and drop into a folder. The app **never downloads
+these for you**: it only reads what you put there, and you are responsible for each model's licence.
 
----
+**Contents**
 
-## 1. Where to put the model
-
-Put the model **folder** in either of these (inside your data folder — the one you chose during setup):
-
-```
-<data folder>\models\image\<your-model-name>
-<data folder>\addons\models\<your-model-name>
-```
-
-Example (data folder on drive E:):
-
-```
-E:\AI Local Image Studio\models\image\flux3_klein
-```
-
-You can name the folder anything — the name you give it is the name shown in the app. Put it **next to** the other
-model folders (`sd15`, `sdxl`, `flux2_klein_4b`, …); don't put it *inside* one of them.
-
-## 2. What a valid model folder looks like
-
-The folder must be a complete model in one of these two formats:
-
-- **Diffusers format** — contains a `model_index.json` plus sub‑folders like `transformer/`, `text_encoder/`, `vae/`.
-- **Modular Diffusers format** (this is what FLUX.3 uses) — contains a `modular_model_index.json` plus `transformer/`,
-  `text_encoder/`, `vae/`.
-
-A single `.safetensors` file (for example a ComfyUI checkpoint) is **not** enough on its own and will not be
-detected. You need the full folder in one of the two layouts above.
+1. [What you can add — quick table](#1-what-you-can-add--quick-table)
+2. [Where the files go](#2-where-the-files-go)
+3. [Downloading from Hugging Face (step by step)](#3-downloading-from-hugging-face-step-by-step-windows)
+4. [Guides per model](#4-guides-per-model) — FLUX.2 klein 9B · FLUX.2 dev · Qwen-Image · FLUX.3 · SD 1.5 / SDXL checkpoints
+5. [Image LoRAs](#5-image-loras)
+6. [Video models and video LoRAs (PRO)](#6-video-models-and-video-loras-pro)
+7. [Troubleshooting](#7-troubleshooting)
 
 ---
 
-## 3. Downloading a model from Hugging Face (step by step, Windows)
+## 1. What you can add — quick table
 
-FLUX.3 is **gated** — you must accept its licence on the website and use an access token.
+| What you add | Format | Generate | Face & hand fix · hi-res pass | Editor (PRO) | LoRA training |
+|---|---|:-:|:-:|:-:|:-:|
+| SD 1.5 / SDXL checkpoint (e.g. from Civitai) | one `.safetensors` file | ✅ | ✅ | ❌ | ❌ ¹ |
+| FLUX.3 [klein] / [klein] base | folder with `modular_model_index.json` | ✅ | ✅ face & hand fix · ❌ hi-res | ✅ | ✅ (base) |
+| FLUX.2 [klein] 9B, FLUX.2 [dev] | folder with `model_index.json` | ✅ | ❌ | ✅ (reference edit) | ❌ |
+| Qwen-Image and other diffusers text-to-image models | folder with `model_index.json` | ✅ | ❌ | ❌ | ❌ |
+| Image LoRA (made for a model you have) | one `.safetensors` file | ✅ | ✅ | ✅ | — |
+| Video LoRA (Wan2.1 1.3B, Wan2.2 5B) — PRO | one `.safetensors` file | ✅ in Image → video | — | — | — |
 
-### 3a. Accept the licence and create a token on the site
+- **Folder models** (rows 3–4) load with the pipeline written in their `model_index.json`, so any text-to-image model
+  your installed diffusers knows can generate. The app has no "image → image" path for them yet, which is why face &
+  hand fix and the hi-res pass don't work with them — use a built-in model or FLUX.3 for those steps.
+- A single `.safetensors` file of a FLUX or Qwen model (a ComfyUI checkpoint) is **not** detected. Those need the full
+  diffusers folder.
+¹ Train on the built-in SD 1.5 / SDXL instead; the LoRA also works with your checkpoint.
+- **Video models can't be added from a folder** — only the two Wan models in the Model manager are used (section 6).
 
-1. Create a free account and sign in at **https://huggingface.co**.
-2. Open the model page, e.g. **https://huggingface.co/black-forest-labs/flux-3-image-klein**, and click
-   **"Agree and access repository"** to accept the licence. (Do this once per model.)
-3. Go to **your avatar → Settings → Access Tokens** (direct link: **https://huggingface.co/settings/tokens**).
-4. Click **Create new token**, choose type **Read**, give it a name, click **Create**, and **copy** the token
-   (it looks like `hf_xxxxxxxx…`). Keep it private — treat it like a password.
+---
 
-### 3b. Download with CMD
+## 2. Where the files go
 
-Open **Command Prompt (cmd)** and run:
+Everything lives inside your **data folder** (the one you chose at first start, e.g. `E:\AI Local Image Studio`):
+
+```text
+<data folder>\models\image\<model-folder>      ← folder models (FLUX.2, Qwen-Image, FLUX.3…)
+<data folder>\addons\models\<model-folder>     ← also works for folder models
+<data folder>\addons\models\<file>.safetensors ← SD 1.5 / SDXL single-file checkpoints
+<data folder>\addons\<file>.safetensors        ← LoRAs (or use "Add LoRA…" in the app)
+```
+
+- The folder name is the name shown in the app, marked **📦**.
+- Put a model folder **next to** the others (`sd15`, `sdxl`, `flux2_klein_4b`…), never *inside* one.
+- After adding something, **close and reopen** the app so it rescans.
+
+---
+
+## 3. Downloading from Hugging Face (step by step, Windows)
+
+Many models are **gated**: you accept the licence on the website once and download with a personal token.
+
+1. Create a free account at **https://huggingface.co** and sign in.
+2. Open the model page and, if it asks, click **"Agree and access repository"**.
+3. Create a token at **https://huggingface.co/settings/tokens** → **Create new token** → type **Read** → copy it
+   (`hf_…`). Keep it private, like a password.
+4. Open **Command Prompt (cmd)** and install the downloader:
+
+   ```bat
+   pip install -U "huggingface_hub[cli]"
+   ```
+
+5. Sign in and paste the token when asked:
+
+   ```bat
+   hf auth login
+   ```
+
+   (Older versions use `huggingface-cli login`; both work.)
+
+6. Download straight into the app's folder — change the repo and the path:
+
+   ```bat
+   hf download <author/model> --local-dir "E:\AI Local Image Studio\models\image\<folder-name>"
+   ```
+
+> **Size rule of thumb:** a model needs about **2 GB of disk and RAM per billion parameters** (bf16), plus its text
+> encoder. On small GPUs the app offloads to RAM automatically — it works, just slower. Make sure the drive has room
+> before you start.
+
+---
+
+## 4. Guides per model
+
+### FLUX.2 [klein] 9B — better faces and detail than the built-in 4B
+
+- **Repo:** `black-forest-labs/FLUX.2-klein-9B` · about 9 billion parameters · gated
+- **Licence:** FLUX non-commercial licence — fine for personal use, **not** for selling the images without a licence
+  from Black Forest Labs. That's why the app doesn't ship it.
 
 ```bat
-pip install -U "huggingface_hub[cli]"
+hf download black-forest-labs/FLUX.2-klein-9B --local-dir "E:\AI Local Image Studio\models\image\flux2_klein_9b"
 ```
 
-Sign in with your token (paste the `hf_…` token when it asks):
+Reopen the app and pick **📦 flux2_klein_9b**. Use it for generating and for the PRO editor (it edits by reference
+image). For face & hand fix, finish the picture with the built-in **FLUX.2 [klein] 4B**.
+
+### FLUX.2 [dev] — the large, top-quality FLUX.2
+
+- **Repo:** `black-forest-labs/FLUX.2-dev` · about 32 billion parameters · gated · FLUX non-commercial licence
+- Very large: plan on **64 GB+ RAM** and lots of disk. On a 4 GB card it runs, but slowly.
 
 ```bat
-huggingface-cli login
+hf download black-forest-labs/FLUX.2-dev --local-dir "E:\AI Local Image Studio\models\image\flux2_dev"
 ```
 
-> On newer versions the command is `hf` instead of `huggingface-cli` — e.g. `hf auth login`. Either is fine.
+### Qwen-Image — strong with text inside images, Apache-2.0
 
-Download the model straight into the app's models folder (change the path to your data folder):
+- **Repo:** `Qwen/Qwen-Image` · about 20 billion parameters · **Apache-2.0** (commercial use allowed) · not gated
+- Very good at writing readable text (signs, posters) and at Chinese and English prompts. Large: plan on **48 GB+ RAM**.
 
 ```bat
-huggingface-cli download black-forest-labs/flux-3-image-klein --local-dir "E:\AI Local Image Studio\models\image\flux3_klein"
+hf download Qwen/Qwen-Image --local-dir "E:\AI Local Image Studio\models\image\qwen_image"
 ```
 
-That's it — the files land in `…\models\image\flux3_klein`, which is exactly where the app looks.
+Reopen the app and pick **📦 qwen_image**. It generates; editor, face & hand fix and hi-res pass don't work with it
+yet. **Qwen-Image-Edit** is an editing model, not a generator — the app doesn't use it.
 
-- **Distilled** (everyday use, 16 steps, no guidance): `black-forest-labs/flux-3-image-klein`
-- **Base** (for LoRA training, 50 steps, guidance): `black-forest-labs/flux-3-image-klein-base`
+### FLUX.3 [klein] — distilled and base
 
-The app only uses `modular_model_index.json`, `config.json` and the `transformer\`, `text_encoder\` and `vae\`
-folders. The top-level `model.safetensors`, `ae.safetensors` and the `variants\` folder are not used (about 23 GB);
-you can delete them after the download.
-
-### 3c. Alternative: download with git
-
-If you prefer git (needs **Git** and **Git LFS** installed — https://git-lfs.com):
+- **Distilled** (everyday use, 16 steps): `black-forest-labs/flux-3-image-klein`
+- **Base** (for LoRA training, 50 steps): `black-forest-labs/flux-3-image-klein-base`
+- Gated; check the licence on the model page.
 
 ```bat
-git lfs install
-git clone https://huggingface.co/black-forest-labs/flux-3-image-klein "E:\AI Local Image Studio\models\image\flux3_klein"
+hf download black-forest-labs/flux-3-image-klein --local-dir "E:\AI Local Image Studio\models\image\flux3_klein"
 ```
 
-If the repo is gated, git will ask for your username and your **token** as the password.
+The app uses only `modular_model_index.json`, `config.json` and the `transformer\`, `text_encoder\` and `vae\`
+folders. The top-level `model.safetensors`, `ae.safetensors` and the `variants\` folder (about 23 GB) are not used
+and can be deleted. A FLUX.3 klein folder needs about 20 GB of disk and about 21 GB of RAM. To train a LoRA, pick the
+**base** folder in the training window; the LoRA also works with the distilled model.
+
+### SD 1.5 / SDXL checkpoints (Civitai and similar)
+
+1. Download the `.safetensors` checkpoint (SD 1.5 or SDXL — the model page says which).
+2. Put the file in `<data folder>\addons\models\`.
+3. Reopen the app — it appears as **📦 \<file name\>** and generates like the built-in SD 1.5 / SDXL, including face
+   & hand fix and the hi-res pass. For LoRA training pick the built-in SD 1.5 / SDXL; the LoRA also works with your
+   checkpoint.
+
+Not supported as single files: SD 2.x, SDXL refiner, inpainting checkpoints, and single-file FLUX / SD3 models (the
+log says why when it skips one).
 
 ---
 
-## 4. Turn it on in the app
+## 5. Image LoRAs
 
-1. Fully **close and reopen** the app (so it rescans the models folder).
-2. Open the model list — your model appears as **📦 \<folder name\>**.
-3. Pick it and generate. For FLUX.3 the app uses the modular pipeline automatically (distilled: 16 steps, no
-   guidance; base: 50 steps, guidance 3.5).
-4. To train a LoRA on FLUX.3, open the training window and pick the FLUX.3 base folder as the model. The LoRA also
-   works with the distilled model.
+- Use **Add LoRA…** in the LoRA picker, or copy the `.safetensors` file into `<data folder>\addons\`.
+- The LoRA must match the model family it was made for (an SD 1.5 LoRA with SD 1.5, an SDXL LoRA with SDXL, a
+  FLUX.2 klein 4B LoRA with FLUX.2 klein 4B…). The picker shows only LoRAs that fit the selected model.
+- Your own LoRAs from **🧠 TRAINING** are added automatically.
 
 ---
 
-## 5. Requirements and troubleshooting
+## 6. Video models and video LoRAs (PRO)
 
-- **It doesn't appear at all** → check the folder is in `models\image\` or `addons\models\`, that it contains
-  `model_index.json` **or** `modular_model_index.json`, and that you reopened the app.
-- **It appears but fails to load with a message like "diffusers … lacks ModularPipeline / Flux3…"** → the
-  installed **diffusers is too old** for this model (FLUX.3 needs a recent diffusers; 0.43 works). Reinstall / repair the
-  image engine from section 6 of the app; it installs the current diffusers.
-- **Nothing extra is downloaded** → the app loads FLUX.3 only from your folder and skips the separate ~9B prompt
-  upsampler (`flux-3-image-klein-pup`). Older versions could download FLUX.3 parts (including that upsampler) into
-  `<data folder>\cache\huggingface\hub\models--black-forest-labs--flux-3-image-klein*`; those folders can be deleted.
-- **Disk space and memory** → a FLUX.3 klein folder needs about 20 GB on disk (transformer ~11 GB + text encoder
-  ~9 GB) and about 21 GB of RAM. On small GPUs (4 GB) the app offloads automatically — it works, just slower.
+**Video models** come only from the **📦 Model manager → Video** tab:
+
+| Model | Download | Runs on | Notes |
+|---|---|---|---|
+| **Wan2.1 VACE 1.3B** | ~7.7 GB (+ 11.4 GB shared text encoder) | ~6 GB VRAM (offload) | 16 fps, fast; best for small cards |
+| **Wan2.2 TI2V 5B** | ~22.8 GB (+ text encoder) | ~12 GB VRAM (offload) | 24 fps, higher quality |
+
+Both are Apache-2.0. Other video models (Wan 14B, LTX-Video, HunyuanVideo…) **can't be added from a folder** — the
+app is built around these two.
+
+**Video LoRAs** can be added:
+
+1. Download a LoRA made for **Wan2.1 1.3B** or **Wan2.2 5B** (`.safetensors`).
+2. In **Image → video** press **Add LoRA…** (or put it in the **LoRA folder**).
+3. The app reads the LoRA's size and matches it to the right Wan model. LoRAs made for the 14B models don't fit.
+4. Or train your own in the **Video LoRA training** tab.
 
 ---
 
-Notes: you are responsible for complying with each model's licence. The app does not download these models on its
-own; it only reads a folder you placed yourself.
+## 7. Troubleshooting
+
+- **The model doesn't appear** → it must be in `models\image\` or `addons\models\`, the folder must contain
+  `model_index.json` or `modular_model_index.json` (single files: SD 1.5 / SDXL only), and you must reopen the app.
+- **It appears but fails to load ("diffusers … lacks …Pipeline")** → your diffusers is too old for this model.
+  Repair the image engine in section 6 of the app; it installs the current diffusers.
+- **Out of memory / extremely slow** → the model is bigger than your RAM. Choose a smaller model (FLUX.2 klein 4B,
+  Z-Image-Turbo) or add RAM / page file.
+- **Face & hand fix says the model isn't supported** → expected for folder models (table in section 1). Generate with
+  the folder model, then fix faces with a built-in model.
+- **Nothing is downloaded on its own** → correct: models you add are read only from your folder.
