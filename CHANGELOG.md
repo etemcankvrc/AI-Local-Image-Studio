@@ -6,6 +6,31 @@ a one-time purchase, no subscription — adds separate advanced tools: image→v
 editor/retouch tool, a batch upscaler, the judge for self-learning, and **Dataset Studio** —
 at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
+## 2.0.0
+
+- **New: Face & Hand Refine Studio (free and PRO).** Open it from the 🧑‍🤝‍🧑 button under the prompt or let it open
+  after every generation. Every face is boxed and numbered left to right (Y1, Y2 … works with 10+ faces); clicking a
+  box highlights its row and the other way round. Each face gets its own LoRA (or "no LoRA, sharpen only"), weight
+  (0–1.5) and trigger/prompt, filled from the LoRA's card. Faces are redrawn one by one at 512 px (768 px on SDXL)
+  with 35–40 % padding and an elliptic, feathered blend, with only a plain portrait prompt — the scene prompt is not
+  sent and the other character LoRAs are switched off while a face is processed. Denoise 0.20–0.70 (default 0.42),
+  sensitivity and minimum size for small faces far away, scan again, back to original, hold to compare, save.
+- **Hand fixing rebuilt from scratch.** The old automatic face & hand pass failed because it sent the whole scene
+  prompt and the active face LoRA into every hand crop, used a high detector threshold (0.6) that missed broken hands,
+  a tight crop and mask that left seams at the wrist, and the same seed on every retry. It is removed. The new Hands
+  tab finds hands with MediaPipe on the CPU (threshold 0.30–0.35), lets you draw a box around a hand the detector
+  missed, move or resize it, merge two hands holding the same object into one box, and only ticked hands are
+  processed (off by default). 50–60 % padding, a default five-finger hand prompt you can extend, an optional
+  anatomy LoRA, character/face LoRAs off, a new random seed by default and "Try again with a new seed".
+- **Quick face fix while generating.** The 🙂 Face fix box redraws only the largest, confident face and skips the
+  second pass (and logs it) when the face is already large. It ticks itself when the selected LoRA is a face or
+  character LoRA and unticks for style or untagged LoRAs. The base model and VAE are never reloaded; only the LoRA
+  adapters change, VRAM is freed after each region and your LoRA selection is restored afterwards.
+- **FLUX.1 [schnell] downloads again.** The official repository became gated, so downloads stopped with an access
+  error. The download now falls back to an ungated, unmodified Apache-2.0 mirror and no longer pulls the duplicate
+  single-file checkpoint.
+- Version 2.0.0.
+
 ## 1.9.41
 
 - **Fix: a correctly trained LoRA was wrongly refused as "all weights are zero" on low-VRAM cards.** When the model

@@ -15,7 +15,7 @@ import importlib
 import importlib.util
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "1.9.41"
+APP_VERSION = "2.0.0"
 
 
 def _app_dir():
@@ -65,6 +65,7 @@ from tkinter import ttk, filedialog, messagebox, simpledialog  # noqa: E402
 import tkinter.font as tkfont                     # noqa: E402
 
 import ails_core as core                          # noqa: E402
+import ails_refine                                # noqa: E402
 try:
     import ails_phone                             # noqa: E402
 except ImportError:
@@ -88,7 +89,6 @@ PRO_PAGE_URL = "https://www.patreon.com/GTEtemcan"
 
 
 def pro_module_for(item):
-    """6. bölümdeki bir satırın ('edit:…', 'vid:…', 'aiup:…') sahibi PRO modülü (yoksa None)."""
     for m in PRO_MODULES:
         if item.startswith(m.PREFIX + ":"):
             return m
@@ -96,12 +96,10 @@ def pro_module_for(item):
 
 
 def ensure_std_streams():
-    """Konsol tanıtıcısı sorunlarının tek merkezden çözümü ails_core.harden_std_streams()'tedir"""
     core.harden_std_streams()
 
 
 class _ProNS:
-    """PRO modüllerine paylaşılan global'leri (tk, BG, t, JobFail…) verir."""
     __slots__ = ("_g",)
 
     def __init__(self, g):
@@ -376,7 +374,7 @@ EN = {
     "lic_rail": "CreativeML OpenRAIL-M / OpenRAIL++-M (SD 1.5, SDXL and models derived from them, e.g. InstructPix2Pix): commercial use is allowed, but the license's use-based restrictions (Attachment A) apply to every user and must be respected. Full texts: LICENSES folder of the program.",
     "lic_addons": "Add-ons (LoRA) that you place into the add-ons folder yourself are under your own license responsibility (v2).",
     "prompt_copied": "Prompt copied to clipboard.",
-    "use_detailer": "🩹 Fix faces & hands",
+    "use_detailer": "🙂 Face fix",
     "kind_detailer": "Fixer",
     "detailer_name": "Face & Hand Fixer",
     "desc_detailer": "🩹 Finds faces & hands and redraws them sharper — detection on CPU, no extra VRAM",
@@ -396,17 +394,13 @@ EN = {
     "log_quality": "Quality: {q} — {steps} steps • sampler: {sampler} • second pass: {hires} • face/hand fix: {fix}",
     "log_turbo_steps": "ℹ️ This is a turbo (distilled) model: about {n} steps is ideal — many more steps rarely look better.",
     "log_hires": "Second pass (hires fix): {w}×{h}, strength {s}, {steps} steps…",
-    "log_fix_found": "Face & hand fixer: {faces} face(s), {hands} hand(s) found.",
     "log_pass_unsupported": "⚠️ Second pass / face & hand fix is not available for {name} with this engine version — skipped.",
     "log_pass_oom": "⚠️ Not enough memory for the extra pass — skipped, the image is kept.",
     "log_pass_fail": "⚠️ Extra pass skipped: {err}",
     "log_saved_partial": "Stopped — the last finished version was saved: {path}",
     "status_hires": "Second pass (adding detail)…",
-    "status_fix_detect": "Looking for faces and hands…",
-    "status_fix": "Fixing {part} {k}/{K}…",
-    "part_face": "face",
-    "part_hand": "hand",
-    "meta_fix": "🩹 {f} face(s), {h} hand(s)",
+    "status_fix_detect": "Looking for the face…",
+    "meta_fix": "🙂 {f} face(s)",
     "meta_base": "before fixing",
     "adv_grp_image": "📐 Image",
     "adv_grp_quality": "✨ Quality & fixing",
@@ -421,10 +415,13 @@ EN = {
     "adv_hires": "Second pass (hires fix):",
     "adv_hires_info": "→ redrawn at {w}×{h}, strength {s} (sharper faces & hands, ~1.5–2× time)",
     "adv_hires_off_info": "Off for this model / quality. Auto = on for SD 1.5 (Balanced and up) and SDXL (Ultra).",
-    "adv_fix": "Face/hand fixer:",
-    "adv_fix_on": "🩹 On",
-    "adv_fix_faces": "Faces",
-    "adv_fix_hands": "Hands",
+    "adv_fix": "Face fix:",
+    "btn_refine_panel": "🧑‍🤝‍🧑 Face/hand panel",
+    "adv_face_panel": "Open the multi-face panel after generating",
+    "log_fix_none": "🙂 Face refine: no confident face found — skipped.",
+    "log_fix_big": "🙂 Face refine: the face is already large ({px} px) — second pass skipped.",
+    "log_fix_done": "🙂 Face refine: {id} redrawn.",
+    "adv_fix_on": "🙂 On",
     "adv_fix_ready": "✔ Installed — runs on the CPU, no extra VRAM.",
     "adv_fix_missing": "Not installed yet — it will be offered with your consent at the next generation ({size}).",
     "adv_fix_off_info": "Off.",
@@ -979,7 +976,6 @@ def t(key, **kw):
 
 
 def ensure_en_json():
-    """Çevirmenler için lang/en.json her zaman güncel kalsın."""
     try:
         os.makedirs(LANG_DIR, exist_ok=True)
         p = os.path.join(LANG_DIR, "en.json")
@@ -1039,7 +1035,7 @@ DEFAULT_SETTINGS = {
     "aspect": "auto", "orient": "auto", "res": "auto", "quality": "auto", "quality_by_model": {},
     "creativity": 5, "creativity_auto": True, "seed_random": True, "seed": "12345", "count": "1",
     "output_dir": None, "ollama_offer_done": False,
-    "steps_manual": 0, "sampler": "auto", "hires": "auto", "detailer": True, "fix_faces": True, "fix_hands": True,
+    "steps_manual": 0, "sampler": "auto", "hires": "auto", "detailer": False, "face_panel_auto": False,
     "auto_neg": True, "save_base": False,
     "loras": [], "pref_auto": True, "pref_weight": 0.6,
     "v2": {},
@@ -1170,7 +1166,6 @@ def save_settings(paths, s):
 
 
 def friendly_error(e):
-    """Teknik hatayı kullanıcının anlayacağı tek bir cümleye çevirir (ayrıntı log dosyasına yazılır)."""
     if isinstance(e, core.DiskFullError):
         return t("err_disk_full", drive=e.drive, need=e.need_gb, free=max(0.0, e.free_gb))
     if isinstance(e, core.NetworkError):
@@ -1231,7 +1226,6 @@ def _box(kind, title, msg):
 
 
 class TaskWindow:
-    """Başlatıcı aşamasındaki işler için küçük ilerleme penceresi (kapatılamaz, iş bitince kapanır)."""
 
     def __init__(self, title, headline, paths=None):
         self.paths = paths
@@ -1305,7 +1299,6 @@ class TaskWindow:
 
 
 def _legacy_suggestion():
-    """v1.0.0'da model klasörü başka bir diskte seçildiyse o diski öner."""
     try:
         with open(os.path.join(APP_DIR, "settings.json"), encoding="utf-8") as f:
             md = json.load(f).get("model_dir")
@@ -1332,7 +1325,6 @@ def open_folder(path):
 
 
 def license_groups():
-    """(OpenRAIL türevi model adları, {serbest lisans: [adlar]}) — programın kendi listelerinden + PRO modülleri."""
     rail, free = [], {}
 
     def add(name, lic):
@@ -1362,7 +1354,6 @@ def license_groups():
 
 
 def license_text_parts():
-    """Kullanım koşulları metni: [(metin, etiket)] — diyalog ve Lisanslar penceresi aynı metni gösterir."""
     rail, free = license_groups()
     derived = t("lic_dlg_derived") + ("" if not rail else ", " + ", ".join(rail))
     parts = [(t("lic_dlg_intro") + "\n\n", "p"), (t("lic_dlg_rail_head", derived=derived) + "\n", "h")]
@@ -1387,7 +1378,6 @@ def _fill_license_text(txt, base_font):
 
 
 def license_dialog(cfg):
-    """İlk açılışta (ve koşullar değişince bir kez) lisansları ve kullanım kısıtlamalarını gösterir"""
     root = _dark_tk(t("lic_dlg_title"), "860x700")
     root.minsize(700, 560)
     state = {"ok": False}
@@ -1434,7 +1424,6 @@ def license_ack_needed(cfg):
 
 
 def ensure_license_ack(cfg):
-    """Koşullar kabul edilmemişse (ilk açılış / koşullar değişti) diyaloğu gösterir. Dönüş: devam edilebilir mi."""
     if not license_ack_needed(cfg):
         return True
     if not license_dialog(cfg):
@@ -1446,7 +1435,6 @@ def ensure_license_ack(cfg):
 
 
 def first_run_dialog(cfg):
-    """İlk açılışta veri klasörünü (ve dili) sorar. Dönüş: (klasör, dil) ya da None."""
     drives = core.list_drives()
     best_drive = max(drives, key=lambda d: d[1])[0] if drives else None
     root = _dark_tk(t("loc_title"), "700x560")
@@ -1545,7 +1533,6 @@ def first_run_dialog(cfg):
 
 
 def _wait_pid(pid, timeout=30):
-    """Yeniden başlatmada eski sürecin dosyaları bırakmasını bekle."""
     if not pid:
         return
     t0 = time.time()
@@ -1590,7 +1577,6 @@ def _file_size(p):
 
 
 def _outside(path, root):
-    """path, root klasörünün DIŞINDA mı?"""
     try:
         p, r = os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.abspath(root))
         return not (p == r or p.startswith(r + os.sep))
@@ -1599,7 +1585,6 @@ def _outside(path, root):
 
 
 def _runtime_choice(paths):
-    """Programın ortamı hangi Python'la kurulacak: 'portable' | 'system' | None (kullanıcı vazgeçti)."""
     if core.portable_python_exe(paths):
         return "portable"
     if os.path.exists(paths.venv_python) and core.venv_ok(paths) and core.engine_status(paths):
@@ -1621,7 +1606,6 @@ def _prep_error_text(val):
 
 
 def _prepare_runtime(paths, choice=None, force_new=False):
-    """Programın kendi ortamını (runtime\\venv) hazırlar."""
     core.setup_log(paths, "=== %s %s — setup" % (APP_NAME, APP_VERSION))
     core.setup_log(paths, core.python_report())
     choice = choice or _runtime_choice(paths)
@@ -1689,7 +1673,6 @@ def _can_use_system():
 
 
 def launcher_main():
-    """Programı kendi ortamında başlatır; gerekiyorsa önce konum seçimi / taşıma / hazırlık yapar."""
     cfg = load_pointer()
     if cfg.get("lang") not in LANGS:
         cfg["lang"] = detect_lang()
@@ -1790,7 +1773,6 @@ class Fonts:
 
 
 def set_dark(rt, fonts):
-    """SRT projesindeki set_dark ile aynı tema."""
     s = ttk.Style(rt)
     s.theme_use("clam")
     s.configure("TFrame", background=BG)
@@ -1814,7 +1796,6 @@ def set_dark(rt, fonts):
 
 
 class KeyCombo:
-    """Ekranda çeviri metni gösteren, değişkende ise sabit anahtar tutan combobox."""
 
     _n = 0
 
@@ -1853,7 +1834,6 @@ class KeyCombo:
             self.cb.set("")
 
     def _widen_popdown(self):
-        """Açılan liste kutudan dar kalıp yazıları kesmesin: en uzun satır kadar genişler (ekrana sığacak kadar)."""
         try:
             vals = list(self.cb.cget("values") or ())
             if not vals:
@@ -1892,7 +1872,7 @@ def fmt_duration(sec):
 
 
 class JobFail(Exception):
-    """Mesajı zaten log'a yazılmış, sessizce biten iş hatası."""
+    pass
 
 
 class StyleStudioWindow:
@@ -2232,7 +2212,6 @@ class StyleStudioWindow:
         self.update_state()
 
     def _apply_train_hint(self, slug, data):
-        """Dataset Studio'nun önerdiği model, süre ve ara kayıt aralığını bir kez uygular."""
         hint = data.get("train_hint") if isinstance(data.get("train_hint"), dict) else None
         if not hint or getattr(self, "_hint_slug", None) == slug:
             return
@@ -2256,7 +2235,6 @@ class StyleStudioWindow:
             kc.refresh()
 
     def on_learn_change(self):
-        """'Ne öğretiliyor?' değişti: seçili veri setine kaydedilir; açıklamalar ve etiket ipucu güncellenir."""
         if not self.alive():
             return
         learn = core.norm_learn(self.v_learn.get())
@@ -2272,14 +2250,12 @@ class StyleStudioWindow:
         self.update_state()
 
     def on_stop(self):
-        """Durdur: iş hemen haber alır; eğitimde son durum kaydedilip çıkılır."""
         if self.app.running() and not self.app.abort.is_set():
             self.app.abort.set()
             self.app.status("v2_status_stopping")
             self.app.log(t("tr_log_stopping"))
 
     def _base_items(self):
-        """Eğitim modelleri: ad, gereken VRAM ve bu bilgisayarda çalışıp çalışmayacağı."""
         out = []
         for k in core.TRAIN_BASES:
             m = core.IMAGE_MODEL_BY_KEY[k]
@@ -2378,7 +2354,6 @@ class StyleStudioWindow:
         self.lbl_prog.config(text=text)
 
     def set_preview(self, path, steps=None):
-        """Eğitim sırasında üretilen örnek görseli sağ sütundaki önizleme kutusunda gösterir."""
         if not self.alive():
             return
         try:
@@ -2431,7 +2406,6 @@ class StyleStudioWindow:
             self.w.destroy()
 
     def _need_dataset(self, suggested=""):
-        """Seçili veri seti yoksa yeni bir tane oluşturmayı önerir."""
         slug = self.v_ds.get()
         if slug and core.load_dataset(self.paths, slug) is not None:
             return slug
@@ -2573,7 +2547,6 @@ class StyleStudioWindow:
         self.update_state()
 
     def _translate_query(self, text, llm):
-        """Kurulu ve çalışan LLM varsa arama metnini İngilizce anahtar kelimelere çevirir (indirme/kurulum YOK)."""
         host, name = llm
         app = self.app
         try:
@@ -2662,7 +2635,6 @@ class StyleStudioWindow:
                                        scored=scored))
 
     def _need_captioner(self, slug):
-        """Eksik açıklama varsa ve otomatik okuma açıksa Florence-2 gerekir."""
         if not self.v_autocap.get():
             return False
         data = core.load_dataset(self.paths, slug)
@@ -2839,7 +2811,6 @@ class StyleStudioWindow:
         app.log(t("v2_log_caption_done", done=st["done"], failed=st["failed"]))
 
     def _style_card(self, slug, opts):
-        """Hafif mod: görsellerin ortak özellikleri (öğretilen türe göre: tarz / mekân / konu / anatomi) kelime kartına."""
         app = self.app
         data = core.load_dataset(app.paths, slug) or {"items": [], "learn": "style"}
         learn = core.norm_learn(data.get("learn"))
@@ -3077,7 +3048,6 @@ class StyleStudioWindow:
         return messagebox.askyesno(APP_NAME, t("v2_videos_q", n=n, gb=size_gb, k=k), parent=parent)
 
     def _ask_collage(self, previews, n_total, n_new, can_cancel):
-        """Kolaj penceresi."""
         parent = self.w if self.alive() else self.app.r
         from PIL import ImageTk
         f = self.f
@@ -3186,7 +3156,6 @@ class StyleStudioWindow:
             draw(x)
 
         def preset(x, rc):
-            """Elle bölme (kesim bulunamadıysa ya da yanlışsa) ya da ↺ otomatiğe dönüş."""
             if rc is None:
                 x["boxes"] = list(x["auto"])
             else:
@@ -3314,7 +3283,6 @@ class StyleStudioWindow:
         return result["v"]
 
     def _collage_check(self, slug, can_cancel):
-        """Kolaj / bölünmüş ekran gibi görünen görselleri bulur ve kullanıcıya sorar (iş thread'inde çalışır)."""
         app = self.app
         app.status("v2_status_collage")
         try:
@@ -3387,7 +3355,6 @@ class StyleStudioWindow:
         return result
 
     def _ensure_cv2(self):
-        """Videodan kare çıkarmak için OpenCV (programın ortamında). Yoksa onayla kurulur. (İş thread'inde çalışır.)"""
         app = self.app
         if core.cv2_installed(self.paths):
             try:
@@ -3411,7 +3378,6 @@ class StyleStudioWindow:
             return False
 
     def _auto_caption(self, slug):
-        """İçe aktarmadan sonra: açıklaması olmayan yeni görseller (video kareleri dahil) hemen okunur."""
         if not self.alive() or self.app.running() or self.v_ds.get() != slug:
             return
         data = core.load_dataset(self.paths, slug)
@@ -3715,7 +3681,6 @@ class _ApiSink:
 
 
 class ApiBackend:
-    """Ağ sunucusunun arka ucu: istekleri programın kendi üretim yoluna (job_generate) bağlar."""
 
     def __init__(self, app):
         self.app = app
@@ -3894,8 +3859,7 @@ class ApiBackend:
             "seed_random": seed < 0, "seed": max(0, seed), "count": count, "outdir": self.outdir, "plan": {},
             "steps_manual": steps, "sampler": str(body.get("sampler") or "auto"),
             "hires": str(body.get("hires") or ("auto" if kind == "ails" else "off")),
-            "detailer": bool(body.get("detailer", False)), "fix_faces": bool(body.get("fix_faces", True)),
-            "fix_hands": bool(body.get("fix_hands", True)), "auto_neg": bool(body.get("auto_neg", True)),
+            "detailer": bool(body.get("detailer", False)), "auto_neg": bool(body.get("auto_neg", True)),
             "save_base": False, "cards": [], "raw_prompt": bool(body.get("raw_prompt", False)),
             "size": size, "cfg": body.get("cfg"), "_source": source, "_kind": kind,
         }
@@ -3907,9 +3871,7 @@ class ApiBackend:
             p["use_llm"] = bool(body.get("use_llm")) and bool(st.get("llm"))
             p["llm"], p["llm_host"] = st.get("llm") or "", host
             p["hires"] = str(st.get("hires") or "auto")
-            p["detailer"], p["fix_faces"], p["fix_hands"] = (bool(st.get("detailer", True)),
-                                                              bool(st.get("fix_faces", True)),
-                                                              bool(st.get("fix_hands", True)))
+            p["detailer"] = bool(st.get("detailer", False))
         if p["aspect"] == "auto":
             p["aspect"] = "1:1"
         if p["orient"] == "auto":
@@ -4031,7 +3993,6 @@ class ApiBackend:
         return self._run_generate(job)
 
     def _wait_idle(self, job):
-        """Sunucunun kendi arayüzünde bir iş çalışıyorsa (ekran kartı meşgul) bitmesini bekler."""
         while self.app.running():
             if job.abort.is_set():
                 raise core.AbortedError("user")
@@ -4268,7 +4229,9 @@ class ImageStudio:
         self.edit_win = None
         self.video_win = None
         self.aiup_win = None
+        self.refine_win = None
         _pro_ns = _ProNS(globals())
+        ails_refine.attach(_pro_ns)
         for _m in PRO_MODULES:
             _m.attach(_pro_ns)
         _lic_models = list(core.IMAGE_MODELS) + [m for pm in PRO_MODULES for m in getattr(pm, "LICENSE_MODELS", ())]
@@ -4329,8 +4292,8 @@ class ImageStudio:
         self.v_sampler = tk.StringVar(value=s["sampler"])
         self.v_hires = tk.StringVar(value=s["hires"])
         self.v_detailer = tk.BooleanVar(value=bool(s["detailer"]))
-        self.v_fix_faces = tk.BooleanVar(value=bool(s["fix_faces"]))
-        self.v_fix_hands = tk.BooleanVar(value=bool(s["fix_hands"]))
+        self.v_face_panel = tk.BooleanVar(value=bool(s["face_panel_auto"]))
+        self._face_lora_sig = None
         self.v_auto_neg = tk.BooleanVar(value=bool(s["auto_neg"]))
         self.v_save_base = tk.BooleanVar(value=bool(s["save_base"]))
         self.v_pref_auto = tk.BooleanVar(value=bool(s["pref_auto"]))
@@ -4364,8 +4327,8 @@ class ImageStudio:
             "quality": self.v_quality.get(), "creativity": self.v_creat.get(), "creativity_auto": self.v_creat_auto.get(),
             "seed_random": self.v_seed_random.get(), "seed": self.v_seed.get(), "count": self.v_count.get(),
             "output_dir": self.v_outdir.get(), "steps_manual": self._steps_manual(), "sampler": self.v_sampler.get(),
-            "hires": self.v_hires.get(), "detailer": self.v_detailer.get(), "fix_faces": self.v_fix_faces.get(),
-            "fix_hands": self.v_fix_hands.get(), "auto_neg": self.v_auto_neg.get(), "save_base": self.v_save_base.get(),
+            "hires": self.v_hires.get(), "detailer": self.v_detailer.get(), "face_panel_auto": self.v_face_panel.get(),
+            "auto_neg": self.v_auto_neg.get(), "save_base": self.v_save_base.get(),
             "pref_auto": self.v_pref_auto.get(), "pref_weight": round(float(self.v_pref_weight.get()), 2),
             "image_host": self.v_image_host.get() if self.v_image_host.get() != "manual" else self._prev_image_host,
         })
@@ -4453,6 +4416,8 @@ class ImageStudio:
         self.chk_show.pack(side="left", padx=(12, 0))
         self.chk_detail = dark_check(opt, self.v_detailer, self.f, fg=BLUE)
         self.chk_detail.pack(side="left", padx=(12, 0))
+        self.b_refine = ttk.Button(opt, command=self.open_refine)
+        self.b_refine.pack(side="left", padx=(8, 0))
         lrow = tk.Frame(self.l1, bg=BG)
         lrow.pack(side="bottom", fill="x", padx=6, pady=(0, 2))
         self.b_lora = ttk.Button(lrow, command=self.open_lora_picker)
@@ -4710,7 +4675,6 @@ class ImageStudio:
         return out
 
     def _note_custom_models(self, found, skipped):
-        """Kullanıcı modelleriyle ilgili notlar (her dosya için oturumda bir kez): atlananlar ve yanlış klasördekiler."""
         if not hasattr(self, "txt_log"):
             self.r.after(800, lambda: self._note_custom_models(found, skipped))
             return
@@ -4812,6 +4776,7 @@ class ImageStudio:
         self.chk_llm.config(text=t("use_llm"))
         self.chk_show.config(text=t("show_prompt"))
         self.chk_detail.config(text=t("use_detailer"))
+        self.b_refine.config(text=t("btn_refine_panel"))
         self.b_lora.config(text=t("btn_lora"))
         self.update_lora_label()
         self.l2.config(text=t("sec2"))
@@ -4898,7 +4863,6 @@ class ImageStudio:
         return core.IMAGE_MODEL_BY_KEY.get(self.v_model.get(), core.IMAGE_MODELS[1])
 
     def image_remote(self):
-        """Görseller ağdaki bir sunucuda mı üretiliyor (ve sunucuya bağlanıldı mı)?"""
         h = self.v_image_host.get()
         return h not in ("local", "manual") and self.remote is not None and self.remote.get("host") == h
 
@@ -4958,7 +4922,6 @@ class ImageStudio:
         self.r.after(60, self._poll)
 
     def call_ui(self, fn, *a):
-        """Arka plan thread'inden arayüzde bir fonksiyon çalıştırıp sonucunu bekler."""
         box, ev = {}, threading.Event()
 
         def run():
@@ -5047,6 +5010,8 @@ class ImageStudio:
             self.style_win.update_state()
         for w in self.pro_windows():
             w.update_state()
+        if self.refine_win is not None and self.refine_win.alive():
+            self.refine_win.update_state()
 
     def start_job(self, kind, target, *args):
         if self.running():
@@ -5207,7 +5172,6 @@ class ImageStudio:
         return next((h.get("key", "") for h in self.st.get("image_hosts", []) if h["host"] == host), "")
 
     def _ask_image_host(self):
-        """Ağdaki sunucunun adresi ve erişim anahtarı. Dönüş: (adres, anahtar) ya da None."""
         dlg = tk.Toplevel(self.r)
         dlg.title(t("img_host_add_title"))
         dlg.configure(bg=CARD_BG)
@@ -5281,7 +5245,6 @@ class ImageStudio:
         self.start_job("check", self._connect_image_host, h)
 
     def _connect_image_host(self, host):
-        """Ağdaki sunucuya bağlanır, modellerini ve LoRA'larını alır (iş thread'i)."""
         self.status("status_scan")
         self.log(t("img_log_connecting", host=host))
         cl = core.ImageServerClient(host, self._host_key(host))
@@ -5442,7 +5405,6 @@ class ImageStudio:
         self.lbl_net.config(text="  •  ".join(parts), fg=GREEN if parts else "#888888")
 
     def _start_api_job(self, job, p, done, box):
-        """(Arayüz thread'i) Program boştaysa ağ isteğini normal bir üretim işi olarak başlatır."""
         if self.running():
             return False
         self._api_job = job
@@ -5455,7 +5417,6 @@ class ImageStudio:
         return True
 
     def _start_api_op(self, job, mod, sink, done, box):
-        """(Arayüz thread'i) Telefondan gelen düzenleme / video işini PC'nin kendi iş akışıyla başlatır."""
         if self.running():
             return False
         kind, pfn, jfn = PRO_OPS[job.kind]
@@ -5752,8 +5713,8 @@ class ImageStudio:
             body = {"prompt": pos, "negative": neg, "raw_prompt": True, "model": m["key"], "aspect": aspect,
                     "orient": orient, "res": p["res"], "quality": p["quality"], "creativity": creat,
                     "seed": -1 if p["seed_random"] else p["seed"], "count": p["count"], "steps": p["steps_manual"],
-                    "sampler": p["sampler"], "hires": p["hires"], "detailer": p["detailer"],
-                    "fix_faces": p["fix_faces"], "fix_hands": p["fix_hands"], "auto_neg": False, "loras": loras}
+                    "sampler": p["sampler"], "hires": p["hires"], "detailer": p["detailer"], "auto_neg": False,
+                    "loras": loras}
             self.status("status_gen")
             self.log(t("img_log_remote_start", host=host, model=m["name"], n=p["count"]))
             jid = cl.submit(body)
@@ -5797,7 +5758,6 @@ class ImageStudio:
 
     def _plan(self, engine=False, model=None, upscaler=False, llm=None, detailer=False, peft=False, captioner=False,
               cv2=False, train_base=None, extra=None):
-        """Neyin indirileceğini listeler ve TEK bir onay ister."""
         items, plan = [], {}
         if engine and not core.engine_status(self.paths):
             dl, disk = core.ENGINE_SIZE[core.engine_kind(self.hw)]
@@ -5917,7 +5877,6 @@ class ImageStudio:
         self.log(t("log_download_done", name=u["name"]))
 
     def _ensure_peft(self, plan):
-        """LoRA yükleme/eğitim için PEFT. diffusers PEFT'ten önce yüklendiyse yeniden başlatma gerekir."""
         if not core.peft_installed(self.paths):
             if not plan.get("peft") and not plan.get("engine"):
                 return False
@@ -5946,7 +5905,6 @@ class ImageStudio:
         self.post(self.refresh_lists)
 
     def ensure_llm_for_server(self, name, job=None):
-        """Sunucu modu: yalnızca bu bilgisayarda kurulu LLM'i kullanır (istek üzerine indirme YOK)."""
         c = self.client("local")
         if not c.alive(timeout=1.5, force=True):
             if not core.ollama_installed(self.paths) or not core.start_local_ollama(self.paths, c):
@@ -5956,7 +5914,6 @@ class ImageStudio:
         return c
 
     def server_captioner(self):
-        """Sunucu modu: açıklama modeli (Florence-2) bir kez yüklenip saklanır. Kurulu değilse None."""
         if not core.is_captioner_installed(self.paths.models):
             return None
         cap = getattr(self, "_srv_captioner", None)
@@ -5967,7 +5924,6 @@ class ImageStudio:
         return cap
 
     def captioner_ok(self, parent=None):
-        """Kurulu motor Florence-2'yi tanıyor mu? (Motor henüz kurulmadıysa yeni kurulum en güncel sürümü getirir.)"""
         if not core.engine_status(self.paths):
             return True
         if os.path.isdir(os.path.join(self.paths.site_packages(), "transformers", "models", "florence2")):
@@ -5976,7 +5932,6 @@ class ImageStudio:
         return False
 
     def free_vram_for_training(self):
-        """Eğitim/okuma öncesi: görsel motoru, büyütücü ve yerel LLM ekran kartı belleğinden çıkarılır."""
         self.engine.unload()
         core.unload_upscaler()
         try:
@@ -5994,7 +5949,6 @@ class ImageStudio:
         self.lora_win = LoraPickerWindow(self)
 
     def _lora_plan(self, m):
-        """Seçili LoRA'lar → (uygulanacaklar [(kimlik, yol, güç, öğe)], stil kartları, atlananlar [(ad, neden)])."""
         items = {i["id"]: i for i in self.lora_items()}
         specs, cards, skipped = [], [], []
         for sel in self.st.get("loras", []):
@@ -6018,10 +5972,31 @@ class ImageStudio:
                               float(self.v_pref_weight.get()), it))
         return specs, cards, skipped
 
+    def sync_face_fix(self, sel, items):
+        ids = tuple(sorted(x["id"] for x in sel))
+        if self._face_lora_sig is None:
+            self._face_lora_sig = ids
+            return
+        if ids == self._face_lora_sig:
+            return
+        self._face_lora_sig = ids
+        self.v_detailer.set(any(core.is_face_lora(items.get(x["id"])) for x in sel))
+
+    def open_refine(self, path=None):
+        if path is None:
+            it = self.selected_item()
+            if not it:
+                messagebox.showinfo(APP_NAME, t("no_image"), parent=self.r)
+                return None
+            path = it["path"]
+        return ails_refine.open_window(self, path)
+
     def update_lora_label(self):
         if not hasattr(self, "lbl_loras"):
             return
         sel = self.st.get("loras", [])
+        if hasattr(self, "v_detailer"):
+            self.sync_face_fix(sel, {i["id"]: i for i in self.lora_items()} if sel else {})
         if not sel:
             self.lbl_loras.config(text=t("lora_none"), fg="#888888")
             return
@@ -6126,7 +6101,6 @@ class ImageStudio:
         self.post(self.refresh_lists)
 
     def _ensure_local_llm(self, name, plan):
-        """Yerel Ollama: gerekirse (onaylıysa) kur / başlat / model konumunu yönlendir / modeli indir."""
         c = self.client("local")
         if not c.alive(timeout=1.0, force=True):
             if not core.ollama_installed(self.paths):
@@ -6174,7 +6148,6 @@ class ImageStudio:
         return c
 
     def _ensure_remote_llm(self, host, name):
-        """Ağdaki Ollama: ulaşılamazsa yerel Ollama'ya düş; model yoksa o bilgisayara indirmek için sor."""
         c = self.client(host)
         if not c.alive(timeout=3.0):
             self.log(t("remote_fail", host=host))
@@ -6364,7 +6337,7 @@ class ImageStudio:
             messagebox.showinfo(APP_NAME, t("no_prompt"), parent=self.r)
             return
         m = self.model()
-        want_fix = self.v_detailer.get() and (self.v_fix_faces.get() or self.v_fix_hands.get())
+        want_fix = self.v_detailer.get()
         specs, cards, skipped = self._lora_plan(m)
         remote = self.v_image_host.get() not in ("local", "manual")
         if remote and not self.image_remote():
@@ -6391,7 +6364,7 @@ class ImageStudio:
             "creativity_auto": self.v_creat_auto.get(), "seed_random": self.v_seed_random.get(), "seed": seed,
             "count": int(self.v_count.get() or 1), "outdir": self.v_outdir.get(), "plan": plan,
             "steps_manual": self._steps_manual(), "sampler": self.v_sampler.get(), "hires": self.v_hires.get(),
-            "detailer": want_fix, "fix_faces": self.v_fix_faces.get(), "fix_hands": self.v_fix_hands.get(),
+            "detailer": want_fix, "face_panel": self.v_face_panel.get() and not remote,
             "auto_neg": self.v_auto_neg.get(), "save_base": self.v_save_base.get(),
             "lora_specs": specs, "cards": cards, "lora_skipped": skipped,
         }
@@ -6403,7 +6376,6 @@ class ImageStudio:
         self.start_job("generate", self.job_generate, params)
 
     def server_op(self, kind, params, image_png=None, on_log=True):
-        """Sunucu modunda bir işi (LLM / açıklama / …) ağdaki sunucuda çalıştırır; ilerleme ve günlük geri gelir."""
         r = self.remote
         cl = core.ImageServerClient(r["host"], r["key"])
         try:
@@ -6414,7 +6386,6 @@ class ImageStudio:
             cl.close()
 
     def _prepare_prompt(self, p, m):
-        """LLM katmanı: çeviri + pozitif/negatif + otomatik ayarlar. Sonra yereldeki LLM'i VRAM'den boşaltır."""
         auto_fields = set()
         if p["aspect"] == "auto":
             auto_fields.add("aspect")
@@ -6747,14 +6718,16 @@ class ImageStudio:
             self.post(self.add_to_gallery, out_path, meta, True)
             if p.get("_collect") is not None:
                 p["_collect"].append((out_path, meta))
+            p["_last_path"] = out_path
             live["on"] = False
         live["on"] = False
         self._gen_ticker_owner = None
         self.progress(100)
         self.status("status_done")
+        if p.get("face_panel") and p.get("_last_path"):
+            self.post(self.open_refine, p["_last_path"])
 
     def _merge_prompt_extras(self, m, p, specs, pos, neg):
-        """LoRA tetikleyicileri + stil kartları (pozitif), kart kaçınmaları + anatomi negatifleri (negatif)."""
         lead = [core.lora_trigger_text(sp[3]) for sp in specs] + [c.get("style", "") for c in p.get("cards") or []]
         lead = [x for x in lead if x]
         if lead:
@@ -6786,7 +6759,6 @@ class ImageStudio:
         return meta
 
     def _run_passes(self, p, m, stage, pos, neg, steps, cfg, seed, do_hires, do_fix, make_cb, i):
-        """İkinci geçiş + yüz/el düzeltme. Bellek ya da başka bir sorun olursa o adım atlanır, görsel korunur."""
         if not self.engine.supports_refine(m):
             self.log(t("log_pass_unsupported", name=m["name"]))
             return
@@ -6804,27 +6776,16 @@ class ImageStudio:
                         stage["img"], stage["hires"] = out, size
                 if do_fix:
                     self.status("status_fix_detect")
-                    cap = 2 if self.engine.profile in ("low", "cpu") else 4
-                    regions = core.detect_regions(self.paths.models, stage["img"], m["base_px"],
-                                                  faces=p["fix_faces"], hands=p["fix_hands"], max_each=cap)
-                    nf = sum(1 for r in regions if r["kind"] == "face")
-                    self.log(t("log_fix_found", faces=nf, hands=len(regions) - nf))
-                    if regions:
-                        cur = {"k": 0, "K": len(regions)}
-
-                        def rcb(k, K, kind):
-                            cur["k"] = k - 1
-                            self.status("status_fix", k=k, K=K, part=t("part_" + kind))
-
-                        def scb(s, S):
-                            make_cb(i, "fix", cur["k"], cur["K"])(s, S)
-
-                        out, counts = core.run_detailer(self.engine, m, stage["img"], self.paths.models, pos, neg,
-                                                        steps, cfg, seed, region_cb=rcb, step_cb=scb,
-                                                        abort_event=self.abort, regions=regions)
-                        stage["img"], stage["fix"] = out, counts
+                    out, info = core.quick_face_refine(self.engine, m, stage["img"], self.paths.models,
+                                                       p.get("lora_specs") or [], step_cb=make_cb(i, "fix", 0, 1),
+                                                       abort_event=self.abort)
+                    if info["reason"] == "none":
+                        self.log(t("log_fix_none"))
+                    elif info["reason"] == "big":
+                        self.log(t("log_fix_big", px=info["px"]))
                     else:
-                        stage["fix"] = {"face": 0, "hand": 0}
+                        self.log(t("log_fix_done", id=info["id"]))
+                    stage["img"], stage["fix"] = out, {"face": info["face"]}
         except core.AbortedError:
             if wd.triggered:
                 self.engine.unload()
@@ -6854,7 +6815,7 @@ class ImageStudio:
         if meta.get("hires"):
             a1111 += f", Hires resize: {meta['hires']}, Denoising strength: {meta.get('hires_strength')}"
         if meta.get("fix"):
-            a1111 += f", Face/hand fix: faces {meta['fix'].get('face', 0)} hands {meta['fix'].get('hand', 0)}"
+            a1111 += f", Face fix: {meta['fix'].get('face', 0)}"
         if meta.get("loras"):
             a1111 += ", LoRA: " + ", ".join(f"{x['name']}:{x['w']}" for x in meta["loras"])
         info.add_text("parameters", a1111)
@@ -6927,7 +6888,6 @@ class ImageStudio:
         self.status("status_done")
 
     def _job_upscale_remote(self, src, meta):
-        """Sunucu modu: büyütme ağdaki sunucuda çalışır; bu bilgisayarda büyütme modeli gerekmez."""
         from PIL.PngImagePlugin import PngInfo
         self.status("status_upscale")
         t0 = time.time()
@@ -6999,7 +6959,6 @@ class ImageStudio:
             self.select(idx)
 
     def _layout_actions(self, force_width=None):
-        """Galeri butonlarını sığdığı kadar yan yana dizer, sığmayanı alt satıra alır (kesik yazı olmasın)."""
         acts = getattr(self, "_acts", None)
         if acts is None:
             return
@@ -7119,7 +7078,6 @@ class ImageStudio:
         self.log(t("prompt_copied"))
 
     def on_pro_selected(self, m):
-        """Galerideki seçili görseli bir PRO penceresinde (düzenleyici / video / AI büyütme) aç."""
         it = self.selected_item()
         if not it:
             messagebox.showinfo(APP_NAME, t("no_image"), parent=self.r)
@@ -7131,7 +7089,6 @@ class ImageStudio:
             self.on_pro_selected(EDITOR)
 
     def pro_windows(self):
-        """Açık PRO pencereleri."""
         out = []
         for m in PRO_MODULES:
             try:
@@ -7263,12 +7220,9 @@ class ImageStudio:
         chk_fix = dark_check(ff, self.v_detailer, self.f, fg=BLUE)
         chk_fix.config(text=t("adv_fix_on"))
         chk_fix.pack(side="left")
-        chk_faces = dark_check(ff, self.v_fix_faces, self.f, fg=TXT)
-        chk_faces.config(text=t("adv_fix_faces"))
-        chk_faces.pack(side="left", padx=(10, 0))
-        chk_hands = dark_check(ff, self.v_fix_hands, self.f, fg=TXT)
-        chk_hands.config(text=t("adv_fix_hands"))
-        chk_hands.pack(side="left", padx=(6, 0))
+        chk_panel = dark_check(ff, self.v_face_panel, self.f, fg=TXT)
+        chk_panel.config(text=t("adv_face_panel"))
+        chk_panel.pack(side="left", padx=(10, 0))
         lbl_fix = note(b2, 8)
 
         chk_neg = dark_check(b2, self.v_auto_neg, self.f, fg=GREEN)
@@ -7333,8 +7287,6 @@ class ImageStudio:
             else:
                 lbl_hires.config(text=t("adv_hires_off_info"), fg="#888888")
             fix_on = self.v_detailer.get()
-            for c in (chk_faces, chk_hands):
-                c.config(state="normal" if fix_on else "disabled")
             if not fix_on:
                 lbl_fix.config(text=t("adv_fix_off_info"), fg="#888888")
             elif core.is_detailer_installed(self.paths):
@@ -7365,15 +7317,15 @@ class ImageStudio:
         traces = []
         for v in (self.v_aspect, self.v_orient, self.v_res, self.v_creat, self.v_creat_auto, self.v_seed_random,
                   self.v_model, self.v_quality, self.v_steps_manual, self.v_sampler, self.v_hires, self.v_detailer,
-                  self.v_fix_faces, self.v_fix_hands, self.v_profile):
+                  self.v_face_panel, self.v_profile):
             traces.append((v, v.trace_add("write", update)))
 
         def reset():
             for v, val in ((self.v_aspect, "auto"), (self.v_orient, "auto"), (self.v_res, "auto"),
                            (self.v_quality, "auto"), (self.v_creat, 5), (self.v_creat_auto, True),
                            (self.v_seed_random, True), (self.v_count, "1"), (self.v_steps_manual, "0"),
-                           (self.v_sampler, "auto"), (self.v_hires, "auto"), (self.v_detailer, True),
-                           (self.v_fix_faces, True), (self.v_fix_hands, True), (self.v_auto_neg, True),
+                           (self.v_sampler, "auto"), (self.v_hires, "auto"), (self.v_detailer, False),
+                           (self.v_face_panel, False), (self.v_auto_neg, True),
                            (self.v_save_base, False), (self.v_pref_auto, True), (self.v_pref_weight, 0.6)):
                 v.set(val)
 
@@ -7601,7 +7553,6 @@ class ImageStudio:
 
 
 def _install_gui_guard(root, paths=None):
-    """Konsolsuz (windowed) exe'de sys.stderr None olabilir; Tk hata çıktısı güvenli hale getirilir."""
     def handler(exc, val, tb):
         try:
             txt = "".join(traceback.format_exception(exc, val, tb))
@@ -7693,7 +7644,6 @@ public static class AilsLnk {
 
 
 def _launch_target():
-    """Başlat menüsü kısayolunun hedefi: kurulumdaki başlatıcı exe ya da kaynaktan pythonw + betik."""
     seen = []
     for d in (APP_DIR, os.getcwd(), os.path.dirname(os.path.abspath(sys.argv[0] or "."))):
         if d and d not in seen:
@@ -7711,7 +7661,6 @@ def _launch_target():
 
 
 def ensure_start_menu_shortcut(paths):
-    """Başlat menüsüne programın simgesi ve AppUserModelID'siyle kısayol (görev çubuğu/sabitleme simgesi için)."""
     if not IS_WIN:
         return
     try:
@@ -7764,7 +7713,6 @@ def ensure_start_menu_shortcut(paths):
 
 
 def _set_app_user_model_id():
-    """Görev çubuğunda programın kendi simgesi için ayrı AppUserModelID."""
     if IS_WIN:
         try:
             import ctypes

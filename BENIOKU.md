@@ -247,12 +247,7 @@ LLM gibi görsel modelleri ve LoRA'lar da artık ağda paylaşılabilir. İki y�
 - **Elle adım sayısı** (Gelişmiş Ayarlar). 0 girilirse kalite ön ayarı kullanılır, 1–150 arası bir sayı ön ayarın yerine geçer.
 - **Örnekleyici (sampler):** SD 1.5 / SDXL için varsayılan artık **DPM++ 2M Karras**. Euler a, Euler, UniPC ve modelin kendi örnekleyicisi de seçilebilir. Turbo modeller (Z-Image, FLUX.2 klein) kendi zamanlayıcısını kullanır. Bu modellerde 8–9 adım idealdir, çok daha fazlası genelde fark etmez.
 - **İkinci geçiş (hires fix):** görsel ~1,5 kat büyütülüp aynı modelle düşük güçte yeniden çizilir. Küçük yüzler ve parmaklar çok daha düzgün çıkar. *Otomatik* ayarda SD 1.5'te Dengeli ve üstünde, SDXL'de Ultra'da (ve yeterli VRAM'de) açılır. CPU profilinde otomatik olarak kapalıdır.
-- **🩹 Yüz ve el düzeltici (ADetailer benzeri, 1. bölümde onay kutusu):** yüzleri ve elleri bulur, her birini modelin doğal çözünürlüğüne büyütüp yeniden çizer ve yumuşak kenarlı maskeyle yerine koyar.
-  - Algılama CPU'da çalışır (1024 px görselde ~0,2 sn), **ek VRAM kullanmaz**.
-  - Ek model yüklenmez. Yeniden çizimi aynı görsel modeli yapar.
-  - Düzeltilecek parçalar (yüzler / eller) Gelişmiş Ayarlar'dan seçilir.
-  - İlk kullanımda onayla kurulur (~50 MB, veri klasörüne): OpenCV + YuNet yüz modeli + MediaPipe avuç içi modeli + anime yüz algılayıcı. Dosyalar sabit sürümden indirilir ve SHA-256 ile doğrulanır.
-  - Düzeltme ya da ikinci geçiş için bellek yetmezse o adım atlanır, görsel korunur. Düzeltme sırasında DURDUR'a basılırsa bitmiş son hâl kaydedilir.
+- **🙂 Yüz ve El Düzeltme Stüdyosu (istem kutusunun altındaki 🧑‍🤝‍🧑 düğmesi):** bulunan her yüz ve el kutulanır ve numaralanır (Y1, Y2… / E1, E2…). Her yüze ayrı LoRA, ağırlık ve prompt seçilir; dedektörün kaçırdığı bozuk ele fareyle kutu çizilir, kutular taşınır ve büyütülür. Yalnızca işaretlenen bölgeler tek tek, yumuşak kenarlı maskeyle yeniden çizilir; ana resim baştan üretilmez. Üretim sırasında hızlı yüz düzeltme de açılabilir.
 - **Anatomi negatifleri:** SD 1.5 / SDXL'de "bad hands, extra fingers, fused fingers, poorly drawn face…" gibi negatifler otomatik eklenir. Gelişmiş Ayarlar'dan kapatılabilir.
 - LLM artık insan olan görsellerde yüz ve eller için kalite terimleri de ekliyor.
 - **💾 Düzeltme öncesi hâlini de kaydet** seçeneğiyle önce/sonra karşılaştırılabilir. Galeride "düzeltme öncesi" diye işaretlenir.
