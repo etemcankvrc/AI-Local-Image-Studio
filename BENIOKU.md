@@ -1,8 +1,25 @@
-# 🎨 AI Local Image Studio v2.1.0
+# AI Local Image Studio · Free v2.3.4
+
+**[Windows kurulumu · Free v2.3.4 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_Setup_v2.3.4_FREE.exe)**  
+**[Free kaynak kodları · v2.3.4 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_2.3.4_FREE.zip)**
+
+[Sürüm etiketi v2.3.4](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v2.3.4) · [Tüm sürümler](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases)
+
+## Free v2.3.4 yenilikleri
+
+- **Galeri** — Kaydırırken küçük resimler yeniden kullanılıyor. Büyük önizlemeler daha az bellek tüketiyor.
+- **LoRA eğitimi** — Aynı görselden art arda kırpma yapılırken yeniden boyutlandırılan kopya kullanılabiliyor.
+- **Yüz ve el düzeltme** — İlk taramada yüz bulunamazsa uygulama farklı bir ölçekte tekrar tarıyor. Yeniden tararken ayarları bölgenin konumuna göre eşleştiriyor.
+
+### Düzeltmeler
+
+- LoRA seçimini değiştirdiğinde elle açtığın yüz düzeltme ayarı korunuyor.
+- Yeni görsel açıldığında önceki seçimler temizleniyor. El düzeltmede yeniden deneme son başarılı el işlemine dönüyor.
+- Elle başlatılan düzeltme sırasında bellek yetmezse uygulama daha az bellek kullanan bir ayarla tekrar deneyebiliyor.
 
 > 🇬🇧 English overview: **[README.md](README.md)**
 
-%100 yerel çalışan yapay zeka görsel oluşturucu. Görsel tarz **AI Local Translator** (SRT projesi) ile aynı: koyu tema, numaralı 1–7 bölümler, GPU çubuğu, log ekranı.
+Görsel üretimi, LoRA eğitimi ve yüz ile el düzeltme işlemleri kendi bilgisayarında çalışır.
 
 > 💛 **PRO sürüm (tek seferlik satın alma — 15 $, abonelik yok):** bu depoda olmayan ayrı araçlar ekler:
 > - ✏️ **Görüntü düzenleyici** — resmi tek cümleyle değiştirir, sadece istediğin yer değişir; **kadrajı genişlet** ile resmi istediğin yöne büyütür, yapay zeka yeni alanı uyumlu boyar.
@@ -18,19 +35,19 @@
 
 ## 🚀 Kurulum — hangisini çalıştırmalı?
 
-**1. yol — Windows kurulumu (en kolayı, Python gerekmez):**
+**1. Windows kurulumu**
 
-**[💿 Kurulum EXE'sini indir — free v2.1.0](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_Setup_v2.1.0_FREE.exe)**
+**[Windows kurulumu · Free v2.3.4 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_Setup_v2.3.4_FREE.exe)**
 
-Kurulumu çalıştır, programı Başlat menüsünden ya da masaüstü kısayolundan aç. Windows SmartScreen "Windows bilgisayarınızı korudu" derse **Ek bilgi → Yine de çalıştır**'a tıkla.
+Kurulumu tamamladıktan sonra programı Başlat menüsünden veya masaüstü kısayolundan açabilirsin.
 
-**2. yol — Kaynak kod (geliştiriciler için):**
+**2. Kaynak kodu çalıştırma**
 
-**[📦 Kaynak kodu indir — free v2.1.0 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_free_v2.1.0.zip)**
+**[Free kaynak kodları · v2.3.4 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_2.3.4_FREE.zip)**
 
 Zip'i bir yere çıkar, klasörün içinde `python ai_local_image_studio.py` çalıştır (Python 3.10+).
 
-Free v2.1.0 içinde: görsel üretimi, LoRA eğitimi, 📦 model yöneticisi, 🙂 yüz ve el düzeltme stüdyosu ve telefon uygulaması (telefondan LoRA eğitimi dahil). Düzenleyici, AI büyütme, görselden video ve Dataset Studio **[PRO sürümde](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
+Free v2.3.4 içinde: görsel üretimi, LoRA eğitimi, 📦 model yöneticisi, 🙂 yüz ve el düzeltme stüdyosu ve telefon uygulaması (telefondan LoRA eğitimi dahil). Düzenleyici, AI büyütme, görselden video ve Dataset Studio **[PRO sürümde](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
 
 İlk açılışta program dosyaların nereye kaydedileceğini sorar ve kendi ortamını orada kurar.
 
