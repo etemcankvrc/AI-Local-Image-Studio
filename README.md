@@ -1,10 +1,8 @@
 # AI Local Image Studio · Free v2.3.4
 
-[![Free edition · 60-second animated demo](media/tour-234.gif)](media/free-234-en.mp4)
+![Free edition · 60-second animated demo](media/tour-234.gif)
 
-**[Watch with sound · 1 min · 1080p MP4](media/free-234-en.mp4)** · [Türkçe altyazı](media/free-234-tr.srt) · [English subtitles](media/free-234-en.srt)
-
-*An illustrated walkthrough with English narration and sample data.*
+*This animated walkthrough uses sample data.*
 
 **[Windows installer · Free v2.3.4 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_Setup_v2.3.4_FREE.exe)**  
 **[Free source code · v2.3.4 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_2.3.4_FREE.zip)**
@@ -205,9 +203,9 @@ Everything in this repository is free and open source: **image generation, the p
 
 The PRO license is locked to one computer. You can also support development on **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
-### 🎬 Earlier PRO video walkthrough
+### PRO preview
 
-🔊 **[Watch the PRO video with English voiceover (MP4)](media/promo_pro_EN.mp4)**
+![Animated preview of PRO tools](media/promo_pro_preview.gif)
 
 ---
 
