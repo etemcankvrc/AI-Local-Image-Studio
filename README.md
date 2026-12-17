@@ -1,10 +1,27 @@
-# 🎨 AI Local Image Studio (Open Source)
+# AI Local Image Studio · Free v2.3.4
+
+**[Windows installer · Free v2.3.4 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_Setup_v2.3.4_FREE.exe)**  
+**[Free source code · v2.3.4 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_2.3.4_FREE.zip)**
+
+[Release tag v2.3.4](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v2.3.4) · [All releases](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases)
+
+[🇹🇷 Türkçe sürüm notları ve kurulum](BENIOKU.md)
+
+## What's new in Free v2.3.4
+
+- **Gallery** — Scrolling reuses thumbnails. Large previews use less memory.
+- **LoRA training** — Consecutive crops from the same image can reuse a single resized copy.
+- **Face and hand correction** — If the first scan finds no face, the app tries another scale. Rescanning matches settings to the location of each region.
+
+### Fixes
+
+- Changing LoRAs preserves face correction when you switched it on manually.
+- Opening a new image clears old selections. Retrying a hand correction uses the last successful hand edit.
+- If a manual correction runs out of memory, the app can retry with a lower memory profile.
 
 [![AI Local Image Studio — video preview](media/promo_preview.gif)](media/promo_free_60s_EN.mp4)
 
 🔊 **[Watch the video with English voiceover (MP4)](media/promo_free_60s_EN.mp4)**
-
-### ⬇️ [Download for Windows (Setup EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_Setup_v2.1.0_FREE.exe) &nbsp;·&nbsp; [Source code (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1/AI_Local_Image_Studio_free_v2.1.0.zip)
 
 **100% local AI image generator with built-in LoRA training.** Generate images with Stable Diffusion 1.5, SDXL, Z-Image-Turbo, and FLUX.2 [klein] on your own PC — no cloud, no API keys. A local LLM (Ollama) translates prompts from your own language into English. The interface is available in **English, Türkçe, 한국어, and Deutsch**.
 
@@ -14,7 +31,7 @@
 
 ---
 
-## 🆕 NEW in v2.1
+## Model manager and phone tools
 
 <table>
 <tr>
@@ -80,8 +97,6 @@ Blurry or broken faces and hands get redrawn — free version included. Faces an
 - **Face & Hand Refine Studio:** every face and hand is boxed and numbered (Y1, Y2… / E1, E2…). Pick a LoRA, weight and prompt per face, draw or move boxes around broken hands, and redraw only what you tick — one at a time, with a feathered blend, without regenerating the picture. A quick face fix can also run during generation.
 - **Local prompt writer (Ollama):** Uses a local Ollama model (Qwen3, etc. — locally or over LAN) to write English prompts and settings, then unloads itself so the image model gets the VRAM. Translates faithfully without adding details you didn't ask for, validates nationality/details, and trims overly long prompts.
 
-
-
 ### 🧠 Built-in LoRA Training & Dataset Tools
 - **Dataset creation:** Build datasets from folders, images, and **videos** (automatically picks sharp, varied frames), or optionally from openly licensed images (Openverse). Files are cleanly renamed after the dataset (`istanbul_street_0001.jpg`).
 - **Auto-captioning:** Images without descriptions are captioned automatically via **Florence-2**.
@@ -93,15 +108,10 @@ Blurry or broken faces and hands get redrawn — free version included. Faces an
   - **RAM-assisted training (block swapping):** If your GPU is smaller than the full-speed requirement (e.g., FLUX.2 on 4 GB VRAM), weights stay in system RAM and swap to the GPU piece by piece. Slower, but works with **≥ 3.5 GB VRAM** and enough RAM (**SDXL:** 16 GB, **FLUX.2:** 24 GB, **Z-Image:** 28 GB). Out-of-memory errors automatically retry at a lower resolution.
   - **Large datasets & self-learning:** Supports thousands of images (caches prepared data to disk when RAM is full and cleans up afterward) and includes **Diffusion-DPO** self-learning (SD 1.5) from 👍 / 👎 ratings.
 
-
-
-
 ### 📦 Custom Models & LoRA Management
 - **Bring your own models:** Drop single-file SD 1.5 or SDXL `.safetensors` models (e.g., from Civitai or Hugging Face) into `addons\models\` to see them in the model list (📦). The app never downloads third-party checkpoints and refuses `.ckpt` / `.pt` files for safety. First-time use needs either the matching built-in model or a ~4 MB config pack (no weights, asked first). Model licenses are your responsibility.
 - **Bring your own models:** add bigger or different image models yourself — **FLUX.2 [klein] 9B, FLUX.2 [dev], Qwen-Image, FLUX.3** or any **SD 1.5 / SDXL checkpoint** from Civitai. Put the model in `models\image\` or `addons\models\` and it appears as 📦 (never downloaded by the app). Video LoRAs for Wan2.1 1.3B / Wan2.2 5B can be added too (PRO). Step-by-step guide with Hugging Face download commands and what works with each model: **[ADDING_MODELS.md](ADDING_MODELS.md)** · 🇹🇷 **[MODEL_EKLEME.md](MODEL_EKLEME.md)**
 - **LoRA picker:** Lists LoRAs from `addons\` alongside your trained LoRAs with search, weight sliders, and compatibility checks. Deleted LoRAs move safely to `loras\.trash` without overwriting existing files.
-
-
 
 ### 🌐 Local Network Image Server (LAN API)
 Use one PC's GPU and models from other devices on your network (like Ollama, but for images). Enable via **Section 4 → 🌐 Network server…** (off by default):
@@ -140,17 +150,17 @@ Use one PC's GPU and models from other devices on your network (like Ollama, but
 
 ### ⬇️ Download
 
-**Option 1 — Windows installer (easiest, no Python needed):**
+**Option 1 — Windows installer**
 
-**[💿 Download the Setup EXE — free v2.1.1](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1FİX/AI_Local_Image_Studio_Setup_v2.1.1_FREE.exe)**
+**[Windows installer · Free v2.3.4 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_Setup_v2.3.4_FREE.exe)**
 
-Run the setup and start the app from the Start menu or desktop shortcut. If Windows SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
+Once installation is complete, open the app from the Start menu or desktop shortcut.
 
-The free v2.1.0 build includes image generation, LoRA training, the 📦 model manager, the 🙂 face & hand fix studio and the phone app (including LoRA training from your phone). The editor, AI upscale, image → video and Dataset Studio are in the **[PRO build](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
+The free v2.3.4 build includes image generation, LoRA training, the 📦 model manager, the 🙂 face & hand fix studio and the phone app (including LoRA training from your phone). The editor, AI upscale, image → video and Dataset Studio are in the **[PRO build](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
 
-**Option 2 — Source code (for developers):**
+**Option 2 — Run from source**
 
-**[📦 Download the source code — free v2.1.1 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.1FİX/AI_Local_Image_Studio_free_v2.1.1.zip)**
+**[Free source code · v2.3.4 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_2.3.4_FREE.zip)**
 
 Extract it anywhere, open the folder and run `python ai_local_image_studio.py` (Python 3.10+). On first start the app sets up its own environment in a data folder you choose.
 
