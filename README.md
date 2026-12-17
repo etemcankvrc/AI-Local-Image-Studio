@@ -1,5 +1,11 @@
 # AI Local Image Studio · Free v2.3.4
 
+[![Watch the Free edition tour · 1:42](media/tour-234.gif)](media/free-234-en.mp4)
+
+**[Watch the Free edition tour · 1:42 · 1080p MP4](media/free-234-en.mp4)** · [Türkçe altyazı](media/free-234-tr.srt) · [English subtitles](media/free-234-en.srt)
+
+*An illustrated walkthrough with English narration and sample data.*
+
 **[Windows installer · Free v2.3.4 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_Setup_v2.3.4_FREE.exe)**  
 **[Free source code · v2.3.4 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_2.3.4_FREE.zip)**
 
@@ -9,13 +15,11 @@
 
 Generate images, train LoRAs and refine faces and hands on your own computer. Use the desktop app or send a job from your phone.
 
-![Dark desktop interface showing the image queue and a gallery of mountain lake illustrations](media/studio-234.gif)
-
 *Illustrated walkthroughs of the Free interface. All images, prompts and progress values are examples.*
 
 **Queue and gallery** · Choose a model, describe the scene and select **Enqueue**. Open **Queue** to pause pending requests or remove one. Select a thumbnail under **Recent images** to see it in the large preview.
 
-[Models](#model-manager) · [Face and hand correction](#face-and-hand-correction) · [Phone training](#train-from-your-phone) · [Earlier video walkthrough](media/promo_free_60s_EN.mp4)
+[Models](#model-manager) · [Face and hand correction](#face-and-hand-correction) · [Phone training](#train-from-your-phone)
 
 ## What's new in Free v2.3.4
 
@@ -28,6 +32,10 @@ Generate images, train LoRAs and refine faces and hands on your own computer. Us
 - Changing LoRAs preserves face correction when you switched it on manually.
 - Opening a new image clears old selections. Retrying a hand correction uses the last successful hand edit.
 - If a manual correction runs out of memory, the app can retry with a lower memory profile.
+
+## Generation queue and gallery
+
+![Dark desktop interface showing the image queue and a gallery of mountain lake illustrations](media/studio-234.gif)
 
 ## Model manager
 

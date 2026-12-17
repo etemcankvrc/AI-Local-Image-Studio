@@ -1,0 +1,88 @@
+1
+00:00:00,000 --> 00:00:06,467
+Meet AI Local Image Studio. Create images on your computer,
+free and open source.
+
+2
+00:00:06,533 --> 00:00:12,667
+Choose a model. Check its size, license and hardware
+requirements before downloading.
+
+3
+00:00:12,733 --> 00:00:18,333
+Use your GPU, switch to a low memory profile, or run on the
+CPU.
+
+4
+00:00:18,400 --> 00:00:23,867
+Describe a scene in your language. Ollama can turn it into
+an English prompt.
+
+5
+00:00:23,933 --> 00:00:30,733
+Choose the shape and quality. Fine tune the seed, sampler,
+and negative prompt on supported models.
+
+6
+00:00:30,800 --> 00:00:37,467
+Queue several ideas. Pause the queue, remove a request, or
+browse earlier results.
+
+7
+00:00:37,533 --> 00:00:42,867
+Reuse the settings you like. Enlarge a favorite image to
+twice its size.
+
+8
+00:00:42,933 --> 00:00:48,067
+Select a face to refine. Give each face its own prompt and
+style.
+
+9
+00:00:48,133 --> 00:00:54,133
+Draw a box around a missed hand. Try another seed, then
+compare with the original.
+
+10
+00:00:54,200 --> 00:00:59,333
+Build a training set from photos, video frames, or openly
+licensed images.
+
+11
+00:00:59,400 --> 00:01:05,533
+Split collages, pick sharp frames, and let Florence describe
+images that need captions.
+
+12
+00:01:05,600 --> 00:01:10,133
+Teach a style, a place, an object, a pose, or a face.
+
+13
+00:01:10,200 --> 00:01:15,267
+Save a word card, or train a low rank adapter with memory
+saving options.
+
+14
+00:01:15,333 --> 00:01:21,333
+Preview compatible adapters and adjust their strength. Rate
+results to guide further training.
+
+15
+00:01:21,400 --> 00:01:26,667
+Connect another computer over your network, or send requests
+from a compatible app.
+
+16
+00:01:26,733 --> 00:01:32,200
+Pair your phone to generate images, start training, and
+follow progress on your computer.
+
+17
+00:01:32,267 --> 00:01:37,600
+Fix faces, enlarge images, and save or share results from
+your phone.
+
+18
+00:01:37,667 --> 00:01:42,000
+Download the free Windows installer or get the source code
+on GitHub.

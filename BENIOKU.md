@@ -1,11 +1,15 @@
 # AI Local Image Studio · Free v2.3.4
 
+[![Free sürümünü izle · 1 dk 42 sn](media/tour-234.gif)](media/free-234-en.mp4)
+
+**[Free sürümünü izle · 1 dk 42 sn · 1080p MP4](media/free-234-en.mp4)** · [Türkçe altyazı](media/free-234-tr.srt) · [English subtitles](media/free-234-en.srt)
+
+*İngilizce seslendirme ve örnek verilerle hazırlanmış temsili arayüz anlatımı.*
+
 **[Windows kurulumu · Free v2.3.4 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_Setup_v2.3.4_FREE.exe)**  
 **[Free kaynak kodları · v2.3.4 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_2.3.4_FREE.zip)**
 
 [Sürüm etiketi v2.3.4](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v2.3.4) · [Tüm sürümler](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases)
-
-![Koyu temalı görsel üretim ekranı, sıra ve galeri](media/studio-234.gif)
 
 *Bu sayfadaki GIF’ler Free arayüzünün temsili anlatımlarıdır. Görseller, istemler ve ilerleme değerleri örnektir.*
 
@@ -69,6 +73,8 @@ Free v2.3.4 içinde: görsel üretimi, LoRA eğitimi, 📦 model yöneticisi, �
 FLUX.2 [klein] 9B, FLUX.2 [dev], Qwen-Image, FLUX.3 ya da Civitai'den herhangi bir SD 1.5 / SDXL modelini kendin ekleyebilirsin; video LoRA'ları da (PRO). Adım adım indirme komutları ve her modelde nelerin çalıştığı: **[MODEL_EKLEME.md](MODEL_EKLEME.md)**
 
 ## Arayüz örnekleri
+
+![Koyu temalı görsel üretim ekranı, sıra ve galeri](media/studio-234.gif)
 
 ### Model yöneticisi
 
