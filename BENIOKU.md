@@ -1,10 +1,8 @@
 # AI Local Image Studio · Free v2.3.4
 
-[![Free sürümü · 60 saniyelik tanıtım](media/tour-234.gif)](media/free-234-en.mp4)
+![Free sürümü · 60 saniyelik tanıtım](media/tour-234.gif)
 
-**[Sesli izle · 1 dk · 1080p MP4](media/free-234-en.mp4)** · [Türkçe altyazı](media/free-234-tr.srt) · [English subtitles](media/free-234-en.srt)
-
-*İngilizce seslendirme ve örnek verilerle hazırlanmış temsili arayüz anlatımı.*
+*Bu animasyon arayüzü örnek verilerle gösterir.*
 
 **[Windows kurulumu · Free v2.3.4 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_Setup_v2.3.4_FREE.exe)**  
 **[Free kaynak kodları · v2.3.4 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_2.3.4_FREE.zip)**
@@ -43,7 +41,7 @@ Görsel üretimi, LoRA eğitimi ve yüz ile el düzeltme işlemleri kendi bilgis
 >
 > Bu depodaki açık kaynak sürüm tek başına tamamen kullanılabilir: üretim, istem yazarı, LoRA eğitimi, 📦 model yöneticisi, 🙂 yüz ve el düzeltme stüdyosu, ağ sunucusu ve telefon uygulaması (telefondan LoRA eğitimi dahil). 👉 **[PRO'yu al — 15 $, tek seferlik](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**
 >
-> 🎬 PRO'nun neler eklediğini 90 saniyede gör: **[PRO tanıtım videosu (MP4)](media/promo_pro_EN.mp4)**
+![PRO araçlarının hareketli önizlemesi](media/promo_pro_preview.gif)
 
 ## 🚀 Kurulum — hangisini çalıştırmalı?
 
