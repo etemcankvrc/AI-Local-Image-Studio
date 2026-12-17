@@ -5,6 +5,14 @@
 
 [Sürüm etiketi v2.3.4](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v2.3.4) · [Tüm sürümler](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases)
 
+![Koyu temalı görsel üretim ekranı, sıra ve galeri](media/studio-234.gif)
+
+*Bu sayfadaki GIF’ler Free arayüzünün temsili anlatımlarıdır. Görseller, istemler ve ilerleme değerleri örnektir.*
+
+**Üretim sırası ve galeri** · Modeli seçip istemini yaz ve **Sıraya ekle** düğmesine bas. Sıra ekranında bekleyen işlerden birini kaldırabilir veya sırayı duraklatabilirsin. **Son görseller** bölümünden bir küçük resim seçerek büyük önizlemeyi açabilirsin.
+
+[Model yöneticisi, telefon ve yüz düzeltme örnekleri](#arayüz-örnekleri)
+
 ## Free v2.3.4 yenilikleri
 
 - **Galeri** — Kaydırırken küçük resimler yeniden kullanılıyor. Büyük önizlemeler daha az bellek tüketiyor.
@@ -60,17 +68,23 @@ Free v2.3.4 içinde: görsel üretimi, LoRA eğitimi, 📦 model yöneticisi, �
 
 FLUX.2 [klein] 9B, FLUX.2 [dev], Qwen-Image, FLUX.3 ya da Civitai'den herhangi bir SD 1.5 / SDXL modelini kendin ekleyebilirsin; video LoRA'ları da (PRO). Adım adım indirme komutları ve her modelde nelerin çalıştığı: **[MODEL_EKLEME.md](MODEL_EKLEME.md)**
 
-## v2.1'de yeni — model yöneticisi ve telefondan LoRA eğitimi
+## Arayüz örnekleri
 
-<img src="media/model_manager.gif" alt="Model yöneticisi" width="720" />
+### Model yöneticisi
+
+![Görsel modeller ve yüz ile el algılama bileşenleri](media/models-234.gif)
 
 - **Model yöneticisi:** İndirilebilen her şey tek pencerede, sekmelere ayrılmış: Motor · Görsel · LLM (metin) · VLM (görsel analiz) · Büyütme · Yüz/el, açıklamalar. Her satırda boyut, lisans, bilgisayarında çalışıp çalışmayacağı ve ne işe yaradığı yazar. Daha fazla görsel analiz (Qwen3-VL 2B–30B, Qwen2.5-VL, Gemma 3) ve metin modeli eklendi.
 
-<img src="media/phone_train.gif" alt="Telefondan LoRA eğitimi" width="300" />
+### Telefondan LoRA eğitimi
+
+![Veri seti seçimi, eğitim ilerlemesi ve sonuçları kaydetme](media/phone-234.gif)
 
 - **Telefondan eğitim:** Yeni **Eğitim** sekmesi telefondaki fotoğrafları bilgisayardaki veri setine gönderir, LoRA eğitimini başlatır ve son örnek görselle ilerlemeyi gösterir.
 
-<img src="media/face_hand_refine.gif" alt="Yüz ve el düzeltme stüdyosu" width="720" />
+### Yüz ve el düzeltme
+
+![Yüz seçimi, elle kutu çizme ve sonucu kaydetme](media/refine-234.gif)
 
 - **Yüz & El Düzeltme Stüdyosu (FREE'de de var):** Bulanık ya da bozuk yüz ve eller yeniden çizilir. Yüzler ve eller kendiliğinden bulunup kutulanır (Y1, Y2… / E1…); düzeltilecekleri işaretle, istersen her yüze bir LoRA seç ve **İşle**'ye bas. Sadece o bölge yeniden çizilir, resmin geri kalanı değişmez. **Basılı tut, karşılaştır** orijinali gösterir, kaçırılan eli fareyle kutulayabilirsin, **Yeni tohumla tekrar dene** başka bir sürüm verir.
 - **Telefonda yüz düzeltme:** Oluştur ekranında 🙂 Yüz düzeltme kutusu, Büyütme sekmesinde yüz ve el düzeltme kartı.

@@ -7,6 +7,16 @@
 
 [🇹🇷 Türkçe sürüm notları ve kurulum](BENIOKU.md)
 
+Generate images, train LoRAs and refine faces and hands on your own computer. Use the desktop app or send a job from your phone.
+
+![Dark desktop interface showing the image queue and a gallery of mountain lake illustrations](media/studio-234.gif)
+
+*Illustrated walkthroughs of the Free interface. All images, prompts and progress values are examples.*
+
+**Queue and gallery** · Choose a model, describe the scene and select **Enqueue**. Open **Queue** to pause pending requests or remove one. Select a thumbnail under **Recent images** to see it in the large preview.
+
+[Models](#model-manager) · [Face and hand correction](#face-and-hand-correction) · [Phone training](#train-from-your-phone) · [Earlier video walkthrough](media/promo_free_60s_EN.mp4)
+
 ## What's new in Free v2.3.4
 
 - **Gallery** — Scrolling reuses thumbnails. Large previews use less memory.
@@ -19,59 +29,27 @@
 - Opening a new image clears old selections. Retrying a hand correction uses the last successful hand edit.
 - If a manual correction runs out of memory, the app can retry with a lower memory profile.
 
-[![AI Local Image Studio — video preview](media/promo_preview.gif)](media/promo_free_60s_EN.mp4)
+## Model manager
 
-🔊 **[Watch the video with English voiceover (MP4)](media/promo_free_60s_EN.mp4)**
+![Model manager switching from image models to face and hand components](media/models-234.gif)
 
-**100% local AI image generator with built-in LoRA training.** Generate images with Stable Diffusion 1.5, SDXL, Z-Image-Turbo, and FLUX.2 [klein] on your own PC — no cloud, no API keys. A local LLM (Ollama) translates prompts from your own language into English. The interface is available in **English, Türkçe, 한국어, and Deutsch**.
+Check the model size, license and installation status before downloading. The **Face & hand** tab lists the detectors used by the correction tools.
 
-> 🇹🇷 Ayrıntılı Türkçe kılavuz ve sürüm notları: **[BENIOKU.md](BENIOKU.md)**
+## Face and hand correction
 
-<img width="2560" height="1392" alt="AI Local Image Studio preview" src="https://github.com/user-attachments/assets/3ee340d2-f65d-4758-85c0-7675acd7e250" />
+![Selecting a face, drawing a hand region and saving the edited portrait](media/refine-234.gif)
 
----
+- **Faces** · Select the numbered regions you want to redraw. Choose a LoRA for each face or keep **No LoRA** to sharpen it.
+- **Hands** · Drag a box around a missed hand. Try a new seed for another version.
+- **Compare** · Hold the comparison button to view the original before saving.
 
-## Model manager and phone tools
+## Train from your phone
 
-<table>
-<tr>
-<td width="62%" valign="top">
+![Phone demo showing dataset selection, training progress and the results gallery](media/phone-234.gif)
 
-### 🗂️ Model Manager
+Choose a dataset, start training on your PC and follow the step count and sample previews from your phone. Open **Results** to save or share generated images.
 
-<img src="media/model_manager.gif" alt="Model manager with separate tabs" width="100%" />
-
-Every downloadable part in one window, split into tabs: **Engine · Image · LLM (text) · VLM (image analysis) · Upscale · Face/hand, captions**. Each row shows size, license, whether it runs on your PC, and what it does — select and press **Download**. More vision (Qwen3-VL 2B–30B, Qwen2.5-VL, Gemma 3) and text models were added.
-
-</td>
-<td width="38%" valign="top">
-
-### 📱 Train a LoRA from your phone
-
-<img src="media/phone_train.gif" alt="LoRA training from the phone" width="100%" />
-
-The new **Train** tab sends photos from your phone straight into a dataset on your PC, starts LoRA training, and shows progress with the latest sample. Generate also has a **🙂 Face fix** tick, and the Upscale tab got a **face & hand fix** card.
-
-</td>
-</tr>
-<tr>
-<td colspan="2" valign="top">
-
-### 🙂 Face & Hand Refine Studio
-
-<img src="media/face_hand_refine.gif" alt="Face and hand refine studio" width="100%" />
-
-Blurry or broken faces and hands get redrawn — free version included. Faces and hands are found and boxed automatically (Y1, Y2… / E1…); tick the ones to fix, optionally pick a LoRA for each face, and press **Process**. Only that region is redrawn, the rest of the picture stays untouched. **Hold to compare** shows the original, a missed hand can be boxed by dragging with the mouse, and **Try again with a new seed** gives another version.
-
-</td>
-</tr>
-</table>
-
----
-
-## 📱 Phone App
-
-<img src="media/phone_preview.gif" alt="AI Local Image Studio on your phone" width="300" />
+### Phone controls and setup
 
 **Use your PC from anywhere, straight from your phone.** Pair once — scan a QR code or paste a key — and the phone reaches your PC as long as it is on, over home Wi-Fi **or** mobile data. The menus mirror the desktop app: the work runs on the PC and the result lands on your phone, where **Save / Share** drops it into your gallery. It installs as a Progressive Web App (add it to your home screen) over a free Cloudflare tunnel — images travel directly between your phone and your PC, never through a third party, and everyone runs their own private relay.
 
@@ -219,9 +197,7 @@ Everything in this repository is free and open source: **image generation, the p
 
 The PRO license is locked to one computer. You can also support development on **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
-### 🎬 What PRO adds — in 90 seconds
-
-[![AI Local Image Studio PRO — what it adds](media/promo_pro_preview.gif)](media/promo_pro_EN.mp4)
+### 🎬 Earlier PRO video walkthrough
 
 🔊 **[Watch the PRO video with English voiceover (MP4)](media/promo_pro_EN.mp4)**
 
