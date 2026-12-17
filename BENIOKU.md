@@ -1,8 +1,8 @@
 # AI Local Image Studio · Free v2.3.4
 
-[![Free sürümünü izle · 1 dk 42 sn](media/tour-234.gif)](media/free-234-en.mp4)
+[![Free sürümü · 60 saniyelik tanıtım](media/tour-234.gif)](media/free-234-en.mp4)
 
-**[Free sürümünü izle · 1 dk 42 sn · 1080p MP4](media/free-234-en.mp4)** · [Türkçe altyazı](media/free-234-tr.srt) · [English subtitles](media/free-234-en.srt)
+**[Sesli izle · 1 dk · 1080p MP4](media/free-234-en.mp4)** · [Türkçe altyazı](media/free-234-tr.srt) · [English subtitles](media/free-234-en.srt)
 
 *İngilizce seslendirme ve örnek verilerle hazırlanmış temsili arayüz anlatımı.*
 

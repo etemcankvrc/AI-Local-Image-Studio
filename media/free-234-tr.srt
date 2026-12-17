@@ -1,88 +1,79 @@
 1
-00:00:00,000 --> 00:00:06,467
-AI Local Image Studio ile tanışın. Bilgisayarınızda
-ücretsiz ve açık kaynaklı yazılımla görseller üretin.
+00:00:00,450 --> 00:00:02,410
+AI Local Image Studio ile tanışın.
 
 2
-00:00:06,533 --> 00:00:12,667
-Modeli indirmeden önce boyutuna, lisansına ve donanım
-gereksinimlerine bakın.
+00:00:02,460 --> 00:00:06,380
+Ücretsiz, açık kaynaklı bir görsel üretici.
 
 3
-00:00:12,733 --> 00:00:18,333
-Ekran kartınızı kullanın, düşük bellek profilini seçin
-veya işlemciye geçin.
+00:00:06,400 --> 00:00:09,080
+Tamamen kendi bilgisayarınızda çalışır.
 
 4
-00:00:18,400 --> 00:00:23,867
-Sahneyi kendi dilinizde tarif edin. Ollama bunu
-İngilizce bir isteme dönüştürebilir.
+00:00:10,000 --> 00:00:12,310
+Karmaşık bağlantılar ve Python hatalarıyla uğraşmadan.
 
 5
-00:00:23,933 --> 00:00:30,733
-Oranı ve kaliteyi seçin. Desteklenen modellerde tohum,
-örnekleyici ve negatif istemi ayarlayın.
+00:00:12,350 --> 00:00:13,920
+Tek bir sade pencere.
 
 6
-00:00:30,800 --> 00:00:37,467
-Fikirlerinizi sıraya ekleyin. Sırayı duraklatın, bir
-isteği kaldırın veya önceki sonuçlara göz atın.
+00:00:14,710 --> 00:00:17,020
+Ne istediğinizi kendi dilinizde yazın.
 
 7
-00:00:37,533 --> 00:00:42,867
-Beğendiğiniz ayarları yeniden kullanın. Seçtiğiniz
-görseli iki kat büyütün.
+00:00:17,210 --> 00:00:20,320
+Yerel yapay zekâ İngilizce istemi hazırlar,
 
 8
-00:00:42,933 --> 00:00:48,067
-Düzelteceğiniz yüzü seçin. Her yüze ayrı bir istem ve
-stil verebilirsiniz.
+00:00:20,330 --> 00:00:21,960
+görseliniz ekranda belirir.
 
 9
-00:00:48,133 --> 00:00:54,133
-Algılanmayan elin çevresine kutu çizin. Yeni bir
-tohumla deneyip aslıyla karşılaştırın.
+00:00:22,080 --> 00:00:25,300
+4 GB ekran kartında bile çalışabilir.
 
 10
-00:00:54,200 --> 00:00:59,333
-Fotoğraflardan, video karelerinden veya açık lisanslı
-görsellerden eğitim seti oluşturun.
+00:00:26,000 --> 00:00:27,600
+Modeli tek tıkla seçin.
 
 11
-00:00:59,400 --> 00:01:05,533
-Kolajları ayırın, net kareleri seçin. Eksik
-açıklamaları Florence tamamlasın.
+00:00:27,610 --> 00:00:31,370
+FLUX, SDXL, Stable Diffusion veya Z-Image.
 
 12
-00:01:05,600 --> 00:01:10,133
-Bir stil, mekân, nesne, poz veya yüz öğretin.
+00:00:32,220 --> 00:00:35,280
+Kendi stilinizi, mekânınızı veya karakterinizi mi istiyorsunuz?
 
 13
-00:01:10,200 --> 00:01:15,267
-Bir kelime kartı kaydedin veya bellek tasarrufu
-seçenekleriyle LoRA eğitin.
+00:00:35,340 --> 00:00:37,940
+Fotoğraf veya videolarınızdan veri seti oluşturun.
 
 14
-00:01:15,333 --> 00:01:21,333
-Uyumlu LoRA’ları önizleyin ve gücünü ayarlayın.
-Sonuçları puanlayarak eğitime yön verin.
+00:00:37,950 --> 00:00:40,440
+LoRA modelinizi çevrimdışı eğitin.
 
 15
-00:01:21,400 --> 00:01:26,667
-Ağınızdaki başka bir bilgisayara bağlanın veya uyumlu
-bir uygulamadan istek gönderin.
+00:00:42,140 --> 00:00:43,440
+Telefon uygulamasıyla tanışın.
 
 16
-00:01:26,733 --> 00:01:32,200
-Telefonunuzu eşleştirin. Bilgisayarınızda görsel
-üretin, eğitim başlatın ve ilerlemeyi izleyin.
+00:00:43,450 --> 00:00:45,420
+QR koduyla bir kez eşleştirin.
 
 17
-00:01:32,267 --> 00:01:37,600
-Telefonunuzdan yüzleri düzeltin, görselleri büyütün,
-sonuçları kaydedin veya paylaşın.
+00:00:45,430 --> 00:00:47,700
+Nerede olursanız olun görsel üretin.
 
 18
-00:01:37,667 --> 00:01:42,000
-Ücretsiz Windows kurulumunu veya kaynak kodlarını
-GitHub’dan indirin.
+00:00:47,710 --> 00:00:49,460
+Bilgisayarınızın açık olması yeterli.
+
+19
+00:00:50,390 --> 00:00:52,980
+Abonelik veya API anahtarı gerekmez.
+
+20
+00:00:53,000 --> 00:00:57,300
+GitHub’dan ücretsiz indirin ve üretmeye başlayın.

@@ -1,8 +1,8 @@
 # AI Local Image Studio · Free v2.3.4
 
-[![Watch the Free edition tour · 1:42](media/tour-234.gif)](media/free-234-en.mp4)
+[![Free edition · 60-second animated demo](media/tour-234.gif)](media/free-234-en.mp4)
 
-**[Watch the Free edition tour · 1:42 · 1080p MP4](media/free-234-en.mp4)** · [Türkçe altyazı](media/free-234-tr.srt) · [English subtitles](media/free-234-en.srt)
+**[Watch with sound · 1 min · 1080p MP4](media/free-234-en.mp4)** · [Türkçe altyazı](media/free-234-tr.srt) · [English subtitles](media/free-234-en.srt)
 
 *An illustrated walkthrough with English narration and sample data.*
 
