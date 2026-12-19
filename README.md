@@ -1,9 +1,19 @@
 # AI Local Image Studio · Free v3.0.0
 
-**[Windows installer · Free v3.0.0 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.0/AI_Local_Image_Studio_Setup_v3.0.0_FREE.exe)**  
-**[Free source code · v3.0.0 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.0/AI_Local_Image_Studio_3.0.0_FREE.zip)**
-
-[Release tag v3.0.0](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v3.0.0) · [All releases](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases)
+<table>
+<tr>
+<td width="44%" valign="middle">
+<strong>Download Free</strong><br><br>
+<a href="https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.0/AI_Local_Image_Studio_Setup_v3.0.0_FREE.exe"><strong>Windows installer · Free v3.0.0 (EXE)</strong></a><br><br>
+<a href="https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.0/AI_Local_Image_Studio_3.0.0_FREE.zip"><strong>Free source code · v3.0.0 (ZIP)</strong></a><br><br>
+<a href="https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v3.0.0">Release tag v3.0.0</a> · <a href="https://github.com/etemcankvrc/AI-Local-Image-Studio/releases">All releases</a>
+</td>
+<td width="56%" align="center" valign="middle">
+<a href="https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143"><img src="media/pro-v3.gif" width="460" alt="PRO features · Illustrated tour"></a><br>
+<a href="https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143"><strong>Explore the PRO edition</strong></a>
+</td>
+</tr>
+</table>
 
 [Türkçe kurulum ve sürüm notları](BENIOKU.md)
 
