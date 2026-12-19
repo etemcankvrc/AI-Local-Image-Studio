@@ -874,5 +874,17 @@
   "ph_tr_noname": "Önce yeni veri setine bir ad ver.",
   "ph_tr_novideo": "Videolar için bilgisayarda OpenCV gerekiyor — bir kez bilgisayardan video ekle, sonra tekrar dene.",
   "ph_tr_noset": "Veri seti bilgisayarda bulunamadı.",
-  "ph_tr_empty": "Bu veri setinde henüz görsel yok."
+  "ph_tr_empty": "Bu veri setinde henüz görsel yok.",
+  "lbl_translator": "Çevirmen:",
+  "tr_off": "Kapalı — çeviriyi LLM yapar",
+  "tr_off_short": "kapalı",
+  "tr_same": "Ana ayarla aynı ({name})",
+  "llm_same": "Ana ayarla aynı ({name})",
+  "log_translated": "🌐 {name} ile çevrildi: {text}",
+  "log_tr_fail": "⚠️ Çeviri yapılamadı, asıl metinle devam ediliyor: {err}",
+  "log_llm_gender": "⚧ Metin kadın ya da erkek demiyor; istem cinsiyetsiz bırakıldı (person / they).",
+  "kind_translate": "Çevirmen",
+  "desc_tg_4b": "Google'ın çeviri modeli (55 dil). Metnini istem yazılmadan önce İngilizceye çevirir — Türkçe, Korece gibi dillerdeki o/onun cinsiyet tahminlerini düzeltir. Hızlı.",
+  "desc_tg_12b": "Daha büyük TranslateGemma — uzun ve karışık cümlelerde daha iyi. Çeviride Gemma 3 27B'yi geçer.",
+  "desc_tg_27b": "En büyük TranslateGemma — en iyi çeviri kalitesi; güçlü ekran kartı ya da bol RAM ister."
 }

@@ -874,5 +874,17 @@
   "ph_tr_noname": "먼저 새 데이터셋 이름을 입력하세요.",
   "ph_tr_novideo": "동영상에는 PC의 OpenCV가 필요합니다 — PC에서 한 번 동영상을 추가한 뒤 다시 시도하세요.",
   "ph_tr_noset": "PC에서 데이터셋을 찾을 수 없습니다.",
-  "ph_tr_empty": "이 데이터셋에는 아직 이미지가 없습니다."
+  "ph_tr_empty": "이 데이터셋에는 아직 이미지가 없습니다.",
+  "lbl_translator": "번역기:",
+  "tr_off": "끄기 — LLM이 번역",
+  "tr_off_short": "끄기",
+  "tr_same": "기본 설정과 같음 ({name})",
+  "llm_same": "기본 설정과 같음 ({name})",
+  "log_translated": "🌐 {name}(으)로 번역: {text}",
+  "log_tr_fail": "⚠️ 번역 실패, 원문으로 계속합니다: {err}",
+  "log_llm_gender": "⚧ 글에 남자/여자가 나오지 않아 프롬프트를 성별 중립으로 유지했습니다 (person / they).",
+  "kind_translate": "번역기",
+  "desc_tg_4b": "Google 번역 모델(55개 언어). 프롬프트를 쓰기 전에 글을 영어로 번역해 한국어·터키어 등의 성별 추측 문제를 줄입니다. 빠름.",
+  "desc_tg_12b": "더 큰 TranslateGemma — 길거나 까다로운 문장에 더 좋음. 번역에서 Gemma 3 27B보다 우수.",
+  "desc_tg_27b": "가장 큰 TranslateGemma — 최고 번역 품질, 강한 GPU나 많은 RAM 필요."
 }

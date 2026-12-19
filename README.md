@@ -1,35 +1,34 @@
-# AI Local Image Studio · Free v2.3.4
+# AI Local Image Studio · Free v3.0.0
 
-![Free edition · 60-second animated demo](media/tour-234.gif)
+**[Windows installer · Free v3.0.0 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.0/AI_Local_Image_Studio_Setup_v3.0.0_FREE.exe)**  
+**[Free source code · v3.0.0 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.0/AI_Local_Image_Studio_3.0.0_FREE.zip)**
 
-*This animated walkthrough uses sample data.*
+[Release tag v3.0.0](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v3.0.0) · [All releases](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases)
 
-**[Windows installer · Free v2.3.4 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_Setup_v2.3.4_FREE.exe)**  
-**[Free source code · v2.3.4 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_2.3.4_FREE.zip)**
+[Türkçe kurulum ve sürüm notları](BENIOKU.md)
 
-[Release tag v2.3.4](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v2.3.4) · [All releases](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases)
+Generate images locally, train LoRAs and refine faces and hands on your PC.
 
-[🇹🇷 Türkçe sürüm notları ve kurulum](BENIOKU.md)
+## What's new in Free v3.0.0
 
-Generate images, train LoRAs and refine faces and hands on your own computer. Use the desktop app or send a job from your phone.
+### One character across eight views
 
-*Illustrated walkthroughs of the Free interface. All images, prompts and progress values are examples.*
+![Illustrated guide to pairing reference angles](media/profiles-v3.gif)
 
-**Queue and gallery** · Choose a model, describe the scene and select **Enqueue**. Open **Queue** to pause pending requests or remove one. Select a thumbnail under **Recent images** to see it in the large preview.
+Choose **ComfyUI → Image generation → FLUX.2 Klein 4B**. Open a character profile and pick a scene. Studio selects a matching view and can add a second reference. For a right-facing full-body shot, pair the right-side body view with the right portrait. Check the proposed inputs before you generate.
 
-[Models](#model-manager) · [Face and hand correction](#face-and-hand-correction) · [Phone training](#train-from-your-phone)
+- **Eight scenes** cover portraits, full-body shots and front and back T-poses. Change the prompt or dimensions before submitting.
+- **Up to three LoRAs** have independent strengths. Adjust portrait strength separately or compare a single shot with and without LoRA at the same seed.
+- **Review individual shots** using the thumbnail strip. Edit the prompt or LoRA settings and retry one angle. Optional face refinement uses a 1024 × 1024 crop and skips rear views.
+- **Full ComfyUI** accepts JSON and PNG workflows. Review detected image inputs and output nodes before sending a workflow to your local editor. External workflows may require additional nodes.
 
-## What's new in Free v2.3.4
+### A lighter Windows installer
 
-- **Gallery** — Scrolling reuses thumbnails. Large previews use less memory.
-- **LoRA training** — Consecutive crops from the same image can reuse a single resized copy.
-- **Face and hand correction** — If the first scan finds no face, the app tries another scale. Rescanning matches settings to the location of each region.
+![Illustrated setup guide](media/setup-v3.gif)
 
-### Fixes
+Choose English, Turkish, German or Korean. Pick separate app and data folders. Setup prepares 41 data paths, including empty model and reference folders. Upgrades keep the configured data path. Install Free and Pro in separate application folders.
 
-- Changing LoRAs preserves face correction when you switched it on manually.
-- Opening a new image clears old selections. Retrying a hand correction uses the last successful hand edit.
-- If a manual correction runs out of memory, the app can retry with a lower memory profile.
+**First launch** prepares the Python environment. Internet access may be needed. Model weights, the ComfyUI server and third-party nodes are separate downloads with their own licenses. Use only trusted workflows. The animations above illustrate the controls with sample data.
 
 ## Generation queue and gallery
 
@@ -136,15 +135,15 @@ Use one PC's GPU and models from other devices on your network (like Ollama, but
 
 **Option 1 — Windows installer**
 
-**[Windows installer · Free v2.3.4 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_Setup_v2.3.4_FREE.exe)**
+**[Windows installer · Free v3.0.0 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.0/AI_Local_Image_Studio_Setup_v3.0.0_FREE.exe)**
 
 Once installation is complete, open the app from the Start menu or desktop shortcut.
 
-The free v2.3.4 build includes image generation, LoRA training, the 📦 model manager, the 🙂 face & hand fix studio and the phone app (including LoRA training from your phone). The editor, AI upscale, image → video and Dataset Studio are in the **[PRO build](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
+The free v3.0.0 build includes image generation, LoRA training, the 📦 model manager, the 🙂 face & hand fix studio and the phone app (including LoRA training from your phone). The editor, AI upscale, image → video and Dataset Studio are in the **[PRO build](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
 
 **Option 2 — Run from source**
 
-**[Free source code · v2.3.4 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_2.3.4_FREE.zip)**
+**[Free source code · v3.0.0 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.0/AI_Local_Image_Studio_3.0.0_FREE.zip)**
 
 Extract it anywhere, open the folder and run `python ai_local_image_studio.py` (Python 3.10+). On first start the app sets up its own environment in a data folder you choose.
 

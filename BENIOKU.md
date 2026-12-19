@@ -1,31 +1,30 @@
-# AI Local Image Studio · Free v2.3.4
+# AI Local Image Studio · Free v3.0.0
 
-![Free sürümü · 60 saniyelik tanıtım](media/tour-234.gif)
+**[Windows kurulumu · Free v3.0.0 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.0/AI_Local_Image_Studio_Setup_v3.0.0_FREE.exe)**  
+**[Free kaynak kodları · v3.0.0 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.0/AI_Local_Image_Studio_3.0.0_FREE.zip)**
 
-*Bu animasyon arayüzü örnek verilerle gösterir.*
+[Sürüm etiketi v3.0.0](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v3.0.0) · [Tüm sürümler](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases)
 
-**[Windows kurulumu · Free v2.3.4 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_Setup_v2.3.4_FREE.exe)**  
-**[Free kaynak kodları · v2.3.4 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_2.3.4_FREE.zip)**
+## Free v3.0.0 yenilikleri
 
-[Sürüm etiketi v2.3.4](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v2.3.4) · [Tüm sürümler](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases)
+### Tek karakter için sekiz açı
 
-*Bu sayfadaki GIF’ler Free arayüzünün temsili anlatımlarıdır. Görseller, istemler ve ilerleme değerleri örnektir.*
+![Karakter açılarını eşleştirme örneği](media/profiles-v3.gif)
 
-**Üretim sırası ve galeri** · Modeli seçip istemini yaz ve **Sıraya ekle** düğmesine bas. Sıra ekranında bekleyen işlerden birini kaldırabilir veya sırayı duraklatabilirsin. **Son görseller** bölümünden bir küçük resim seçerek büyük önizlemeyi açabilirsin.
+**ComfyUI → Görsel üretimi → FLUX.2 Klein 4B** yolunu izle. Karakter profilini açıp sahne şablonu seç. Örneğin sağdan boydan çekimde **İki referans** seçeneği sağ vücut görünümünü sağ portreyle eşleştirir. Üretimden önce kullanılacak açıları kontrol edebilirsin.
 
-[Model yöneticisi, telefon ve yüz düzeltme örnekleri](#arayüz-örnekleri)
+- Sekiz şablonla portre, boydan çekim ve önden ya da arkadan T pozu hazırla. İstemi ve çözünürlüğü değiştirebilirsin.
+- Üç LoRA’ya kadar ayrı güç ayarla. Portre gücünü ayrıca belirle veya aynı seed ile tek çekimi LoRA açık ve kapalı karşılaştır.
+- Alttaki küçük resimlerden birini seç. İstemi veya LoRA gücünü değiştirip yalnızca o açıyı tekrar üret. İsteğe bağlı yüz düzeltme 1024 × 1024 alanda çalışır ve arkadan çekimleri atlar.
+- Tam ComfyUI ekranında JSON ve PNG şablonlarındaki görsel girişlerini ve çıktı düğümlerini kontrol et. Bazı şablonlar ek düğüm gerektirir.
 
-## Free v2.3.4 yenilikleri
+### Windows kurulumu
 
-- **Galeri** — Kaydırırken küçük resimler yeniden kullanılıyor. Büyük önizlemeler daha az bellek tüketiyor.
-- **LoRA eğitimi** — Aynı görselden art arda kırpma yapılırken yeniden boyutlandırılan kopya kullanılabiliyor.
-- **Yüz ve el düzeltme** — İlk taramada yüz bulunamazsa uygulama farklı bir ölçekte tekrar tarıyor. Yeniden tararken ayarları bölgenin konumuna göre eşleştiriyor.
+![Kurulum adımları](media/setup-v3.gif)
 
-### Düzeltmeler
+Türkçe, İngilizce, Almanca veya Korece seç. Uygulamayı ve verileri ayrı klasörlere kurabilirsin. Setup, boş model ve referans klasörleri dahil 41 yolu hazırlar. Güncelleme mevcut veri yolunu korur. Free ve Pro için ayrı uygulama klasörleri kullan.
 
-- LoRA seçimini değiştirdiğinde elle açtığın yüz düzeltme ayarı korunuyor.
-- Yeni görsel açıldığında önceki seçimler temizleniyor. El düzeltmede yeniden deneme son başarılı el işlemine dönüyor.
-- Elle başlatılan düzeltme sırasında bellek yetmezse uygulama daha az bellek kullanan bir ayarla tekrar deneyebiliyor.
+Python ortamı ilk açılışta hazırlanır. İnternet gerekebilir. Modeller, ComfyUI sunucusu ve üçüncü taraf düğümleri ayrıca indirilir. Kendi lisansları geçerlidir. Yalnızca güvendiğin akışları kullan. GIF’ler örnek verilerle hazırlanmış temsili anlatımlardır.
 
 > 🇬🇧 English overview: **[README.md](README.md)**
 
@@ -47,17 +46,17 @@ Görsel üretimi, LoRA eğitimi ve yüz ile el düzeltme işlemleri kendi bilgis
 
 **1. Windows kurulumu**
 
-**[Windows kurulumu · Free v2.3.4 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_Setup_v2.3.4_FREE.exe)**
+**[Windows kurulumu · Free v3.0.0 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.0/AI_Local_Image_Studio_Setup_v3.0.0_FREE.exe)**
 
 Kurulumu tamamladıktan sonra programı Başlat menüsünden veya masaüstü kısayolundan açabilirsin.
 
 **2. Kaynak kodu çalıştırma**
 
-**[Free kaynak kodları · v2.3.4 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v2.3.4/AI_Local_Image_Studio_2.3.4_FREE.zip)**
+**[Free kaynak kodları · v3.0.0 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.0/AI_Local_Image_Studio_3.0.0_FREE.zip)**
 
 Zip'i bir yere çıkar, klasörün içinde `python ai_local_image_studio.py` çalıştır (Python 3.10+).
 
-Free v2.3.4 içinde: görsel üretimi, LoRA eğitimi, 📦 model yöneticisi, 🙂 yüz ve el düzeltme stüdyosu ve telefon uygulaması (telefondan LoRA eğitimi dahil). Düzenleyici, AI büyütme, görselden video ve Dataset Studio **[PRO sürümde](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
+Free v3.0.0 içinde: görsel üretimi, LoRA eğitimi, 📦 model yöneticisi, 🙂 yüz ve el düzeltme stüdyosu ve telefon uygulaması (telefondan LoRA eğitimi dahil). Düzenleyici, AI büyütme, görselden video ve Dataset Studio **[PRO sürümde](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
 
 İlk açılışta program dosyaların nereye kaydedileceğini sorar ve kendi ortamını orada kurar.
 

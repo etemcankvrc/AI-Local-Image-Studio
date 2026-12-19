@@ -12,6 +12,7 @@ KINDS = ("face", "hand")
 
 STR = {
     "en": {
+        "rf_small_box": "Draw a box at least 8 x 8 pixels in the original image.",
         "rf_ph_title": "🙂 Face & hand fix",
         "rf_ph_face": "Faces",
         "rf_ph_hand": "Hands",
@@ -73,6 +74,7 @@ STR = {
         "rf_what_hand": "hand(s)",
     },
     "tr": {
+        "rf_small_box": "Kutuyu orijinal resimde en az 8 x 8 piksel olacak kadar geniş çizin.",
         "rf_ph_title": "🙂 Yüz ve el düzeltme",
         "rf_ph_face": "Yüzler",
         "rf_ph_hand": "Eller",
@@ -134,6 +136,7 @@ STR = {
         "rf_what_hand": "el",
     },
     "de": {
+        "rf_small_box": "Der Rahmen muss im Originalbild mindestens 8 x 8 Pixel groß sein.",
         "rf_ph_title": "🙂 Gesicht & Hand korrigieren",
         "rf_ph_face": "Gesichter",
         "rf_ph_hand": "Hände",
@@ -196,6 +199,7 @@ STR = {
         "rf_what_hand": "Hand/Hände",
     },
     "ko": {
+        "rf_small_box": "원본 이미지에서 8 x 8픽셀 이상의 상자를 그리세요.",
         "rf_ph_title": "🙂 얼굴·손 보정",
         "rf_ph_face": "얼굴",
         "rf_ph_hand": "손",
@@ -294,7 +298,19 @@ def read_meta(path):
     from PIL import Image
     try:
         with Image.open(path) as im:
-            return json.loads(im.info.get("ails", "{}"))
+            data=json.loads(im.info.get("ails", "{}"))
+            if not isinstance(data,dict):
+                data={}
+            if not data.get("model_key") and im.info.get("prompt"):
+                try:
+                    graph=json.loads(im.info["prompt"])
+                    known={"StudioSD15":"sd15","StudioSDXL":"sdxl"}
+                    detected={known[n["class_type"]] for n in graph.values() if isinstance(n,dict) and n.get("class_type") in known}
+                    if len(detected)==1:
+                        data["model_key"]=detected.pop()
+                except (ValueError,TypeError,AttributeError):
+                    pass
+            return data
     except Exception:
         return {}
 
@@ -499,17 +515,28 @@ class RefineTab:
         return sp[0], (sp[3].get("trigger") or "").strip()
 
     def set_regions(self, regions):
-        old = {r.id: r for r in self.rows}
+        old = list(self.rows)
+        self.drag = None
         self.rows = []
         for i, reg in enumerate(regions):
-            prev = old.get(reg["id"])
-            if prev is not None and prev.region.get("manual") == reg.get("manual"):
+            def similarity(row):
+                if bool(row.region.get("manual")) != bool(reg.get("manual")):
+                    return 0.0
+                x, y, w, h = row.box
+                a, b, u, v = reg["box"]
+                area = max(0, min(x + w, a + u) - max(x, a)) * max(0, min(y + h, b + v) - max(y, b))
+                return area / max(1, w * h + u * v - area)
+            prev = max(old, key=similarity, default=None)
+            if prev is not None and similarity(prev) >= 0.5:
+                old.remove(prev)
+                if reg.get("false_positive_risk") and not prev.region.get("false_positive_risk"):
+                    prev.on.set(False)
                 prev.region = reg
                 self.rows.append(prev)
                 continue
             lid, trig = self.default_lora(i, regions)
             pr = trig if self.kind == "face" else ""
-            self.rows.append(Row(self.tk, reg, self.kind == "face", lid, 1.0, pr))
+            self.rows.append(Row(self.tk, reg, self.kind == "face" and not reg.get("false_positive_risk"), lid, 1.0, pr))
         self.sel = None
         self.rebuild_rows()
         self.render()
@@ -518,7 +545,7 @@ class RefineTab:
                              fg=NS.GREEN if n else NS.WARN)
 
     def detect(self):
-        img = self.win.orig
+        img = self.win.cur
         if img is None:
             return
         if not core.is_detailer_installed(self.app.paths):
@@ -531,6 +558,10 @@ class RefineTab:
             self.app._write_file_log(traceback.format_exc())
             self.lbl_info.config(text=NS.friendly_error(e), fg=NS.WARN)
             return
+        manual = [r.region for r in self.rows if r.region.get("manual")]
+        if manual:
+            regs = [r for r in regs if all(_api_overlap(r["box"], m["box"]) < 0.6 for m in manual)]
+            regs = core.label_regions(regs + manual, self.kind)
         self.set_regions(regs)
 
     def on_rescan(self):
@@ -544,8 +575,7 @@ class RefineTab:
         def job():
             self.app._ensure_detailer()
             self.app.post(self.win.detect_all)
-        self.app.start_job("refine", job)
-        self.win.update_state()
+        self.win.run_job(job)
 
     def relabel(self):
         regs = core.label_regions([r.region for r in self.rows], self.kind)
@@ -562,13 +592,16 @@ class RefineTab:
             r.on.set(False)
 
     def delete_selected(self):
-        if self.sel is None or self.sel not in self.rows:
+        if self.app.running() or self.sel is None or self.sel not in self.rows:
             return
+        self.drag = None
         self.rows.remove(self.sel)
         self.sel = None
         self.relabel()
         self.rebuild_rows()
         self.render()
+        self.lbl_info.config(text=tr("rf_found", n=len(self.rows)) if self.rows else tr("rf_none_" + self.kind),
+                             fg=NS.GREEN if self.rows else NS.WARN)
 
     def rebuild_rows(self):
         tk = self.tk
@@ -588,7 +621,7 @@ class RefineTab:
             self.row_frames[id(r)] = fr
             top = tk.Frame(inner, bg=NS.CARD_BG)
             top.pack(fill="x")
-            ch = NS.dark_check(top, r.on, self.f, fg=NS.ORANGE, bg=NS.CARD_BG)
+            ch = NS.dark_check(top, r.on, self.f, fg=NS.ORANGE, bg=NS.CARD_BG, command=self.render)
             ch.config(text=r.id)
             ch.pack(side="left")
             th = self.win.thumb(r.box, self.kind)
@@ -660,8 +693,9 @@ class RefineTab:
             self.disp = None
             return
         img, s, ox, oy, dw, dh = g
+        if self.disp is None or self.disp[0] is not img or self.disp[4:] != (dw, dh):
+            self._ph = ImageTk.PhotoImage(img.resize((dw, dh), Image.LANCZOS if s < 1 else Image.BILINEAR))
         self.disp = g
-        self._ph = ImageTk.PhotoImage(img.resize((dw, dh), Image.LANCZOS if s < 1 else Image.BILINEAR))
         cv.create_image(ox, oy, image=self._ph, anchor="nw")
         if self.win.showing_orig:
             cv.create_text(ox + 8, oy + 8, text=tr("rf_showing_orig"), anchor="nw", fill="white", font=self.f.b10)
@@ -674,8 +708,9 @@ class RefineTab:
             cv.create_rectangle(x0, ty - 9, x0 + 12 + 8 * len(r.id), ty + 9, fill=col, outline="")
             cv.create_text(x0 + 6, ty, text=r.id, anchor="w", fill="white", font=self.f.b10)
             if r is self.sel:
+                radius = min(5, (x1 - x0) / 4, (y1 - y0) / 4)
                 for hx, hy in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
-                    cv.create_rectangle(hx - 5, hy - 5, hx + 5, hy + 5, fill=NS.BLUE, outline="white")
+                    cv.create_rectangle(hx - radius, hy - radius, hx + radius, hy + radius, fill=NS.BLUE, outline="white")
         if self.drag and self.drag[0] == "new":
             _m, x0, y0, x1, y1 = self.drag
             cv.create_rectangle(x0, y0, x1, y1, outline=NS.GREEN, width=2, dash=(5, 3))
@@ -683,8 +718,9 @@ class RefineTab:
     def _hit(self, x, y):
         if self.sel is not None and self.sel in self.rows:
             x0, y0, x1, y1 = self.to_disp(self.sel.box)
+            handle = min(self.HANDLE, (x1 - x0) / 3, (y1 - y0) / 3)
             for name, hx, hy in (("tl", x0, y0), ("tr", x1, y0), ("bl", x0, y1), ("br", x1, y1)):
-                if abs(x - hx) <= self.HANDLE and abs(y - hy) <= self.HANDLE:
+                if abs(x - hx) <= handle and abs(y - hy) <= handle:
                     return self.sel, name
         for r in reversed(self.rows):
             x0, y0, x1, y1 = self.to_disp(r.box)
@@ -711,7 +747,11 @@ class RefineTab:
             self.drag = ("new", self.drag[1], self.drag[2], ev.x, ev.y)
             self.render()
             return
-        what, row, sx, sy, b0 = self.drag
+        self._update_box(self.drag, ev)
+        self.render()
+
+    def _update_box(self, drag, ev):
+        what, row, sx, sy, b0 = drag
         img, s = self.disp[0], self.disp[1]
         dx, dy = (ev.x - sx) / s, (ev.y - sy) / s
         x, y, w, h = b0
@@ -729,21 +769,23 @@ class RefineTab:
             if "b" in what:
                 y1 = max(y0 + 8, min(float(img.height), y1 + dy))
             x, y, w, h = x0, y0, x1 - x0, y1 - y0
-        row.region["box"] = (int(x), int(y), int(round(w)), int(round(h)))
-        self.render()
+        row.region["box"] = (round(x), round(y), round(w), round(h))
 
     def _release(self, ev):
         d, self.drag = self.drag, None
         if d is None or self.disp is None:
             return
         if d[0] == "new":
-            _m, x0, y0, x1, y1 = d
-            if abs(x1 - x0) < 10 or abs(y1 - y0) < 10:
-                self.render()
-                return
+            x0, y0, x1, y1 = d[1], d[2], ev.x, ev.y
             ax, ay = self.to_img(min(x0, x1), min(y0, y1))
             bx, by = self.to_img(max(x0, x1), max(y0, y1))
-            reg = {"box": (int(ax), int(ay), int(round(bx - ax)), int(round(by - ay))), "score": 1.0, "manual": True,
+            ax, ay, bx, by = map(round, (ax, ay, bx, by))
+            if bx - ax < 8 or by - ay < 8:
+                if x1 != x0 or y1 != y0:
+                    self.lbl_info.config(text=tr("rf_small_box"), fg=NS.WARN)
+                self.render()
+                return
+            reg = {"box": (ax, ay, bx - ax, by - ay), "score": 1.0, "manual": True,
                    "id": "", "kind": self.kind}
             row = Row(self.tk, reg, True, "", 1.0, "")
             self.rows.append(row)
@@ -753,7 +795,11 @@ class RefineTab:
             self.render()
             self.lbl_info.config(text=tr("rf_found", n=len(self.rows)), fg=NS.GREEN)
             return
-        self.rebuild_rows()
+        self._update_box(d, ev)
+        if d[1].box != d[4]:
+            d[1].region["manual"] = True
+            self.relabel()
+            self.rebuild_rows()
         self.render()
 
     def row_payload(self):
@@ -795,7 +841,7 @@ class RefineTab:
         for b in (self.b_scan, self.b_del, self.b_merge, self.b_retry):
             if b is not None:
                 b.state(st)
-        if self.b_retry is not None and self.win.before_last is None:
+        if self.b_retry is not None and (self.win.before_last is None or self.win.last_info.get("kind") != self.kind):
             self.b_retry.state(["disabled"])
         self.b_go.config(state="disabled" if busy or not self.rows else "normal")
         if self.kind == "hand":
@@ -814,10 +860,11 @@ class RefineWindow:
         self.orig = None
         self.cur = None
         self.before_last = None
+        self.worker = None
         self.showing_orig = False
         self.model = app.model()
         self.main_specs = []
-        w = self.w = tk.Toplevel(app.r)
+        w = self.w = app.tool_page()
         w.title(tr("rf_title"))
         w.configure(bg=NS.BG)
         tk.Label(w, text=tr("rf_title"), bg=NS.BG, fg=NS.ORANGE, font=self.f.b12).pack(pady=(10, 2))
@@ -835,7 +882,7 @@ class RefineWindow:
         bot.pack(fill="x", padx=12, pady=(0, 10))
         self.pg = ttk.Progressbar(bot, mode="determinate", maximum=100)
         self.pg.pack(fill="x")
-        self.lbl_status = tk.Label(bot, text="", bg=NS.BG, fg=NS.BLUE, font=self.f.b9, anchor="w")
+        self.lbl_status = tk.Label(bot, text="", bg=NS.BG, fg=NS.BLUE, font=self.f.b9, anchor="w", wraplength=1000, justify="left")
         self.lbl_status.pack(fill="x", pady=(2, 6))
         bb = tk.Frame(bot, bg=NS.BG)
         bb.pack(fill="x")
@@ -852,7 +899,7 @@ class RefineWindow:
         self.b_stop.pack(side="right", ipadx=12)
         w.protocol("WM_DELETE_WINDOW", self.close)
         w.update_idletasks()
-        w.minsize(w.winfo_reqwidth(), w.winfo_reqheight())
+        NS.fit_minsize(w)
         self.load_path(path)
 
     def _btn(self, parent, key, cmd, **kw):
@@ -877,11 +924,16 @@ class RefineWindow:
 
     def load_path(self, path):
         from tkinter import messagebox
+        if self.owns_job():
+            messagebox.showinfo(NS.APP_NAME, NS.t("busy"), parent=self.w)
+            return False
         try:
             img = load_image(path)
         except Exception as e:
             messagebox.showerror(NS.APP_NAME, str(e)[:200], parent=self.w)
             return False
+        self.set_progress(0)
+        self.lbl_status.config(text="")
         self.path = path
         self.meta = read_meta(path)
         self.orig = img
@@ -893,11 +945,19 @@ class RefineWindow:
         if self.app.image_remote():
             txt += "   •   " + tr("rf_remote")
         self.lbl_model.config(text=txt)
+        self.showing_orig = False
+        self.last_info = {}
+        for t in self.tabs.values():
+            t.rows.clear()
+            t.sel = t.drag = None
+            t.rebuild_rows()
         self.detect_all()
         self.update_state()
         return True
 
     def detect_all(self):
+        if not self.alive():
+            return
         for t in self.tabs.values():
             t.detect()
             t.render()
@@ -911,8 +971,7 @@ class RefineWindow:
         x, y, w, h = box
         cx, cy, cw, ch = core.square_crop(box, 0.15 if kind == "face" else 0.25, self.orig.width, self.orig.height)
         th = self.cur.crop((cx, cy, cx + cw, cy + ch))
-        th.thumbnail((56, 56))
-        return th
+        return th.resize((56, 56))
 
     def set_compare(self, on):
         if self.orig is None:
@@ -924,6 +983,7 @@ class RefineWindow:
         if self.orig is None:
             return
         self.cur = self.orig
+        self.last_info = {}
         self.before_last = None
         for t in self.tabs.values():
             t.rebuild_rows()
@@ -941,14 +1001,34 @@ class RefineWindow:
             out = save_refined(self.cur, os.path.join(self.app.v_outdir.get(), "refined"), self.path, meta)
         except Exception as e:
             self.app.log(NS.friendly_error(e))
+            self.lbl_status.config(text=NS.friendly_error(e)[:240])
             return
         self.app.log(tr("rf_saved", path=out))
         self.lbl_status.config(text=tr("rf_saved", path=out))
         self.app.add_to_gallery(out, meta, False)
 
     def on_stop(self):
-        if self.app.running():
+        if self.owns_job():
             self.app.abort.set()
+
+    def owns_job(self):
+        return self.worker is not None and self.worker is self.app.job
+
+    def run_job(self, fn, *args):
+        def run():
+            try:
+                fn(*args)
+            except core.AbortedError:
+                self._prog(0, NS.t("status_stopped"))
+                raise
+            except Exception as exc:
+                text = NS.t("status_error") if isinstance(exc, NS.JobFail) else NS.friendly_error(exc)
+                self._prog(0, text[:240] or NS.t("status_error"))
+                raise
+
+        if self.app.start_job("refine", run):
+            self.worker = self.app.job
+            self.update_state()
 
     def start(self, tab, rows, denoise, seed, retry):
         from tkinter import messagebox
@@ -964,13 +1044,13 @@ class RefineWindow:
         plan = app._plan(engine=True, model=m, peft=bool(used))
         if plan is None:
             return
-        base = self.before_last if (retry and self.before_last is not None) else self.cur
-        self.before_last = base
-        p = {"kind": tab.kind, "rows": rows, "denoise": denoise, "seed": seed, "img": base.copy(), "plan": plan,
+        if retry and (self.before_last is None or self.last_info.get("kind") != tab.kind):
+            return
+        base = self.before_last if retry else self.cur
+        p = {"kind": tab.kind, "rows": rows, "denoise": denoise, "seed": seed, "img": base, "plan": plan,
              "model": m, "profile": app.effective_profile(m), "main_specs": list(self.main_specs)}
         tab.last_seed = seed
-        app.start_job("refine", self.job, p)
-        self.update_state()
+        self.run_job(self.job, p)
 
     def set_progress(self, pct, text=""):
         if not self.alive():
@@ -1006,14 +1086,6 @@ class RefineWindow:
             rows = [dict(r, lora=None) for r in rows]
         todo = [r for r in rows if r["on"]]
         app.log(tr("rf_log_start", n=len(todo), what=tr("rf_what_" + p["kind"]), model=m["name"], d=p["denoise"]))
-        if app.engine.key != m["key"] or app.engine.profile != p["profile"]:
-            self._prog(None, NS.t("status_loading"))
-            app.log(NS.t("log_loading", name=m["name"]))
-            t0 = time.time()
-            app.engine.load(m, core.image_model_dir(app.paths.models, m), p["profile"], app.hw)
-            app.log(NS.t("log_loaded", sec=time.time() - t0))
-        else:
-            app.engine.unpark()
         last = todo[-1]["id"] if todo else ""
         cur = {"k": 0, "n": max(1, len(todo)), "id": ""}
 
@@ -1025,20 +1097,44 @@ class RefineWindow:
         def scb(s, S):
             self._prog((cur["k"] + s / float(max(1, S))) * 100.0 / cur["n"], tr("rf_doing", id=cur["id"], last=last))
 
-        out, seeds = core.refine_regions(app.engine, m, p["img"], rows, p["kind"], specs, p["denoise"], p["seed"],
-                                         progress_cb=pcb, step_cb=scb, abort_event=app.abort)
+        profile = p["profile"]
+        while True:
+            if app.abort.is_set():
+                raise core.AbortedError("user")
+            try:
+                if app.engine.key != m["key"] or app.engine.profile != profile:
+                    self._prog(None, NS.t("status_loading"))
+                    app.log(NS.t("log_loading", name=m["name"]))
+                    t0 = time.time()
+                    app.engine.load(m, core.image_model_dir(app.paths.models, m), profile, app.hw)
+                    app.log(NS.t("log_loaded", sec=time.time() - t0))
+                else:
+                    app.engine.unpark()
+                out, seeds = core.refine_regions(app.engine, m, p["img"], rows, p["kind"], specs, p["denoise"], p["seed"],
+                                                 progress_cb=pcb, step_cb=scb, abort_event=app.abort)
+                break
+            except (core.AbortedError, core.EngineBrokenError, core.MemoryGuardError):
+                raise
+            except Exception as exc:
+                if app.abort.is_set() or not core.is_oom_error(exc) or profile == "cpu":
+                    raise
+                profile = "cpu" if app.hw.backend == "mps" else core.lower_profile(profile)
+                app.log(NS.t("log_oom", profile=NS.t("prof_" + profile)))
+            app.engine.unload()
         low = [r["id"] for r in todo if core.change_fraction(p["img"], out, box=r["box"], thr=12) < 0.02]
         if low:
             app.log(tr("rf_low_change", ids=", ".join(low)))
         info = {"kind": p["kind"], "denoise": round(p["denoise"], 2), "seeds": seeds, "low": low,
                 "regions": [{"id": r["id"], "box": list(r["box"]), "lora": r["lora"][3]["name"] if r["lora"] else "",
                              "w": r["lora"][2] if r["lora"] else 0, "prompt": r["prompt"]} for r in todo]}
-        app.post(self.show_result, out, info)
+        app.post(self.show_result, out, info, p["img"])
         app.status("status_done")
 
-    def show_result(self, img, info):
+    def show_result(self, img, info, base):
         if not self.alive():
             return
+        self.before_last = base
+        self.showing_orig = False
         self.cur = img
         self.last_info = info
         txt = tr("rf_done", n=len(info["seeds"]), seeds=", ".join(f"{k}:{v}" for k, v in info["seeds"].items()))
@@ -1057,12 +1153,12 @@ class RefineWindow:
         st = ["disabled"] if busy else ["!disabled"]
         for b in (self.b_revert, self.b_save, self.b_cmp):
             b.state(st)
-        self.b_stop.config(state="normal" if busy else "disabled")
+        self.b_stop.config(state="normal" if self.owns_job() else "disabled")
         for t in self.tabs.values():
             t.update_state()
 
     def close(self):
-        if self.app.running() and self.app.job is not None:
+        if self.owns_job():
             self.app.abort.set()
         try:
             self.w.destroy()
@@ -1090,32 +1186,193 @@ def remote_info(app):
             "detector": bool(core.is_detailer_installed(app.paths))}
 
 
-def remote_params(app, body, input_path):
+def _api_regions(app, img, kind):
+    regs = core.find_regions(app.paths.models, img, kind)
+    if kind == "hand":
+        regs = core.merge_near_regions([r for r in regs if not r.get("false_positive_risk")], kind)
+    return regs
+
+
+def _api_kinds(body, default=("face",)):
+    raw = body.get("kinds")
+    if raw is None:
+        raw = list(default)
+    return [k for k in KINDS if k in (raw or [])]
+
+
+def _api_lora(app, m, spec):
+    if not spec:
+        return None
+    if isinstance(spec, str):
+        spec = {"name": spec}
+    if not isinstance(spec, dict):
+        raise core.ApiError(400, "lora must be a name or {\"name\": ..., \"weight\": ...}")
+    nm = str(spec.get("name") or "").strip().lower()
+    sha = str(spec.get("sha1") or "").strip().lower()
+    if not nm and not sha:
+        return None
+    try:
+        w = max(-2.0, min(2.0, float(spec.get("weight", 1.0))))
+    except (TypeError, ValueError):
+        w = 1.0
+    hit = None
+    for it in app.lora_items():
+        if it.get("kind") != "lora" or not it.get("path"):
+            continue
+        names = {str(it.get("name") or "").strip().lower(), str(it.get("tag") or "").strip().lower(),
+                 os.path.splitext(os.path.basename(it["path"]))[0].lower()}
+        if (sha and str(it.get("sha1") or "").lower() == sha) or (nm and nm in names):
+            hit = it
+            break
+    if hit is None:
+        raise core.ApiError(400, "LoRA not found on this PC: " + (spec.get("name") or sha))
+    if core.lora_compat(hit.get("base") or "unknown", core.model_family(m)) == "no":
+        raise core.ApiError(400, "LoRA %s does not fit the model %s" % (hit["name"], m["name"]))
+    return (hit["id"], hit["path"], w, hit)
+
+
+def _api_denoise(kind, v, default):
+    if v is None or v == "":
+        return default
+    try:
+        d = float(v)
+    except (TypeError, ValueError):
+        raise core.ApiError(400, "denoise must be a number")
+    lim = core.REFINE_KINDS[kind]
+    return max(lim["dmin"], min(lim["dmax"], d))
+
+
+def _api_overlap(a, b):
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    iw = max(0, min(ax + aw, bx + bw) - max(ax, bx))
+    ih = max(0, min(ay + ah, by + bh) - max(ay, by))
+    inter = iw * ih
+    return inter / float(max(1, min(aw * ah, bw * bh)))
+
+
+def _api_face_rows(app, m, img, regs, req, rest, den_default):
+    if not isinstance(req, list) or not req:
+        raise core.ApiError(400, "faces must be a non-empty list")
+    W, H = img.size
+    by_id = {r["id"].upper(): r for r in regs}
+    rows, used = [], set()
+    for i, fr in enumerate(req):
+        if not isinstance(fr, dict):
+            raise core.ApiError(400, "each face must be an object")
+        reg = None
+        if fr.get("box") is not None:
+            try:
+                x, y, w, h = [int(round(float(v))) for v in fr["box"]]
+            except (TypeError, ValueError):
+                raise core.ApiError(400, "box must be [x, y, width, height]")
+            x, y = max(0, x), max(0, y)
+            w, h = min(w, W - x), min(h, H - y)
+            if w < 8 or h < 8:
+                raise core.ApiError(400, "box is outside the picture or too small")
+            reg = {"id": str(fr.get("id") or "B%d" % (i + 1)), "box": (x, y, w, h)}
+        elif fr.get("id") is not None:
+            reg = by_id.get(str(fr["id"]).strip().upper())
+            if reg is None:
+                raise core.ApiError(400, "face %s not found (found: %s)" % (fr["id"], ", ".join(sorted(by_id)) or "none"))
+        elif fr.get("index") is not None:
+            try:
+                k = int(fr["index"])
+            except (TypeError, ValueError):
+                raise core.ApiError(400, "index must be a number (1 = leftmost face)")
+            if not 1 <= k <= len(regs):
+                raise core.ApiError(400, "face index %d not found (%d faces)" % (k, len(regs)))
+            reg = regs[k - 1]
+        else:
+            raise core.ApiError(400, "each face needs id, index or box")
+        if reg["id"] in used:
+            raise core.ApiError(400, "face %s is listed twice" % reg["id"])
+        used.add(reg["id"])
+        lora = _api_lora(app, m, fr.get("lora"))
+        prompt = str(fr.get("prompt") or "").strip()
+        trig = (lora[3].get("trigger") or "").strip() if lora else ""
+        if trig and trig.lower() not in prompt.lower():
+            prompt = (trig + ", " + prompt).strip().strip(",").strip()
+        rows.append({"id": reg["id"], "box": tuple(reg["box"]), "on": True, "lora": lora, "prompt": prompt,
+                     "_den": _api_denoise("face", fr.get("denoise"), den_default)})
+    if rest:
+        for r in regs:
+            if r["id"] not in used and all(_api_overlap(r["box"], x["box"]) < 0.5 for x in rows):
+                rows.append({"id": r["id"], "box": tuple(r["box"]), "on": True, "lora": None, "prompt": "",
+                             "_den": den_default})
+    return rows
+
+
+def _api_seed(body):
+    v = body.get("seed")
+    if v is None or v == "":
+        return None
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        raise core.ApiError(400, "seed must be a whole number")
+    return None if v < 0 else v % (2 ** 31 - 1)
+
+
+def _api_check(app, body):
     info = remote_info(app)
     key = str(body.get("model") or info["default"])
     if key not in {m["key"] for m in info["models"]}:
         raise core.ApiError(400, NS.t("ph_none_installed"))
     if not info["detector"]:
         raise core.ApiError(400, tr("rf_ph_need_det"))
-    kinds = [k for k in KINDS if k in (body.get("kinds") or [])]
+    return core.IMAGE_MODEL_BY_KEY[key]
+
+
+def remote_params(app, body, input_path):
+    m = _api_check(app, body)
+    kinds = _api_kinds(body, ("face",) if body.get("faces") is not None else ())
     if not kinds:
         raise core.ApiError(400, tr("rf_ph_kind"))
     strength = str(body.get("strength") or "mid")
     strength = strength if strength in ("low", "mid", "high") else "mid"
     img = load_image(input_path)
-    jobs = []
+    groups = []
     for kind in kinds:
-        regs = core.find_regions(app.paths.models, img, kind)
-        if kind == "hand":
-            regs = core.merge_near_regions(regs, kind)
-        rows = [{"id": r["id"], "box": tuple(r["box"]), "on": True, "lora": None, "prompt": ""} for r in regs]
-        if rows:
-            jobs.append((kind, rows, PHONE_DENOISE[kind][strength]))
-    if not jobs:
+        regs = _api_regions(app, img, kind)
+        den_default = _api_denoise(kind, body.get("denoise"), PHONE_DENOISE[kind][strength])
+        if kind == "face" and body.get("faces") is not None:
+            rows = _api_face_rows(app, m, img, regs, body.get("faces"), bool(body.get("rest", False)), den_default)
+        else:
+            rows = [{"id": r["id"], "box": tuple(r["box"]), "on": True, "lora": None, "prompt": "", "_den": den_default}
+                    for r in regs]
+        for den in sorted({r["_den"] for r in rows}):
+            groups.append((kind, [r for r in rows if r["_den"] == den], den))
+    if not groups:
         raise core.ApiError(400, tr("rf_ph_none"))
-    m = core.IMAGE_MODEL_BY_KEY[key]
-    return {"img": img, "model": m, "jobs": jobs, "profile": app.effective_profile(m),
+    if any(r["lora"] for _k, rows, _d in groups for r in rows) and not core.peft_installed(app.paths):
+        raise core.ApiError(503, "LoRA support is not installed on the PC yet: use any LoRA once on the PC, then retry")
+    return {"img": img, "model": m, "jobs": groups, "seed": _api_seed(body), "profile": app.effective_profile(m),
             "outdir": os.path.join(app.v_outdir.get(), "refined")}
+
+
+def remote_detect_params(app, body, input_path):
+    _api_check(app, body)
+    kinds = _api_kinds(body) or ["face"]
+    img = load_image(input_path)
+    found = {}
+    for kind in kinds:
+        found[kind + "s"] = [{"id": r["id"], "index": i + 1, "box": list(r["box"]),
+                              "score": round(float(r.get("score", 1.0)), 3)}
+                             for i, r in enumerate(_api_regions(app, img, kind))]
+    return {"result": dict(found, width=img.width, height=img.height)}
+
+
+def _api_result(sink, data):
+    setter = getattr(sink, "result", None)
+    if callable(setter):
+        setter(data)
+    elif getattr(sink, "job", None) is not None:
+        sink.job.result = data
+
+
+def remote_detect_job(app, p, sink):
+    _api_result(sink, p["result"])
 
 
 def remote_job(app, p, sink):
@@ -1139,12 +1396,18 @@ def remote_job(app, p, sink):
             done["n"] = base + k
             sink.progress(done["n"] * 100.0 / total, rid)
 
-        out, sd = core.refine_regions(app.engine, m, out, rows, kind, [], den, None, progress_cb=pcb,
-                                      abort_event=app.abort)
+        seed = p.get("seed")
+        out, sd = core.refine_regions(app.engine, m, out, rows, kind, [], den,
+                                      None if seed is None else seed + base, progress_cb=pcb, abort_event=app.abort)
         seeds.update(sd)
         done["n"] = base + len(rows)
     meta = {"app": "%s %s" % (NS.APP_NAME, NS.APP_VERSION), "stage": "refine", "model": m["name"],
             "model_key": m["key"], "seeds": seeds, "regions": ids, "width": out.width, "height": out.height}
     path = save_refined(out, p["outdir"], "phone_" + time.strftime("%Y%m%d_%H%M%S"), meta)
     app.log("💾 " + path)
+    regions = [{"id": r["id"], "kind": kind, "box": list(r["box"]), "lora": r["lora"][3]["name"] if r["lora"] else "",
+                "weight": r["lora"][2] if r["lora"] else 0, "prompt": r["prompt"], "denoise": den,
+                "seed": seeds.get(r["id"])} for kind, rows, den in p["jobs"] for r in rows]
+    res = {"width": out.width, "height": out.height, "model": m["key"], "regions": regions}
+    _api_result(sink, res)
     sink.add(path, "image")

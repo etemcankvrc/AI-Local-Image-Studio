@@ -874,5 +874,17 @@
   "ph_tr_noname": "Gib dem neuen Datensatz zuerst einen Namen.",
   "ph_tr_novideo": "Videos brauchen OpenCV am PC — einmal am PC ein Video hinzufügen, dann erneut versuchen.",
   "ph_tr_noset": "Datensatz am PC nicht gefunden.",
-  "ph_tr_empty": "Dieser Datensatz hat noch keine Bilder."
+  "ph_tr_empty": "Dieser Datensatz hat noch keine Bilder.",
+  "lbl_translator": "Übersetzer:",
+  "tr_off": "Aus — das LLM übersetzt",
+  "tr_off_short": "aus",
+  "tr_same": "Wie Hauptauswahl ({name})",
+  "llm_same": "Wie Hauptauswahl ({name})",
+  "log_translated": "🌐 Übersetzt mit {name}: {text}",
+  "log_tr_fail": "⚠️ Übersetzung fehlgeschlagen, weiter mit dem Originaltext: {err}",
+  "log_llm_gender": "⚧ Der Text sagt nicht Mann oder Frau, der Prompt bleibt geschlechtsneutral (person / they).",
+  "kind_translate": "Übersetzer",
+  "desc_tg_4b": "Googles Übersetzungsmodell (55 Sprachen). Übersetzt deinen Text ins Englische, bevor der Prompt geschrieben wird — behebt er/sie-Raten aus Türkisch, Koreanisch u. a. Schnell.",
+  "desc_tg_12b": "Größeres TranslateGemma — besser bei langen oder schwierigen Sätzen. Übersetzt besser als Gemma 3 27B.",
+  "desc_tg_27b": "Größtes TranslateGemma — beste Übersetzungsqualität, braucht eine starke GPU oder viel RAM."
 }

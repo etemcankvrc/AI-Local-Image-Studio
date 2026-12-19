@@ -7,6 +7,27 @@ editor/retouch tool, a batch upscaler, the judge for self-learning, and **Datase
 at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
 
+## 3.0.0
+
+
+
+![Illustrated guide to pairing reference angles](media/profiles-v3.gif)
+
+Choose **ComfyUI → Image generation → FLUX.2 Klein 4B**. Open a character profile and pick a scene. Studio selects a matching view and can add a second reference. For a right-facing full-body shot, pair the right-side body view with the right portrait. Check the proposed inputs before you generate.
+
+- **Eight scenes** cover portraits, full-body shots and front and back T-poses. Change the prompt or dimensions before submitting.
+- **Up to three LoRAs** have independent strengths. Adjust portrait strength separately or compare a single shot with and without LoRA at the same seed.
+- **Review individual shots** using the thumbnail strip. Edit the prompt or LoRA settings and retry one angle. Optional face refinement uses a 1024 × 1024 crop and skips rear views.
+- **Full ComfyUI** accepts JSON and PNG workflows. Review detected image inputs and output nodes before sending a workflow to your local editor. External workflows may require additional nodes.
+
+### Windows setup
+
+![Illustrated setup guide](media/setup-v3.gif)
+
+Choose English, Turkish, German or Korean. Pick separate app and data folders. Setup prepares 41 data paths, including empty model and reference folders. Upgrades keep the configured data path. Install Free and Pro in separate application folders.
+
+**First launch** prepares the Python environment. Internet access may be needed. Model weights, the ComfyUI server and third-party nodes are separate downloads with their own licenses. Use only trusted workflows. The animations above illustrate the controls with sample data.
+
 ## 2.1.1
 
 - **Phone QR code is back.** The network window showed no QR code when the QR library wasn't available to the

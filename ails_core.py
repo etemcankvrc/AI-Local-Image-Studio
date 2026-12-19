@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import os
 import sys
+import platform
 import json
 import re
 import gc
@@ -173,6 +174,21 @@ def import_torch():
 DEFAULT_ROOT_NAME = "AI Local Image Studio"
 
 
+STUDIO_DATA_DIRS = (
+    "runtime", "outputs", "cache/huggingface", "cache/torch", "cache/uv", "cache/wan_text",
+    "tmp", "logs", "ollama", "ollama_models", "addons/models", "loras", "datasets", "feedback",
+    "models/image", "models/video/local", "models/edit", "models/upscale", "models/detect",
+    "models/configs", "models/caption", "models/judge", "models/train", "models/_tools",
+    "ComfyUI-Bridge/input/Studio-References", "ComfyUI-Bridge/output", "ComfyUI-Bridge/temp",
+    "ComfyUI-Bridge/Studio-Templates/Studio-Flux2", "ComfyUI-Bridge/Studio-Templates/Comfy-Org-d10ad275",
+    "ComfyUI-Bridge/models/checkpoints", "ComfyUI-Bridge/models/diffusion_models",
+    "ComfyUI-Bridge/models/text_encoders", "ComfyUI-Bridge/models/vae", "ComfyUI-Bridge/models/loras",
+    "ComfyUI-Bridge/models/controlnet", "ComfyUI-Bridge/models/clip_vision", "ComfyUI-Bridge/models/ipadapter",
+    "ComfyUI-Bridge/models/animatediff_models", "ComfyUI-Bridge/models/animatediff_motion_lora",
+    "ComfyUI-Bridge/models/upscale_models", "ComfyUI-Bridge/models/embeddings"
+)
+
+
 class DataPaths:
     def __init__(self, root):
         j = os.path.join
@@ -198,12 +214,8 @@ class DataPaths:
         self.ollama_models = j(self.root, "ollama_models")
 
     def ensure_dirs(self):
-        for d in (self.runtime, self.models, self.outputs, self.cache, self.hf_home, self.tmp, self.logs):
-            os.makedirs(d, exist_ok=True)
-        try:
-            os.makedirs(os.path.join(self.root, "addons", "models"), exist_ok=True)
-        except OSError:
-            pass
+        for name in STUDIO_DATA_DIRS:
+            os.makedirs(os.path.join(self.root, *name.split("/")), exist_ok=True)
 
     def env(self):
         return {"HF_HOME": self.hf_home, "TORCH_HOME": self.torch_home,
@@ -368,10 +380,37 @@ class Hardware:
         self.ram_total_gb = 0.0
         self.pagefile_gb = -1.0
         self.cuda_usable = False
+        self.backend = "cpu"
 
     @property
     def device(self):
-        return f"cuda:{self.gpu_index}" if self.cuda_usable else "cpu"
+        if self.cuda_usable:
+            return f"cuda:{self.gpu_index}"
+        return f"xpu:{self.gpu_index}" if self.backend == "xpu" else self.backend
+
+
+def gpu_ready(hw):
+    return hw.cuda_usable or hw.backend in ("mps", "xpu")
+
+
+def engine_label(hw):
+    return {"mps": "Apple MPS", "xpu": "Intel XPU", "rocm": "AMD ROCm"}.get(
+        hw.backend, "CUDA" if hw.cuda_usable else "CPU")
+
+
+def apply_engine_info(hw, info):
+    info = info or {}
+    kind = info.get("backend") or ("cuda" if info.get("cuda_ok") else "cpu")
+    hw.backend = "cpu"
+    hw.cuda_usable = False
+    if kind != engine_kind(hw) or kind == "cpu":
+        return
+    hw.backend = kind
+    hw.cuda_usable = kind in ("cuda", "rocm")
+    if kind != "cuda":
+        hw.gpu_index = int(info.get("gpu_index", 0))
+        hw.gpu_name = info.get("gpu") or hw.gpu_name
+        hw.vram_gb = float(info.get("gpu_gb") or hw.vram_gb)
 
 
 def _query_nvidia_smi():
@@ -417,6 +456,11 @@ def ram_total_gb():
         return psutil.virtual_memory().total / GB
     except Exception:
         pass
+    if sys.platform == "darwin":
+        try:
+            return int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"], timeout=3)) / GB
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return 0.0
     if IS_WIN:
         try:
             import ctypes
@@ -479,6 +523,40 @@ def ram_can_load(need_gb, total_gb=None):
     return need_gb <= usable, max(0.0, usable), need_gb > avail
 
 
+def _other_graphics(hw):
+    if sys.platform == "darwin":
+        if platform.machine().lower() in ("arm64", "aarch64"):
+            hw.vendor, hw.gpu_name = "apple", "Apple Silicon"
+            hw.vram_gb = hw.ram_total_gb * 0.6
+        return
+    names = []
+    if IS_WIN:
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DEVICEMAP\VIDEO") as key:
+                for i in range(winreg.QueryInfoKey(key)[1]):
+                    path = winreg.EnumValue(key, i)[1]
+                    try:
+                        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path.split("\\", 3)[-1]) as dev:
+                            names.append(str(winreg.QueryValueEx(dev, "DriverDesc")[0]))
+                    except OSError:
+                        continue
+        except OSError:
+            pass
+    elif sys.platform.startswith("linux"):
+        from pathlib import Path
+        for card in Path("/sys/class/drm").glob("card[0-9]*/device/vendor"):
+            try:
+                names.append({"0x1002": "AMD Radeon", "0x8086": "Intel Graphics"}.get(card.read_text().strip(), ""))
+            except OSError:
+                continue
+    for vendor, pattern in (("intel", "intel.*arc"), ("amd", "amd|radeon"), ("intel", "intel")):
+        for name in names:
+            if re.search(pattern, name, re.I):
+                hw.vendor, hw.gpu_name = vendor, name
+                return
+
+
 def detect_hardware():
     hw = Hardware()
     gpus = _query_nvidia_smi()
@@ -495,6 +573,8 @@ def detect_hardware():
         except (ValueError, IndexError):
             hw.driver_major = 0
     hw.ram_total_gb = ram_total_gb()
+    if not gpus:
+        _other_graphics(hw)
     hw.pagefile_gb = pagefile_gb()
     return hw
 
@@ -504,9 +584,11 @@ PROFILE_ICON = {"full": "🟢", "normal": "🔵", "balanced": "🟡", "low": "�
 
 
 def auto_profile(model, hw):
-    if not hw.cuda_usable and hw.vendor != "nvidia":
+    if not gpu_ready(hw) and hw.vendor != "nvidia":
         return "cpu"
     v = hw.vram_gb
+    if hw.backend=="mps" and v<model["vram_full"]:
+        return "cpu"
     if v >= model["vram_full"]:
         return "full"
     if v >= model["vram_offload"]:
@@ -609,6 +691,10 @@ def free_gpu_memory():
             torch.cuda.empty_cache()
             torch.cuda.ipc_collect()
             release_pinned_cache()
+        elif getattr(torch, "xpu", None) and torch.xpu.is_available():
+            torch.xpu.empty_cache()
+        elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+            torch.mps.empty_cache()
     except Exception:
         pass
 
@@ -700,6 +786,17 @@ IMAGE_MODELS = [
 IMAGE_MODEL_BY_KEY = {m["key"]: m for m in IMAGE_MODELS}
 
 
+def explicit_size(width,height):
+    try:
+        dims=int(width),int(height)
+    except (ValueError,TypeError):
+        dims=(0,0)
+    if any(n<256 or n>2560 or n%16 for n in dims):
+        raise ValueError("256–2560 px, 16 katı girin.")
+    if dims[0]*dims[1]>2048*2048:
+        raise ValueError("En fazla 4.194.304 piksel. Örnek 1440 × 2560.")
+    return dims
+
 def model_family(model):
     return model.get("family") or model["key"]
 
@@ -720,8 +817,14 @@ VLM_MODELS = [
     {"key": "gemma3:12b", "name": "Gemma 3 12B", "size": "~8.1 GB", "size_gb": 8.1, "license": "Gemma Terms", "vram": 10.0, "desc": "desc_vlm_gemma3_12b"},
 ]
 VLM_BY_KEY = {m["key"]: m for m in VLM_MODELS}
+TRANSLATE_MODELS = [
+    {"key": "translategemma:4b", "name": "TranslateGemma 4B", "size": "~3.3 GB", "size_gb": 3.3, "license": "Gemma Terms", "vram": 5.0, "desc": "desc_tg_4b"},
+    {"key": "translategemma:12b", "name": "TranslateGemma 12B", "size": "~8.1 GB", "size_gb": 8.1, "license": "Gemma Terms", "vram": 10.0, "desc": "desc_tg_12b"},
+    {"key": "translategemma:27b", "name": "TranslateGemma 27B", "size": "~17 GB", "size_gb": 17.0, "license": "Gemma Terms", "vram": 19.0, "desc": "desc_tg_27b"},
+]
+TRANSLATE_BY_KEY = {m["key"]: m for m in TRANSLATE_MODELS}
 VISION_NAME_HINTS = ("-vl", "vl:", "vision", "llava", "gemma3", "minicpm-v", "moondream", "bakllava", "mistral-small3")
-LLM_MODEL_BY_KEY = {m["key"]: m for m in LLM_MODELS + VLM_MODELS}
+LLM_MODEL_BY_KEY = {m["key"]: m for m in LLM_MODELS + VLM_MODELS + TRANSLATE_MODELS}
 
 
 def looks_like_vlm(name):
@@ -1079,16 +1182,20 @@ def delete_path(path):
         os.remove(path)
 
 
-BASIC_MODULES = {"PIL": "pillow", "psutil": "psutil", "requests": "requests", "numpy": "numpy",
+BASIC_MODULES = {"websocket": "websocket-client", "PIL": "pillow", "psutil": "psutil", "requests": "requests", "numpy": "numpy",
                  "huggingface_hub": "huggingface_hub"}
 ENGINE_PIP = ["diffusers>=0.37", "transformers", "accelerate", "safetensors", "sentencepiece", "protobuf", "peft"]
 REQUIRED_PIPELINES = ["ZImagePipeline", "Flux2KleinPipeline", "StableDiffusionXLPipeline"]
 ENGINE_NEED_GB = {"cuda": 9.0, "cpu": 3.0}
 ENGINE_SIZE = {"cuda": ("~3 GB", "~6 GB"), "cpu": ("~0.5 GB", "~2 GB")}
+ENGINE_NEED_GB.update(rocm=16.0, xpu=10.0, mps=3.0)
+ENGINE_SIZE.update(rocm=("~5 GB", "~11 GB"), xpu=("~3 GB", "~7 GB"), mps=ENGINE_SIZE["cpu"])
 
 
 def engine_kind(hw):
-    return "cuda" if hw.vendor == "nvidia" else "cpu"
+    if sys.platform == "darwin":
+        return "mps" if hw.vendor == "apple" else "cpu"
+    return {"nvidia": "cuda", "amd": "rocm", "intel": "xpu"}.get(hw.vendor, "cpu")
 
 
 def running_in_venv(paths):
@@ -1515,6 +1622,49 @@ _DL_RE = re.compile(r"^\s*Downloading\s+(\S+)\s+\(([\d.]+)\s*(kB|MB|GB)\)", re.I
 _UNIT = {"kb": 1024, "mb": MB, "gb": GB}
 
 
+QR_CODE = ("import sys, io, base64, segno\n"
+           "b = io.BytesIO()\n"
+           "segno.make(sys.argv[1], error='m').save(b, kind='png', scale=4, border=2, dark='#000000', light='#ffffff')\n"
+           "sys.stdout.write(base64.b64encode(b.getvalue()).decode('ascii'))\n")
+
+
+def qr_png_b64(paths, text, log=None):
+    try:
+        import io
+        import base64
+        import segno
+        buf = io.BytesIO()
+        segno.make(text, error="m").save(buf, kind="png", scale=4, border=2, dark="#000000", light="#ffffff")
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+    except ImportError:
+        pass
+    py = getattr(paths, "venv_python", "")
+    if not py or not os.path.exists(py):
+        return None
+    for attempt in range(2):
+        try:
+            r = subprocess.run([py, "-c", QR_CODE, text], capture_output=True, text=True, timeout=90,
+                               env=sub_env(paths), **no_window_kwargs())
+        except Exception as e:
+            if log:
+                log("qr: " + str(e)[:200])
+            return None
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+        if attempt == 0 and "segno" in (r.stderr or ""):
+            try:
+                run_pip(paths, ["--prefer-binary", "segno"], lambda x: None)
+                continue
+            except Exception as e:
+                if log:
+                    log("qr: " + str(e)[:200])
+                return None
+        if log:
+            log("qr: " + (r.stderr or "")[-300:])
+        return None
+    return None
+
+
 def run_pip(paths, args, log_cb, abort_event=None, progress_cb=None):
     os.makedirs(paths.tmp, exist_ok=True)
     cmd = [paths.venv_python, "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check",
@@ -1632,6 +1782,13 @@ def raise_for_pip(status, paths, need_gb, out=None):
 
 
 def torch_index_urls(hw):
+    kind=engine_kind(hw)
+    if sys.platform=="darwin":
+        return ["https://pypi.org/simple"]
+    if kind=="xpu":
+        return ["https://download.pytorch.org/whl/xpu","https://download.pytorch.org/whl/cpu"]
+    if kind=="rocm" and sys.platform.startswith("linux"):
+        return ["https://download.pytorch.org/whl/rocm7.2","https://download.pytorch.org/whl/cpu"]
     if hw.vendor != "nvidia":
         return ["https://download.pytorch.org/whl/cpu"]
     cc, drv = hw.compute_cap or 0.0, hw.driver_major or 0
@@ -1656,17 +1813,32 @@ def torch_index_urls(hw):
 
 _VERIFY_CODE = r'''
 import json
-r = {}
+import sys
+r = {"python_minor":list(sys.version_info[:2])}
 try:
     import torch
     r["torch"] = torch.__version__
     r["cuda_build"] = torch.version.cuda
+    r["backend"] = "cpu"
+    r["hip_build"] = getattr(torch.version,"hip",None)
     r["cuda_ok"] = bool(torch.cuda.is_available())
     if r["cuda_ok"]:
         try:
             r["gpu"] = torch.cuda.get_device_name(0)
+            r["gpu_gb"] = torch.cuda.get_device_properties(0).total_memory / 2**30
+            r["backend"] = "rocm" if r["hip_build"] else "cuda"
         except Exception:
             pass
+    try:
+        if not r["cuda_ok"] and getattr(torch,"xpu",None) and torch.xpu.is_available():
+            torch.ones(1,device="xpu").cpu()
+            props=torch.xpu.get_device_properties(0)
+            r.update(backend="xpu",gpu=props.name,gpu_gb=props.total_memory/2**30)
+        elif not r["cuda_ok"] and getattr(torch.backends,"mps",None) and torch.backends.mps.is_available():
+            torch.ones(1,device="mps").cpu()
+            r.update(backend="mps",gpu="Apple Silicon")
+    except Exception:
+        pass
 except BaseException as e:
     r["err"] = (type(e).__name__ + ": " + str(e))[:500]
 else:
@@ -1737,7 +1909,23 @@ def install_engine(paths, hw, log_cb, msg, progress_cb=None, abort_event=None):
     remove_engine_marker(paths)
     try:
         v = verify_engine(paths)
-        torch_good = bool(v.get("torch")) and (kind == "cpu" or bool(v.get("cuda_build")))
+        torch_good = bool(v.get("torch")) and (kind in ("cpu","mps") or v.get("backend")==kind or
+                      kind=="cuda" and bool(v.get("cuda_build")) or kind=="rocm" and bool(v.get("hip_build")))
+        if not torch_good and kind=="rocm" and IS_WIN and v.get("python_minor")==[3,12] and platform.machine().lower() in ("amd64","x86_64"):
+            base="https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/"
+            sdk=[base+"rocm_sdk_"+n+"-7.2.1-py3-none-win_amd64.whl" for n in ("core","devel","libraries_custom")]
+            sdk.append(base+"rocm-7.2.1.tar.gz")
+            log_cb(msg("log_torch_index",idx="AMD ROCm 7.2.1"))
+            status,detail=run_pip(paths,sdk,log_cb,abort_event,progress_cb)
+            if status=="ok":
+                status,detail=run_pip(paths,[base+"torch-2.9.1%2Brocm7.2.1-cp312-cp312-win_amd64.whl"],log_cb,abort_event,progress_cb)
+            if status=="ok":
+                v=verify_engine(paths)
+                torch_good=bool(v.get("torch") and v.get("hip_build"))
+            else:
+                log_cb("AMD ROCm → CPU · "+str(status))
+        if not torch_good and kind=="rocm" and IS_WIN and v.get("torch") and not v.get("hip_build"):
+            torch_good=True
         used_index = None
         if not torch_good:
             if v.get("torch") or os.path.isdir(os.path.join(paths.site_packages(), "torch")):
@@ -1780,6 +1968,7 @@ def install_engine(paths, hw, log_cb, msg, progress_cb=None, abort_event=None):
                 raise RuntimeError("diffusers: " + str(v.get("derr", "required pipelines missing")))
         info = {"torch": v.get("torch"), "cuda_build": v.get("cuda_build"), "cuda_ok": bool(v.get("cuda_ok")),
                 "gpu": v.get("gpu", ""), "diffusers": v.get("diffusers"),
+                "backend":v.get("backend","cpu"), "gpu_gb":v.get("gpu_gb",0),
                 "python": "%d.%d" % sys.version_info[:2], "date": time.strftime("%Y-%m-%d %H:%M")}
         with open(paths.engine_marker, "w", encoding="utf-8") as f:
             json.dump(info, f, indent=1)
@@ -2065,6 +2254,18 @@ class OllamaClient:
             r = self._call("POST", "/api/chat", timeout, json=payload)
         r.raise_for_status()
         return parse_json_loose(r.json().get("message", {}).get("content", ""))
+
+    def chat_text(self, model, user, timeout=(10, 600), temperature=0.1, max_tokens=None):
+        options = {"temperature": temperature, "num_ctx": 4096}
+        if max_tokens:
+            options["num_predict"] = int(max_tokens)
+        payload = {"model": model, "stream": False, "messages": [{"role": "user", "content": user}],
+                   "options": options}
+        if self.is_local:
+            payload["keep_alive"] = 0
+        r = self._call("POST", "/api/chat", timeout, json=payload)
+        r.raise_for_status()
+        return str(r.json().get("message", {}).get("content", "") or "")
 
     def loaded_models(self):
         try:
@@ -2557,15 +2758,17 @@ class ApiJob:
             n = 0
         self.files.append((path, {"name": name or os.path.basename(path), "kind": kind, "bytes": n}))
 
-    def public(self, since=0, log_since=0, file_since=0):
+    def public(self, since=0, log_since=0, file_since=0, binary=False):
         import base64
+        since, log_since, file_since = max(0, since), max(0, log_since), max(0, file_since)
+        count = len(self.images)
         return {"id": self.id, "kind": self.kind, "state": self.state, "progress": round(self.progress, 1),
-                "text": self.text, "error": self.error, "count": len(self.images), "result": self.result,
-                "images": [{"index": i, "png": base64.b64encode(b).decode("ascii"), "meta": m}
-                           for i, (b, m) in enumerate(self.images) if i >= since],
-                "logs": [{"index": i, "line": ln} for i, ln in enumerate(self.logs) if i >= log_since],
+                "text": self.text, "error": self.error, "count": count, "result": self.result,
+                "images": [{"index": i} if binary else {"index": i, "png": base64.b64encode(b).decode("ascii"), "meta": m}
+                           for i, (b, m) in enumerate(self.images[since:count], since)],
+                "logs": [{"index": i, "line": ln} for i, ln in enumerate(self.logs[log_since:], log_since)],
                 "files": [{"index": i, "name": meta["name"], "kind": meta["kind"], "bytes": meta["bytes"]}
-                          for i, (_p, meta) in enumerate(self.files) if i >= file_since]}
+                          for i, (_p, meta) in enumerate(self.files[file_since:], file_since)]}
 
 
 RELAY_RX = re.compile(r"^https://[a-z0-9.-]+\.[a-z]{2,}$")
@@ -3121,6 +3324,12 @@ def _make_api_handler(server):
                     params = b.prepare_op(self._body(API_MAX_UPLOAD), source=self.client_address[0])
                     job = server.submit(params, self.client_address[0])
                     return self._send(200, {"id": job.id, "kind": job.kind})
+                if method == "GET" and path == "/api/job/image":
+                    job = server.jobs.get((qs.get("id") or [""])[0])
+                    i = int((qs.get("i") or ["-1"])[0])
+                    if job is None or not 0 <= i < len(job.images):
+                        raise ApiError(404, "image not found")
+                    return self._send(200, raw=job.images[i][0], ctype="image/png")
                 if method == "GET" and path == "/api/job/file":
                     jid = (qs.get("id") or [""])[0]
                     job = server.jobs.get(jid)
@@ -3141,7 +3350,7 @@ def _make_api_handler(server):
                     since = int((qs.get("since") or ["0"])[0] or 0)
                     log_since = int((qs.get("logs") or ["0"])[0] or 0)
                     file_since = int((qs.get("files") or ["0"])[0] or 0)
-                    return self._send(200, job.public(since, log_since, file_since))
+                    return self._send(200, job.public(since, log_since, file_since, binary=qs.get("binary")==["1"]))
                 if method == "POST" and path == "/api/generate":
                     params = b.prepare(self._body(), source=self.client_address[0], kind="ails")
                     job = server.wait(server.submit(params, self.client_address[0]))
@@ -3498,6 +3707,187 @@ def llm_word_limit(model, user_text):
     return min(90, max(25, 10 + 5 * n))
 
 
+LANG_NAMES = {"tr": "Turkish", "de": "German", "ko": "Korean", "en": "English", "ja": "Japanese", "zh": "Chinese",
+              "ru": "Russian", "ar": "Arabic", "fr": "French", "es": "Spanish", "it": "Italian", "pt": "Portuguese"}
+_LANG_WORDS = {
+    "tr": {"ve", "bir", "ile", "bu", "şu", "için", "gibi", "olsun", "yap", "yapın", "ekle", "kaldır", "değiştir",
+           "olan", "çok", "daha", "onun", "ona", "onu", "kişi", "biri", "resim", "fotoğraf", "renk", "rengi", "kadın",
+           "adam", "erkek", "kız", "çocuk", "saç", "saçını", "yüz", "elbise", "gömlek", "ağaç", "arka", "plan"},
+    "de": {"und", "der", "die", "das", "mit", "ein", "eine", "einen", "ist", "mach", "mache", "auf", "im", "dem",
+           "den", "nicht", "frau", "mann", "mädchen", "junge", "bild", "hintergrund"},
+    "fr": {"et", "le", "la", "les", "une", "un", "avec", "dans", "sur", "est", "des", "du", "femme", "homme"},
+    "es": {"y", "el", "la", "los", "las", "una", "un", "con", "en", "es", "del", "mujer", "hombre", "hazlo"},
+    "it": {"e", "il", "lo", "la", "gli", "una", "un", "con", "nel", "della", "donna", "uomo"},
+    "pt": {"e", "o", "a", "os", "as", "uma", "um", "com", "em", "do", "da", "mulher", "homem"},
+    "en": {"the", "a", "an", "and", "with", "of", "in", "on", "make", "add", "remove", "change", "is", "her", "his",
+           "woman", "man", "girl", "boy", "photo", "picture", "background", "wearing", "into", "to"},
+}
+
+
+def detect_lang(text, fallback="en"):
+    t = text or ""
+    if re.search(r"[\uac00-\ud7a3\u1100-\u11ff]", t):
+        return "ko"
+    if re.search(r"[\u3040-\u30ff]", t):
+        return "ja"
+    if re.search(r"[\u4e00-\u9fff]", t):
+        return "zh"
+    if re.search(r"[\u0400-\u04ff]", t):
+        return "ru"
+    if re.search(r"[\u0600-\u06ff]", t):
+        return "ar"
+    if re.search(r"[ğışİĞŞ]", t):
+        return "tr"
+    words = [w.lower() for w in re.findall(r"[^\W\d_]+", _tr_lower(t))]
+    if not words:
+        return fallback
+    score = {k: sum(1 for w in words if w in v) for k, v in _LANG_WORDS.items()}
+    if re.search(r"[äöüßÄÖÜ]", t):
+        score["de"] = score.get("de", 0) + 2
+        score["tr"] = score.get("tr", 0) + (1 if re.search(r"[öüçÖÜÇ]", t) else 0)
+    if re.search(r"[çÇ]", t):
+        score["tr"] = score.get("tr", 0) + 1
+    best = max(score, key=lambda k: score[k])
+    if score[best] == 0:
+        return "en" if all(ord(c) < 128 for c in t) else fallback
+    return best
+
+
+def translate_request(text, src):
+    name = LANG_NAMES.get(src, "the source language")
+    code = src if src in LANG_NAMES else "auto"
+    return (f"You are a professional {name} ({code}) to English (en) translator. Your goal is to accurately convey "
+            f"the meaning and nuances of the original {name} text while adhering to English grammar, vocabulary, and "
+            f"cultural sensitivities.\nProduce only the English translation, without any additional explanations or "
+            f"commentary. Please translate the following {name} text into English:\n\n\n" + (text or "").strip())
+
+
+def clean_translation(out, src_text):
+    t = (out or "").strip()
+    t = re.sub(r"^\s*(?:english|translation)\s*:\s*", "", t, flags=re.I)
+    t = t.strip().strip('"').strip("“”").strip()
+    if not t or len(t) > max(600, len(src_text or "") * 6):
+        return None
+    return " ".join(t.split())
+
+
+def translate_to_english(client, model, text, fallback="en"):
+    src = detect_lang(text, fallback)
+    if src == "en" or not (text or "").strip():
+        return None, src
+    out = client.chat_text(model, translate_request(text, src), temperature=0.1, max_tokens=400)
+    return clean_translation(out, text), src
+
+
+_GENDER_TR = re.compile(
+    r"\b(?:kadın\w*|kız(?!ıl)\w*|bayan\w*|hanım\w*|anne\w*|abla\w*|teyze\w*|nine\w*|gelin\w*|kraliçe\w*|"
+    r"prenses\w*|erkek\w*|adam\w*|oğlan\w*|bay\b|baba\w*|abi\w*|ağabey\w*|amca\w*|dayı\w*|dede\w*|damat\w*|"
+    r"kral\b|kralı\w*|prens\b|prensi\w*)\b", re.I)
+_GENDER_EN = re.compile(
+    r"\b(?:woman|women|girl\w*|lady|ladies|female\w*|she|her|hers|herself|mother|daughter|sister|wife|queen|"
+    r"princess|bride|grandma\w*|man|men|boy\w*|male\w*|he|him|his|himself|father|son|brother|husband|king|"
+    r"prince|groom|grandpa\w*|guy\w*|gentleman|gentlemen)\b", re.I)
+_GENDER_DE = re.compile(
+    r"\b(?:frau\w*|mädchen|dame\w*|mutter|tochter|schwester|königin|mann|männer|junge\w*|herr\w*|vater|sohn|"
+    r"bruder|könig)\b", re.I)
+_GENDER_KO = ("여자", "여성", "소녀", "아가씨", "그녀", "엄마", "어머니", "언니", "누나", "아내", "남자", "남성", "소년",
+              "아저씨", "아빠", "아버지", "오빠", "형", "남편")
+_GENDER_OUT = [
+    (r"\bgentlemen\b|\bladies\b|\bwomen\b|\bmen\b", "people"),
+    (r"\bgentleman\b|\blady\b|\bwoman\b|\bman\b|\bguy\b", "person"),
+    (r"\bgirls\b|\bboys\b", "children"),
+    (r"\bgirl\b|\bboy\b", "child"),
+    (r"\bfemale\s+|\bmale\s+", ""),
+    (r"\bherself\b|\bhimself\b", "themselves"),
+    (r"\bshe\b|\bhe\b", "they"),
+    (r"\bhim\b", "them"),
+    (r"\bhers\b", "theirs"),
+    (r"\bhis\b", "their"),
+    (r"\bher\b(?=\s+(?:to|in|on|at|with|from|by|for|and|or|into|onto|up|down|out|off|a|an|the)\b|\s*[.,;:!?)]|\s*$)", "them"),
+    (r"\bher\b", "their"),
+]
+_GENDER_OUT = [(re.compile(rx, re.I), rep) for rx, rep in _GENDER_OUT]
+
+
+def has_gender_words(text):
+    t = text or ""
+    if not t.strip():
+        return False
+    if any(k in t for k in _GENDER_KO):
+        return True
+    low = _tr_lower(t)
+    if _GENDER_TR.search(low):
+        return True
+    lang = detect_lang(t)
+    if lang == "de" and _GENDER_DE.search(t):
+        return True
+    if lang not in ("tr", "ko") and _GENDER_EN.search(t):
+        return True
+    return False
+
+
+def neutralize_gender(text):
+    out = text or ""
+    if not _GENDER_EN.search(out):
+        return out, False
+
+    def keep_case(rep):
+        def f(m):
+            w = m.group(0)
+            if not rep:
+                return ""
+            return rep[:1].upper() + rep[1:] if w[:1].isupper() else rep
+        return f
+    before = out
+    for rx, rep in _GENDER_OUT:
+        out = rx.sub(keep_case(rep), out)
+    for a, b in (("is", "are"), ("was", "were"), ("has", "have"), ("does", "do")):
+        out = re.sub(r"\b([Tt]hey) " + a + r"\b", r"\1 " + b, out)
+    out = re.sub(r"\b(a|A)n? person", lambda m: m.group(1) + " person", out)
+    out = re.sub(r"\b(a|A) (?=[aeiouAEIOU])", lambda m: m.group(1) + "n ", out)
+    out = re.sub(r"[ \t]{2,}", " ", out).strip()
+    return out, out != before
+
+
+_PERSON_HINT = re.compile(
+    r"\b(?:o|onu|onun|ona|ondan|onlar\w*|kendi\w*|kişi\w*|insan\w*|biri\w*|çocu\w*|bebe\w*|saç\w*|yüz\w*|göz\w*|"
+    r"dudak\w*|ten\w*|makyaj\w*|gömle\w*|elbise\w*|ceket\w*|tişört\w*|kazak\w*|pantolon\w*|etek\w*|şapka\w*|"
+    r"gözlü\w*|ayakkabı\w*|kıyafet\w*|el\w*|kol\w*|bacak\w*|sakal\w*|bıyık\w*|"
+    r"person|people|someone|they|them|their|child|kid|baby|hair|face|eyes?|lips|skin|makeup|shirt|dress|jacket|"
+    r"sweater|pants|skirt|hat|glasses|shoes|clothes|outfit|hands?|arms?|legs?|beard|"
+    r"jemand|person|kind|haare?|gesicht|augen|haut|hemd|kleid|jacke|hose|hut|brille)\b", re.I)
+_PERSON_KO = ("그 ", "그의", "사람", "아이", "머리", "얼굴", "눈", "피부", "화장", "셔츠", "옷", "모자", "안경", "손")
+
+
+def mentions_person(text):
+    t = text or ""
+    return bool(_PERSON_HINT.search(_tr_lower(t))) or any(k in t for k in _PERSON_KO)
+
+
+def area_llm(app, area):
+    f = getattr(app, "llm_for", None)
+    v = f(area) if callable(f) else None
+    return v if isinstance(v, str) and v else app.v_llm.get()
+
+
+def area_translator(app, area):
+    f = getattr(app, "translator_for", None)
+    v = f(area) if callable(f) else ""
+    return v if isinstance(v, str) else ""
+
+
+def area_row(app, parent, area, **kw):
+    f = getattr(app, "area_llm_row", None)
+    row = f(parent, area, **kw) if callable(f) else None
+    return row if row is not None and hasattr(row, "pack") and hasattr(row, "combos") else None
+
+
+GENDER_RULE = ("Gender: many languages (Turkish, Korean, Finnish, Persian, Hungarian...) have no he/she and no "
+               "gendered nouns, so 'o', 'onun', 'kişi', 'biri' can be anyone. Write man, woman, boy, girl, he, she, "
+               "his or her ONLY when the text clearly says so (kadın, kız, erkek, adam, woman, man...) or the image "
+               "description says so. Otherwise write 'person', 'people', 'child', 'they' and 'their'.")
+
+
 def build_llm_request(model, user_text, extra_text, auto_fields):
     limit = llm_word_limit(model, user_text)
     n_words = max(1, len((user_text or "").split()))
@@ -3523,6 +3913,7 @@ def build_llm_request(model, user_text, extra_text, auto_fields):
         "culture the user did not name.",
         f"RULE 3 - Short in, short out: the user wrote {n_words} word(s). Besides the translation you may only "
         "add a few general quality words (for example: photo, natural light, sharp focus, highly detailed).",
+        "RULE 4 - " + GENDER_RULE,
         "If a person is in the image you may add 'detailed face'.",
         "Field \"negative\": " + neg_rule,
         "If the user gave extra instructions, follow them.",
@@ -3577,7 +3968,8 @@ def build_llm_cleanup(model, user_text, positive):
     return system, user, schema
 
 
-def llm_make_prompt(client, llm_name, model, user_text, extra_text, auto_fields, park_cb=None, status_cb=None):
+def llm_make_prompt(client, llm_name, model, user_text, extra_text, auto_fields, park_cb=None, status_cb=None,
+                    source_text=None):
     status = status_cb or (lambda *a, **k: None)
     if getattr(client, "is_local", False) and park_cb:
         park_cb()
@@ -3602,6 +3994,12 @@ def llm_make_prompt(client, llm_name, model, user_text, extra_text, auto_fields,
         except Exception:
             pass
     res, notes = check_llm_prompt(model, user_text, extra_text, res)
+    src = source_text if source_text is not None else user_text
+    if not has_gender_words(src) and not has_gender_words(extra_text):
+        fixed, changed = neutralize_gender(res["positive"])
+        if changed:
+            res["positive"] = fixed
+            notes.append(("gender", {}))
     return res, notes, cleaned_from
 
 
@@ -4084,11 +4482,13 @@ class ImageEngine:
                     if cls_name and not hasattr(diffusers, cls_name):
                         raise EngineBrokenError(f"diffusers {ver} lacks {cls_name}")
 
-            on_gpu = profile != "cpu" and hw.cuda_usable
+            on_gpu = profile != "cpu" and gpu_ready(hw)
             if model["dtype"] == "fp16":
                 dtype = torch.float16 if on_gpu else torch.float32
             else:
                 dtype = torch.bfloat16
+            if on_gpu and hw.backend=="mps" and dtype==torch.bfloat16 and int(platform.mac_ver()[0].split(".")[0] or 0)<14:
+                dtype=torch.float32
             kwargs = dict(torch_dtype=dtype)
             kwargs.update(model.get("load_kwargs", {}))
             variant = model.get("variant")
@@ -4111,8 +4511,8 @@ class ImageEngine:
                         raise
 
             if model.get("modular"):
-                offload_modular(pipe, profile, dev, on_gpu)
-            elif profile == "full" and on_gpu:
+                offload_modular(pipe, "full" if dev=="mps" else profile, dev, on_gpu)
+            elif on_gpu and (profile=="full" or hw.backend=="mps"):
                 pipe.to(dev)
             elif profile in ("normal", "balanced") and on_gpu:
                 pipe.enable_model_cpu_offload(device=dev)
@@ -4283,7 +4683,7 @@ class ImageEngine:
             return name
 
     def generate(self, model, prompt, negative, width, height, steps, cfg, seed, step_cb, abort_event,
-                 sampler="auto"):
+                 sampler="auto",reference=None):
         torch = import_torch()
         with self.lock:
             pipe = self.pipe
@@ -4300,6 +4700,10 @@ class ImageEngine:
             if model["neg"] and negative:
                 kwargs["negative_prompt"] = negative
             kwargs.update(model.get("call_kwargs") or {})
+            if reference is not None:
+                if model_family(model)!="flux2_klein_4b":
+                    raise ValueError("Karakter için FLUX.2 Klein 4B seçin.")
+                kwargs["image"]=reference
             with torch.no_grad():
                 out = pipe(**kwargs)
             return out.images[0]
@@ -4562,15 +4966,15 @@ def upscale_2x(img, net, device, tile=256, pad=16, progress_cb=None, abort_event
     import torch.nn.functional as F
     from PIL import Image
 
-    img = img.convert("RGB")
-    arr = np.asarray(img).astype("float32") / 255.0
+    arr = np.array(img if img.mode == "RGB" else img.convert("RGB"), dtype=np.float32)
+    arr /= 255.0
     x = torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0)
     h0, w0 = x.shape[2], x.shape[3]
     ph, pw = h0 % 2, w0 % 2
     if ph or pw:
         x = F.pad(x, (0, pw, 0, ph), mode="replicate")
     h, w = x.shape[2], x.shape[3]
-    out = torch.zeros((1, 3, h * 2, w * 2), dtype=torch.float32)
+    out = np.empty((h0 * 2, w0 * 2, 3), dtype=np.uint8)
     dtype = next(net.parameters()).dtype
     tiles = [(ty, tx) for ty in range(0, h, tile) for tx in range(0, w, tile)]
     with torch.inference_mode():
@@ -4581,14 +4985,16 @@ def upscale_2x(img, net, device, tile=256, pad=16, progress_cb=None, abort_event
             py0, px0 = max(y0 - pad, 0), max(x0 - pad, 0)
             py1, px1 = min(y1 + pad, h), min(x1 + pad, w)
             t = x[:, :, py0:py1, px0:px1].to(device, dtype=dtype)
-            o = net(t).float().cpu()
+            o = net(t)
             oy, ox = (y0 - py0) * 2, (x0 - px0) * 2
-            out[:, :, y0 * 2:y1 * 2, x0 * 2:x1 * 2] = o[:, :, oy:oy + (y1 - y0) * 2, ox:ox + (x1 - x0) * 2]
+            ey, ex = min(y1, h0) * 2, min(x1, w0) * 2
+            patch = o[0, :, oy:oy + ey - y0 * 2, ox:ox + ex - x0 * 2].float()
+            pixels = patch.clamp_(0, 1).mul_(255).round_().to(torch.uint8)
+            out[y0 * 2:ey, x0 * 2:ex] = pixels.permute(1, 2, 0).contiguous().cpu().numpy()
+            del t, o, patch, pixels
             if progress_cb:
                 progress_cb(n + 1, len(tiles))
-    out = out[:, :, :h0 * 2, :w0 * 2].clamp_(0, 1)
-    res = (out[0].permute(1, 2, 0).numpy() * 255.0).round().astype("uint8")
-    return Image.fromarray(res)
+    return Image.fromarray(out)
 
 
 DETECTOR_PIP = ["opencv-python-headless==4.14.0.94"]
@@ -4709,12 +5115,14 @@ def install_detector(paths, log_cb, msg, progress_cb=None, abort_event=None):
     finally:
         clean_dir(paths.tmp)
     importlib.invalidate_caches()
-    _DETECTOR.update(obj=None, dir=None)
+    with _DETECTOR_LOCK:
+        _DETECTOR.update(obj=None, dir=None)
     return True
 
 
 def remove_detector(paths):
-    _DETECTOR.update(obj=None, dir=None)
+    with _DETECTOR_LOCK:
+        _DETECTOR.update(obj=None, dir=None)
     delete_path(detector_dir(paths.models))
 
 
@@ -4756,28 +5164,43 @@ class FaceHandDetector:
         cas = cv2.CascadeClassifier(f["anime"]) if hasattr(cv2, "CascadeClassifier") else None
         self.anime = None if (cas is None or cas.empty()) else cas
         self.anchors = _palm_anchors()
+        self.face_lock = threading.Lock()
+        self.hand_lock = threading.Lock()
 
     def faces(self, rgb, score=0.5):
         cv2 = self.cv2
         h, w = rgb.shape[:2]
-        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-        s = min(1.0, 1600.0 / max(h, w))
-        img = bgr if s >= 1.0 else cv2.resize(bgr, (max(1, int(w * s)), max(1, int(h * s))),
-                                               interpolation=cv2.INTER_AREA)
-        self.yunet.setScoreThreshold(float(score))
-        self.yunet.setInputSize((img.shape[1], img.shape[0]))
-        _ok, res = self.yunet.detect(img)
         dets = []
-        if res is not None:
-            for r in res:
-                x, y, bw, bh = [float(v) / s for v in r[:4]]
-                dets.append((x, y, bw, bh, float(r[-1]), "face"))
+        target = min(1600, max(640, max(h, w)))
+        for side in (target, 960 if target < 960 else 640):
+            s = side / max(h, w)
+            iw, ih = max(1, round(w * s)), max(1, round(h * s))
+            small = rgb if (iw, ih) == (w, h) else cv2.resize(
+                rgb, (iw, ih), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_LINEAR)
+            img = cv2.cvtColor(small, cv2.COLOR_RGB2BGR)
+            sx, sy = w / iw, h / ih
+            if side == target and self.anime is not None:
+                gray = cv2.equalizeHist(cv2.cvtColor(small, cv2.COLOR_RGB2GRAY))
+            if iw % 32 or ih % 32:
+                img = cv2.copyMakeBorder(img, 0, -ih % 32, 0, -iw % 32, cv2.BORDER_REPLICATE)
+            with self.face_lock:
+                self.yunet.setScoreThreshold(float(score))
+                self.yunet.setInputSize((img.shape[1], img.shape[0]))
+                _ok, res = self.yunet.detect(img)
+            if res is not None:
+                for r in res:
+                    x, y, bw, bh = map(float, r[:4])
+                    if bw > 0 and bh > 0 and 0 <= x + bw / 2 < iw and 0 <= y + bh / 2 < ih:
+                        dets.append((x * sx, y * sy, bw * sx, bh * sy, float(r[-1]), "face"))
+            if dets:
+                break
         if self.anime is not None:
-            gray = cv2.equalizeHist(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY))
-            mn = max(24, int(min(h, w) * 0.05))
-            found = self.anime.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(mn, mn))
-            for (x, y, bw, bh) in (found if len(found) else []):
-                dets.append((float(x), float(y), float(bw), float(bh), 0.45, "face"))
+            gh, gw = gray.shape
+            mn = max(24, int(min(gh, gw) * 0.05))
+            with self.face_lock:
+                found = self.anime.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(mn, mn))
+            for x, y, bw, bh in found:
+                dets.append((float(x) * w / gw, float(y) * h / gh, float(bw) * w / gw, float(bh) * h / gh, 0.45, "face"))
         return _suppress(dets, 0.4)
 
     def _palm_pass(self, rgb, score):
@@ -4788,18 +5211,22 @@ class FaceHandDetector:
         img = cv2.resize(rgb, (nw, nh), interpolation=cv2.INTER_AREA)
         left, top = (192 - nw) // 2, (192 - nh) // 2
         img = cv2.copyMakeBorder(img, top, 192 - nh - top, left, 192 - nw - left, cv2.BORDER_CONSTANT, value=(0, 0, 0))
-        self.palm.setInput((img.astype(np.float32) / 255.0)[np.newaxis])
-        outs = self.palm.forward(self.palm.getUnconnectedOutLayersNames())
+        blob = (img.astype(np.float32) / 255.0)[np.newaxis]
+        with self.hand_lock:
+            self.palm.setInput(blob)
+            outs = self.palm.forward(self.palm.getUnconnectedOutLayersNames())
         reg = next(o for o in outs if o.shape[-1] == 18)[0]
         raw = next(o for o in outs if o.shape[-1] == 1)[0, :, 0].astype(np.float64)
         sc = 1.0 / (1.0 + np.exp(-np.clip(raw, -60, 60)))
-        scale = max(th, tw)
-        bias = np.array([left / ratio, top / ratio], dtype=np.float32)
+        scale = np.array([tw / nw, th / nh], dtype=np.float32) * 192
+        bias = np.array([left, top], dtype=np.float32) * (scale / 192)
         dets = []
         for i in np.where(sc >= score)[0]:
             d = reg[i]
             c = (d[0:2] / 192.0 + self.anchors[i]) * scale - bias
             wh = d[2:4] / 192.0 * scale
+            if not (0 <= c[0] < tw and 0 <= c[1] < th and wh.min() > 0 and np.isfinite(d).all()):
+                continue
             kps = (d[4:18].reshape(7, 2) / 192.0 + self.anchors[i]) * scale - bias
             dets.append((float(c[0] - wh[0] / 2), float(c[1] - wh[1] / 2), float(wh[0]), float(wh[1]),
                          float(sc[i]), kps))
@@ -4830,13 +5257,15 @@ class FaceHandDetector:
 
 
 _DETECTOR = {"obj": None, "dir": None}
+_DETECTOR_LOCK = threading.Lock()
 
 
 def get_detector(models_root):
     d = detector_dir(models_root)
-    if _DETECTOR["obj"] is None or _DETECTOR["dir"] != d:
-        _DETECTOR.update(obj=FaceHandDetector(d), dir=d)
-    return _DETECTOR["obj"]
+    with _DETECTOR_LOCK:
+        if _DETECTOR["obj"] is None or _DETECTOR["dir"] != d:
+            _DETECTOR.update(obj=FaceHandDetector(d), dir=d)
+        return _DETECTOR["obj"]
 
 
 REFINE_KINDS = {
@@ -4884,6 +5313,13 @@ def find_regions(models_root, img, kind, score=None, min_px=0):
         if x1 - x0 < max(8, min_px) or y1 - y0 < max(8, min_px):
             continue
         out.append({"box": (int(x0), int(y0), int(round(x1 - x0)), int(round(y1 - y0))), "score": float(d[4])})
+    if kind=="hand" and len(out)>=3:
+        central=[r for r in out if .18*H<r["box"][1]+r["box"][3]/2<.8*H and r["score"]>=max(.52,thr)]
+        if len(central)>=2:
+            for r in out:
+                x,y,w,h=r["box"]
+                if y+h>=.96*H and y>.78*H and .22*W<x+w/2<.78*W:
+                    r["false_positive_risk"]=True
     return label_regions(out, kind)
 
 
@@ -4926,7 +5362,7 @@ def merge_near_regions(regions, kind, gap=0.35):
 def square_crop(box, pad, W, H):
     x, y, w, h = box
     side = int(round(max(w, h) * (1.0 + 2.0 * pad)))
-    side = max(16, min(side, W, H))
+    side = min(max(16, side), W, H)
     cx, cy = x + w / 2.0, y + h / 2.0
     x0 = int(round(min(max(0.0, cx - side / 2.0), W - side)))
     y0 = int(round(min(max(0.0, cy - side / 2.0), H - side)))
@@ -4942,7 +5378,11 @@ def refine_mask(size, box_in_crop, kind):
     x0, y0 = max(0.0, bx - gx), max(0.0, by - gy)
     x1, y1 = min(float(w), bx + bw + gx), min(float(h), by + bh + gy)
     m = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(m).ellipse((x0, y0, x1, y1), fill=255)
+    draw = ImageDraw.Draw(m)
+    if kind == "hand":
+        draw.rounded_rectangle((x0, y0, x1, y1), radius=int(min(x1 - x0, y1 - y0) * 0.22), fill=255)
+    else:
+        draw.ellipse((x0, y0, x1, y1), fill=255)
     feather = max(3.0, 0.12 * max(x1 - x0, y1 - y0))
     return m.filter(ImageFilter.GaussianBlur(feather))
 
@@ -4973,8 +5413,10 @@ def refine_region(engine, model, img, box, kind, extra="", denoise=None, seed=No
     res = engine.refine(model, work, refine_prompt(kind, extra), neg, st, steps, cfg, sd, step_cb, abort_event)
     res = res.convert("RGB").resize((cw, ch), Image.LANCZOS)
     mask = refine_mask((cw, ch), (box[0] - cx, box[1] - cy, box[2], box[3]), kind)
-    out = img.convert("RGB").copy()
-    out.paste(Image.composite(res, crop, mask), (cx, cy))
+    if abort_event is not None and abort_event.is_set():
+        raise AbortedError("user")
+    out = img.copy() if img.mode == "RGB" else img.convert("RGB")
+    out.paste(res, (cx, cy), mask)
     return out, sd
 
 
@@ -5046,20 +5488,30 @@ def refine_regions(engine, model, img, rows, kind, main_specs, denoise=None, see
     out = img
     seeds = {}
     todo = [r for r in rows if r.get("on")]
+    bound = None
     try:
         for k, r in enumerate(todo):
             if abort_event is not None and abort_event.is_set():
                 raise AbortedError("user")
             if progress_cb:
                 progress_cb(k, len(todo), r["id"])
-            engine.set_loras(region_lora_specs(main_specs, kind, r.get("lora")), keep_loaded=True)
+            wanted = region_lora_specs(main_specs, kind, r.get("lora"))
+            if wanted != bound:
+                bound = None
+                _, errors = engine.set_loras(wanted, keep_loaded=True)
+                if errors:
+                    raise RuntimeError(f"{r['id']} · LoRA · {errors[0][1]}")
+                bound = wanted
             sd = None if seed is None else (int(seed) + k) % (2 ** 31 - 1)
             out, seeds[r["id"]] = refine_region(engine, model, out, r["box"], kind, r.get("prompt") or "", denoise,
                                                 sd, step_cb, abort_event)
-            free_gpu_memory()
+            if k + 1 < len(todo) and getattr(engine, "ram_tight", False):
+                free_gpu_memory()
     finally:
         try:
-            engine.set_loras([tuple(sp[:3]) for sp in main_specs], keep_loaded=True)
+            original = [tuple(sp[:3]) for sp in main_specs]
+            if bound != original:
+                engine.set_loras(original, keep_loaded=True)
         except Exception:
             pass
         free_gpu_memory()
@@ -6778,6 +7230,22 @@ def load_custom_pipeline(model, kwargs):
     return cls.from_single_file(model["file"], config=cfg, local_files_only=True, **kwargs)
 
 
+def preview_hints(meta, info):
+    fields=("ss_output_name","modelspec.title","modelspec.tags","modelspec.description","ss_training_comment","trigger_words")
+    values=[str(meta.get(k) or "")[:260] for k in fields]
+    values.extend(str(info.get(k) or "")[:320] for k in ("preview_tags","sample_prompt","description","gender","tags"))
+    values.insert(0,_top_tags(meta,20))
+    return ", ".join(v for v in values if v)
+
+
+def preview_terms(text,kind):
+    vocab={"place":PLACE_WORDS,"anatomy":ANATOMY_WORDS,"style":STYLE_WORDS,
+           "face":["curly hair","long hair","short hair","freckles","glasses","beard","smiling"],
+           "subject":["car","cat","dog","bird","horse","robot","vehicle","building","flower","tree"]}.get(kind,[])
+    terms=_doc_freq_terms([text.replace("_"," ")],vocab)
+    return ", ".join(w for _,w in terms[:6])
+
+
 def scan_loras(paths):
     out = []
     for origin, d in (("own", own_lora_dir(paths)), ("external", addons_dir(paths))):
@@ -6825,7 +7293,7 @@ def scan_loras(paths):
                     out.append({"id": f"{origin}:" + os.path.relpath(p, d).replace("\\", "/"), "kind": "lora",
                                 "origin": origin, "name": info.get("name") or os.path.splitext(fn)[0], "path": p,
                                 "base": base, "size_mb": os.path.getsize(p) / MB, "trigger": info.get("trigger", ""),
-                                "tag": info.get("tag") or _top_tags(meta), "type": typ, "learn": learn,
+                                "tag": info.get("tag") or _top_tags(meta), "type": typ, "learn": learn, "preview_hints": preview_hints(meta,info),
                                 "created": info.get("created", ""), "sample": info.get("sample", "")})
     return out
 
@@ -7764,16 +8232,24 @@ class LoraTrainer:
             left, top = (nw - self.res) // 2, (nh - self.res) // 2
         return nw, nh, left, top
 
-    def _prep(self, img, view="c"):
+    def _resize_source(self, img):
+        from PIL import Image
+        nw, nh, _, _ = self._geometry(img.width, img.height, "c")
+        return img.convert("RGB").resize((nw, nh), Image.BICUBIC)
+
+    def _prep(self, img, view="c", resized=False):
         import numpy as np
         from PIL import Image
         torch = self.torch
-        img = img.convert("RGB")
-        nw, nh, left, top = self._geometry(img.width, img.height, view)
-        img = img.resize((nw, nh), Image.BICUBIC).crop((left, top, left + self.res, top + self.res))
+        if not resized:
+            img = self._resize_source(img)
+        _, _, left, top = self._geometry(img.width, img.height, view)
+        img = img.crop((left, top, left + self.res, top + self.res))
         if view == "f":
             img = img.transpose(Image.FLIP_LEFT_RIGHT)
-        arr = np.asarray(img).astype("float32") / 127.5 - 1.0
+        arr = np.array(img, dtype=np.float32)
+        arr /= 127.5
+        arr -= 1.0
         return torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0)
 
     def _people_tensors(self, img, view, people):
@@ -7802,6 +8278,7 @@ class LoraTrainer:
         from PIL import Image
         torch = self.torch
         out, weights = [], []
+        cached_path = cached_image = None
         self.vae.to(self.device)
         try:
             with torch.no_grad():
@@ -7816,13 +8293,20 @@ class LoraTrainer:
                             im, view = im
                     wt = None
                     try:
-                        if isinstance(im, str):
-                            with Image.open(im) as f:
-                                if people is None:
+                        if not isinstance(im, str) or im != cached_path or people is not None:
+                            cached_path = cached_image = None
+                        if isinstance(im, str) and people is None:
+                            if cached_image is None:
+                                with Image.open(im) as f:
                                     f.draft("RGB", (self.res * 2, self.res * 2))
-                                    x = self._prep(f, view)
-                                else:
-                                    x, wt = self._people_tensors(f.convert("RGB"), view, people)
+                                    cached_image = self._resize_source(f)
+                                cached_path = im
+                            x = self._prep(cached_image, view, resized=True)
+                            if cached_image.width * cached_image.height > 4194304:
+                                cached_path = cached_image = None
+                        elif isinstance(im, str):
+                            with Image.open(im) as f:
+                                x, wt = self._people_tensors(f.convert("RGB"), view, people)
                         elif people is not None:
                             x, wt = self._people_tensors(im.convert("RGB"), view, people)
                         else:
@@ -9193,7 +9677,8 @@ def report_lora_health(trainer, log, msg):
 
 def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sample_each=True, log_cb=None, msg=None,
                        progress_cb=None, abort_event=None, on_sample=None, model_key="sd15", resolution=None,
-                       max_images=None, clock=time.time, sample_steps=20, learn=None, hide_faces=False, reserve_gb=None):
+                       max_images=None, clock=time.time, sample_steps=20, learn=None, hide_faces=False, reserve_gb=None,
+                       lightning_base=None, clock_cb=None):
     log = log_cb or (lambda s: None)
     msg = msg or (lambda k, **kw: k)
     model = IMAGE_MODEL_BY_KEY[model_key]
@@ -9209,6 +9694,10 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
     base_name = safe_folder_name(tag, learn) + ("" if model_key == "sd15" else "_" + TRAIN_SUFFIX[model_key])
     lora_dir = own_lora_dir(paths)
     os.makedirs(lora_dir, exist_ok=True)
+    if lightning_base is not None:
+        if model_key != "sd15":
+            raise ValueError(model_key)
+        base_name += "_lightning_sd15"
     lbase = train_lora_base(model_key)
     out, prev = pick_lora_path(lora_dir, base_name, slug, learn, preset["rank"], base=lbase)
     name = os.path.splitext(os.path.basename(out))[0]
@@ -9228,7 +9717,12 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
     log(msg("tr_log_base", base=model["name"]))
     if name != base_name and os.path.exists(os.path.join(lora_dir, base_name + ".safetensors")):
         log(msg("tr_log_keep_old", old=base_name + ".safetensors", new=name + ".safetensors"))
-    trainer = make_trainer(paths, model_key, device, rank=preset["rank"], lr=preset["lr"], resolution=resolution)
+    if lightning_base is not None:
+        base_path, variant = lightning_base
+        trainer = LoraTrainer(base_path, dict(model, variant=variant), device, rank=preset["rank"],
+                              lr=preset["lr"], resolution=resolution)
+    else:
+        trainer = make_trainer(paths, model_key, device, rank=preset["rank"], lr=preset["lr"], resolution=resolution)
     if reserve_gb:
         trainer.reserve = int(float(reserve_gb) * GB)
     trainer.person_weight = 1.0 if learn == "anatomy" else None
@@ -9341,8 +9835,11 @@ def run_style_training(paths, hw, slug, tag, minutes=None, checkpoint_min=15, sa
     info = {"name": tag, "tag": tag, "trigger": trigger, "base": lbase, "type": learn, "learn": learn,
             "dataset": slug, "images": n_img, "views": len(lat_store), "rank": preset["rank"], "res": trainer.res,
             "faces_hidden": hide, "face_only": face_mode,
+            "preview_tags": ", ".join(w for _,w in _doc_freq_terms(texts[:128],list(_CARD_VOCAB.get(learn) or [])+["woman","man"])[:12]),
             "created": prev.get("created") or time.strftime("%Y-%m-%d %H:%M")}
     ck = _TrainClock(minutes, checkpoint_min, abort_event, clock)
+    if clock_cb:
+        clock_cb(ck)
     import random as _r
     losses = []
     log(msg("tr_log_train", trigger=trigger))
@@ -9588,6 +10085,21 @@ textarea:disabled{background:var(--bg);color:#666}
 .pick{display:flex;gap:8px;flex-wrap:wrap}
 .prev{margin-top:8px;max-width:100%;max-height:300px;border-radius:8px;display:none}
 .prev.on{display:block}
+:root{--bg:#191a1c;--card:#252629;--frm:#303236;--btn:#383d40;--or:#10765f;--bl:#87dccb;--gr:#87dccb}
+nav{overflow-x:auto;scrollbar-width:none}
+nav button{flex:1 0 auto;padding:12px 10px}
+.row>select,.row>input{min-width:0}
+.stage{position:relative;line-height:0;margin:10px auto 0}
+#pv_edit.on{margin:0;width:100%;height:auto;max-height:none}
+#brush{position:absolute;inset:0;width:100%;height:100%;opacity:.55;touch-action:none;user-select:none}
+#brushBox{margin-top:10px}
+#brushToggle{width:100%}
+#brushBox button[aria-pressed="true"]{background:var(--or);outline:1px solid var(--bl)}
+#brushSize{accent-color:var(--bl)}
+#brushTools .hint{margin-top:8px}
+#retryJob{margin:12px}
+.grid .it .saveImage{position:absolute;right:6px;bottom:6px;background:#121618dc}
+
 input[type=range]{width:100%}
 .lock{text-align:center;padding:24px 12px}
 .lock p{color:var(--lbl)}
@@ -9646,7 +10158,7 @@ function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
 var store={get:function(k,d){try{var v=localStorage.getItem("ails_"+k);return v===null?d:JSON.parse(v);}catch(e){return d;}},set:function(k,v){try{localStorage.setItem("ails_"+k,JSON.stringify(v));}catch(e){}}};
 function toast(msg,err){var t=$("toast");t.textContent=msg;t.className="on"+(err?" err":"");clearTimeout(toast.h);toast.h=setTimeout(function(){t.className="";},err?6000:2500);}
 function api(path,opt){opt=opt||{};var h={"Authorization":"Bearer "+KEY};if(opt.body)h["Content-Type"]="application/json";
-return fetch(BASE+path,{method:opt.method||"GET",headers:h,body:opt.body}).then(function(r){if(r.ok)return r;return r.text().then(function(t){var m=String(r.status);try{var j=JSON.parse(t);m=j.error||j.detail||m;}catch(e){}var er=new Error(m);er.status=r.status;throw er;});});}
+return fetch(BASE+path,{cache:"no-store",method:opt.method||"GET",headers:h,body:opt.body}).then(function(r){if(r.ok)return r;return r.text().then(function(t){var m=String(r.status);try{var j=JSON.parse(t);m=j.error||j.detail||m;}catch(e){}var er=new Error(m);er.status=r.status;throw er;});});}
 function jget(p){return api(p).then(function(r){return r.json();});}
 function jpost(p,b){return api(p,{method:"POST",body:JSON.stringify(b)}).then(function(r){return r.json();});}
 function opt(sel,items,cur){sel.innerHTML="";items.forEach(function(it){var o=el("option",{value:it[0]},it[1]);if(it[2])o.disabled=true;sel.appendChild(o);});if(cur!=null&&items.some(function(it){return String(it[0])===String(cur)&&!it[2];}))sel.value=cur;}
@@ -9663,7 +10175,7 @@ function proLock(){return card(null,el("div",{cls:"lock"},el("p",{},L("ph_pro_on
 function picker(key,accept,onpick,extra){var inp=el("input",{type:"file",accept:accept,style:"display:none"});var pv=el(accept.indexOf("video")===0?"video":"img",{cls:"prev",id:"pv_"+key,controls:"",playsinline:""});
 inp.addEventListener("change",function(){var f=inp.files&&inp.files[0];if(!f)return;onpick(f,pv);inp.value="";});
 var b=el("div",{cls:"pick"},el("button",{cls:"btn",onclick:function(){inp.click();}},accept.indexOf("video")===0?L("ph_pick_video"):L("ph_pick")),extra||null,inp);return el("div",{},b,pv);}
-function setPick(key,v){PICK[key]=v;var pv=$("pv_"+key);if(pv){if(v&&v.url){pv.src=v.url;pv.className="prev on";}else{pv.removeAttribute("src");pv.className="prev";}}}
+function setPick(key,v){if(key==="edit"&&$("brush"))resetBrush();PICK[key]=v;var pv=$("pv_"+key);if(pv){if(v&&v.url){pv.src=v.url;pv.className="prev on";}else{pv.removeAttribute("src");pv.className="prev";}}}
 function imgPicker(key){return picker(key,"image/*",function(f){toast(L("ph_sending"));prepImage(f).then(function(v){setPick(key,v);}).catch(function(e){toast(L("ph_err",0,{e:e.message||e}),true);});},
 el("button",{cls:"btn",onclick:function(){var r=RESULTS.filter(function(x){return x.kind==="image";})[0];if(!r){toast(L("ph_no_results"));return;}blobToB64(r.blob).then(function(b){setPick(key,{b64:b,url:r.url,blob:r.blob});});}},L("ph_last")));}
 function saveForm(name,ids){var o={};ids.forEach(function(i){var e=$(i);if(!e)return;o[i]=e.type==="checkbox"?e.checked:e.value;});store.set("f_"+name,o);}
@@ -9709,11 +10221,76 @@ function genBody(){var m=model(),sel=store.get("loras",{});var loras=LORAS.filte
 return{phone:true,prompt:$("g_text").value.trim(),negative:m.neg?$("g_neg").value.trim():"",model:m.key,aspect:$("g_aspect").value,orient:$("g_orient").value,res:$("g_res").value,quality:$("g_quality").value,count:+$("g_count").value,use_llm:$("g_llm").checked,detailer:$("g_det").checked,creativity:+$("g_creat").value,seed:-1,loras:loras};}
 function doGen(){var b=genBody();if(!b.prompt){toast(L("ph_need_text"));return;}saveForm("gen",GEN_IDS);runJob(function(){return jpost("/api/jobs",b);},"gen");}
 var ED_IDS=["e_text","e_engine","e_strength","e_count","e_llm","e_region","e_skin"];
+var strokes=[],activeStroke=null,painting=false,erasing=false;
+function local(tr,en,de,ko){return ({tr:tr,de:de,ko:ko})[INFO.lang]||en;}
+function strokeLine(c,s,a,b){
+ var g=c.getContext("2d");
+ g.globalCompositeOperation=s.erase?"destination-out":"source-over";
+ g.strokeStyle="#ff354a";g.lineWidth=s.width;g.lineCap="round";
+ g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x+0.001,b.y);g.stroke();
+}
+function redraw(){
+ var c=$("brush"),g=c.getContext("2d");
+ g.clearRect(0,0,c.width,c.height);
+ strokes.forEach(function(s){s.points.forEach(function(p,i){strokeLine(c,s,s.points[i-1]||p,p);});});
+}
+function togglePaint(enabled){
+ painting=enabled;activeStroke=null;
+ $("brush").style.pointerEvents=enabled?"auto":"none";
+ $("brushToggle").setAttribute("aria-pressed",String(enabled));
+ $("brushTools").hidden=!enabled;
+}
+function resetBrush(){
+ strokes=[];erasing=false;togglePaint(false);
+ $("erase").setAttribute("aria-pressed","false");
+ var c=$("brush");c.width=c.height=1;
+ $("brushBox").hidden=true;
+}
+function brushUI(){
+ var pv=$("pv_edit"),c=el("canvas",{id:"brush"}),stage=el("div",{cls:"stage"});
+ pv.parentNode.appendChild(stage);stage.appendChild(pv);stage.appendChild(c);
+ var size=el("input",{id:"brushSize",type:"range",min:1,max:30,value:6});
+ var box=el("div",{id:"brushBox"},el("button",{id:"brushToggle",cls:"btn",onclick:function(){togglePaint(!painting);}},L("ed_brush")),
+ el("div",{id:"brushTools"},row(L("ed_brush_size"),size),el("div",{cls:"btns"},
+ el("button",{id:"erase",cls:"btn",onclick:function(){erasing=!erasing;this.setAttribute("aria-pressed",String(erasing));}},local("Silgi","Eraser","Radierer","지우개")),
+ el("button",{id:"undo",cls:"btn",onclick:function(){activeStroke=null;strokes.pop();redraw();}},local("Geri al","Undo","Zurück","실행 취소")),
+ el("button",{id:"clearMask",cls:"btn",onclick:function(){activeStroke=null;strokes=[];redraw();}},L("ed_clear"))),
+ el("div",{cls:"hint"},L("ed_brush_hint"))));
+ stage.parentNode.appendChild(box);resetBrush();
+ pv.onload=function(){
+  if(!PICK.edit||pv.src!==PICK.edit.url)return;
+  var scale=Math.min(1,2048/Math.max(pv.naturalWidth,pv.naturalHeight));
+  c.width=Math.max(1,Math.round(pv.naturalWidth*scale));c.height=Math.max(1,Math.round(pv.naturalHeight*scale));
+  box.hidden=false;
+ };
+ function point(e){var r=c.getBoundingClientRect();return {x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height};}
+ c.onpointerdown=function(e){
+  if(!painting||activeStroke||e.button!==0)return;
+  e.preventDefault();if(c.hasPointerCapture||c.setPointerCapture){try{c.setPointerCapture(e.pointerId);}catch(_){}}
+  var p=point(e);
+  activeStroke={id:e.pointerId,width:Math.min(c.width,c.height)*Number(size.value)/100,erase:erasing,points:[p]};
+  strokes.push(activeStroke);strokeLine(c,activeStroke,p,p);
+ };
+ c.onpointermove=function(e){
+  var s=activeStroke;if(!s||e.pointerId!==s.id)return;
+  var p=point(e);strokeLine(c,s,s.points[s.points.length-1],p);s.points.push(p);
+ };
+ c.onpointerup=c.onpointercancel=c.onlostpointercapture=function(e){if(activeStroke&&activeStroke.id===e.pointerId)activeStroke=null;};
+}
+function maskData(){
+ var c=$("brush");
+ if(!strokes.length)return "";
+ var data=c.getContext("2d").getImageData(0,0,c.width,c.height).data;
+ for(var i=3;i<data.length;i+=4)if(data[i]>96)return c.toDataURL("image/png").split(",")[1];
+ return "";
+}
+
+
 function buildEdit(sec){var f=INFO.features||{};if(!f.edit){sec.appendChild(proLock());return;}
 var E=INFO.edit||{};var eng=el("select",{id:"e_engine"});opt(eng,(E.engines||[]).map(function(x){return[x.key,x.name+(x.installed?"":" — "+L("ph_not_installed")),!x.installed];}),E.default);
 var st=el("select",{id:"e_strength"});opt(st,[["low",L("ed_str_low")],["mid",L("ed_str_mid")],["high",L("ed_str_high")]],"mid");
 var cnt=el("select",{id:"e_count"});opt(cnt,[1,2,3,4].map(function(n){return[n,String(n)];}),1);
-sec.appendChild(card(L("ed_sec_image"),imgPicker("edit")));
+sec.appendChild(card(L("ed_sec_image"),imgPicker("edit")));brushUI();
 sec.appendChild(card(L("ed_sec_prompt"),el("textarea",{id:"e_text",placeholder:L("ed_examples")}),chk("e_llm",L("ed_use_llm"),INFO.llm&&INFO.llm.ok),chk("e_region",L("ed_auto_region"),true),chk("e_skin",L("ed_keep_skin"),true)));
 sec.appendChild(card(null,row(L("ed_engine"),eng),row(L("ed_strength"),st),row(L("ed_count"),cnt)));
 sec.appendChild(el("button",{cls:"big",onclick:doEdit},L("ed_btn_edit")));
@@ -9729,13 +10306,16 @@ var b={_kind:"expand",_input_png:p.b64,text:$("e_text").value.trim(),engine:eng,
 runJob(function(){return jpost("/api/op",b);},"expand");}
 function doEdit(){var p=PICK.edit;if(!p){toast(L("ph_need_image"));return;}var t=$("e_text").value.trim();if(!t){toast(L("ph_need_text"));return;}if(!$("e_engine").value){toast(L("ph_none_installed"),true);return;}saveForm("edit",ED_IDS);
 var b={_kind:"edit",_input_png:p.b64,text:t,engine:$("e_engine").value,strength:$("e_strength").value,count:+$("e_count").value,use_llm:$("e_llm").checked,auto_region:$("e_region").checked,keep_skin:$("e_skin").checked};
+var mask=maskData();
+if(mask){b.mask_png=mask;b.auto_region=false;}
+else if(painting){toast(L("ed_brush_hint"),true);return;}
 runJob(function(){return jpost("/api/op",b);},"edit");}
 var VD_IDS=["v_text","v_model","v_sec","v_quality","v_res","v_motion","v_llm","v_mem","v_up"];
 function buildVideo(sec){var f=INFO.features||{};if(!f.video){sec.appendChild(proLock());return;}
 var V=INFO.video||{};var md=el("select",{id:"v_model"});opt(md,(V.models||[]).map(function(x){return[x.key,x.name+(x.installed?"":" — "+L("ph_not_installed")),!x.installed];}),V.default);
 var sc=el("select",{id:"v_sec"});opt(sc,(V.seconds||[3,5,8]).map(function(n){return[n,String(n)];}),5);
-var q=el("select",{id:"v_quality"});opt(q,[["fast",L("vd_q_fast")],["balanced",L("vd_q_balanced")],["detailed",L("vd_q_detailed")]],"balanced");
-var r=el("select",{id:"v_res"});opt(r,[["low",L("vd_res_low")],["normal",L("vd_res_normal")]],"normal");
+var q=el("select",{id:"v_quality"});opt(q,[["draft",L("vd_q_draft")],["fast",L("vd_q_fast")],["balanced",L("vd_q_balanced")],["detailed",L("vd_q_detailed")]],"balanced");
+var r=el("select",{id:"v_res"});opt(r,[["mini",L("vd_res_mini")],["low",L("vd_res_low")],["normal",L("vd_res_normal")]],"normal");
 var mo=el("select",{id:"v_motion"});opt(mo,[["low",L("vd_mo_low","Calm")],["mid",L("vd_mo_mid","Normal")],["high",L("vd_mo_high","Lively")]],"mid");
 var up=el("select",{id:"v_up"});opt(up,[["off",L("vd_up_off")]].concat(V.upscale?[["2","2×"],["4","4×"]]:[]),"off");
 sec.appendChild(card(L("vd_sec_image"),imgPicker("video")));
@@ -9823,7 +10403,7 @@ if(st.has_sample&&st.sample_steps!==TR.ss){var want=st.sample_steps;api("/api/tr
 function addResult(r){RESULTS.unshift(r);renderRes();}
 function renderRes(){var sec=$("s_res");sec.innerHTML="";if(!RESULTS.length){sec.appendChild(el("div",{cls:"empty"},L("ph_no_results")));return;}
 var g=el("div",{cls:"grid"});RESULTS.forEach(function(r){var m=r.kind==="video"?el("video",{src:r.url,muted:"",playsinline:"",preload:"metadata"}):el("img",{src:r.url,loading:"lazy"});
-g.appendChild(el("div",{cls:"it",onclick:function(){view(r);}},m,r.kind==="video"?el("span",{},"🎬"):null));});sec.appendChild(g);}
+g.appendChild(el("div",{cls:"it",onclick:function(){view(r); }},m,r.kind==="video"?el("span",{},"🎬"):null,el("button",{cls:"btn saveImage",onclick:function(e){e.stopPropagation();save(r);}},L("ph_save"))));});sec.appendChild(g);}
 function view(r){var v=$("viewer"),m=v.querySelector(".m"),a=v.querySelector(".a");m.innerHTML="";a.innerHTML="";
 m.appendChild(r.kind==="video"?el("video",{src:r.url,controls:"",autoplay:"",playsinline:""}):el("img",{src:r.url}));
 a.appendChild(el("button",{cls:"btn",onclick:function(){save(r);}},L("ph_save")));
@@ -9840,20 +10420,62 @@ function share(r){try{var f=new File([r.blob],r.name,{type:r.blob.type});if(navi
 function jobUI(on,pct,text,log){var j=$("job");j.className=on?"on":"";if(!on)return;var bar=j.querySelector(".bar");if(pct==null){bar.className="bar ind";}else{bar.className="bar";bar.querySelector("i").style.width=Math.max(0,Math.min(100,pct))+"%";}
 j.querySelector(".t span").textContent=text||"";if(log!=null)j.querySelector(".log").textContent=log;}
 function setBusy(b){[].forEach.call(document.querySelectorAll(".big"),function(x){x.disabled=b;});}
-function runJob(submit,kind){if(JOB){toast(L("ph_busy"));return;}setBusy(true);jobUI(true,null,L("ph_sending"),"");
+function runJob(submit,kind){if(JOB){toast(L("ph_busy"));return;}$("retryJob").hidden=true;setBusy(true);jobUI(true,null,L("ph_sending"),"");
 submit().then(function(r){JOB={id:r.id,kind:kind,since:0,logs:0,files:0,t0:Date.now()};store.set("job",{id:r.id,kind:kind});poll();}).catch(function(e){setBusy(false);jobUI(false);toast(L("ph_err",0,{e:e.message}),true);});}
 function finishJob(msg,err){JOB=null;store.set("job",null);setBusy(false);jobUI(false);if(msg)toast(msg,err);}
-function poll(){if(!JOB)return;var J=JOB,fails=0;
-(function step(){if(JOB!==J)return;jget("/api/jobs/"+J.id+"?since="+J.since+"&logs="+J.logs+"&files="+J.files).then(function(st){fails=0;
-(st.images||[]).forEach(function(im){var b=b64ToBlob(im.png,"image/png");addResult({kind:"image",blob:b,url:URL.createObjectURL(b),name:"ails_"+J.id+"_"+im.index+".png"});J.since=Math.max(J.since,im.index+1);});
-var lg=null;(st.logs||[]).forEach(function(l){lg=l.line;J.logs=Math.max(J.logs,l.index+1);});
-var files=st.files||[];var chain=Promise.resolve();files.forEach(function(f){J.files=Math.max(J.files,f.index+1);chain=chain.then(function(){jobUI(true,null,L("ph_downloading"));return api("/api/job/file?id="+J.id+"&i="+f.index).then(function(r){return r.blob();}).then(function(b){var t=f.kind==="video"?"video/mp4":(b.type||"application/octet-stream");var bb=b.type?b:new Blob([b],{type:t});addResult({kind:f.kind==="video"?"video":"image",blob:bb,url:URL.createObjectURL(bb),name:f.name});});});});
-var txt=st.text==="busy"?L("ph_busy"):(st.state==="queued"?L("ph_queued"):(st.text||""));
-jobUI(true,st.state==="queued"||st.text==="busy"?null:st.progress,txt,lg);
-chain.then(function(){if(st.state==="done"){finishJob(L("ph_done"));show("res");}else if(st.state==="error"){finishJob(L("ph_err",0,{e:st.error||"?"}),true);}else if(st.state==="stopped"){finishJob(L("ph_stopped"));}else setTimeout(step,1000);}).catch(function(e){finishJob(L("ph_err",0,{e:e.message}),true);});
-}).catch(function(e){if(e.status===404){finishJob(L("ph_err",0,{e:"job not found"}),true);return;}fails++;jobUI(true,null,L("ph_conn_lost"),"");setTimeout(step,Math.min(10000,1000*fails));});})();}
+function poll(){
+ var J=JOB,fails=0;
+ async function step(){
+  if(!J||JOB!==J)return;
+  try{
+   var st=await jget("/api/jobs/"+J.id+"?binary=1&since="+J.since+"&logs="+J.logs+"&files="+J.files);
+   var lg=null;
+   (st.logs||[]).forEach(function(l){lg=l.line;J.logs=Math.max(J.logs,l.index+1);});
+   var txt=st.text==="busy"?L("ph_busy"):(st.state==="queued"?L("ph_queued"):(st.text||""));
+   jobUI(true,st.state==="queued"||st.text==="busy"?null:st.progress,txt,lg);
+   for(var im of st.images||[]){
+    if(im.index<J.since)continue;
+    jobUI(true,null,local("Görsel alınıyor…","Receiving image…","Bild wird geladen…","이미지 수신 중…"));
+    var blob=im.png?b64ToBlob(im.png,"image/png"):await (await api("/api/job/image?id="+J.id+"&i="+im.index)).blob();
+    if(!blob.size)throw new Error("Empty image");
+    var url=URL.createObjectURL(blob);
+    try{await loadImg(url);}catch(e){URL.revokeObjectURL(url);throw new Error("Invalid image");}
+    addResult({kind:"image",blob:blob,url:url,name:"ails_"+J.id+"_"+im.index+".png"});
+    J.since=im.index+1;
+   }
+   for(var f of st.files||[]){
+    if(f.index<J.files)continue;
+    jobUI(true,null,L("ph_downloading"));
+    var file=await (await api("/api/job/file?id="+J.id+"&i="+f.index)).blob();
+    if(!file.size||(f.bytes&&file.size!==f.bytes))throw new Error("Incomplete file");
+    if(!file.type||file.type==="application/octet-stream")file=file.slice(0,file.size,f.kind==="video"?"video/mp4":"image/png");
+    addResult({kind:f.kind==="video"?"video":"image",blob:file,url:URL.createObjectURL(file),name:f.name});
+    J.files=f.index+1;
+   }
+   if(st.state==="done"){
+    if(!J.since&&!J.files)throw new Error(local("Sonuç alınamadı","No output received","Kein Ergebnis","결과 없음"));
+    finishJob(L("ph_done"));show("res");window.scrollTo(0,0);return;
+   }
+   if(st.state==="error"||st.state==="stopped"){
+    finishJob(st.state==="error"?L("ph_err",0,{e:st.error||"?"}):L("ph_stopped"),st.state==="error");
+    if(J.since||J.files)show("res");return;
+   }
+   fails=0;setTimeout(step,1000);
+  }catch(e){
+   if(e.status===404||e.status===401||++fails>=5){
+    finishJob(L("ph_err",0,{e:e.message}),true);
+    if(e.status!==404&&e.status!==401){store.set("job",{id:J.id,kind:J.kind});$("retryJob").hidden=false;}
+    return;
+   }
+   jobUI(true,null,L("ph_conn_lost"),"");setTimeout(step,Math.min(10000,1000*fails));
+  }
+ }
+ step();
+}
+
+
 function stopJob(){if(!JOB)return;api("/api/jobs/"+JOB.id,{method:"DELETE"}).catch(function(){});}
-function show(tab){[].forEach.call(document.querySelectorAll("nav button"),function(b){b.className=b.getAttribute("data-t")===tab?"on":"";});[].forEach.call(document.querySelectorAll("section"),function(s){s.className=s.id==="s_"+tab?"on":"";});store.set("tab",tab);}
+function show(tab){[].forEach.call(document.querySelectorAll("nav button"),function(b){b.className=b.getAttribute("data-t")===tab?"on":"";});[].forEach.call(document.querySelectorAll("section"),function(s){s.className=s.id==="s_"+tab?"on":"";});store.set("tab",tab);var active=document.querySelector("nav button.on");if(active)active.parentNode.scrollLeft=active.offsetLeft-(active.parentNode.clientWidth-active.offsetWidth)/2;}
 function ping(){jget("/api/phone?light=1").then(function(i){var d=$("dot");d.className="dot "+(i.busy?"busy":"ok");OFF=0;}).catch(function(e){var d=$("dot");d.className="dot bad";OFF++;if(OFF===1)toast(L("ph_offline"),true);});}
 function build(){var root=$("ails");root.innerHTML="";
 var hd=el("header",{},el("b",{},"AI Local Image Studio"),el("span",{cls:"ver"},"v"+(INFO.version||"")+(INFO.pro?" PRO":"")),el("span",{cls:"sp"}),el("span",{cls:"dot ok",id:"dot"}),
@@ -9863,6 +10485,8 @@ el("div",{cls:"btns",style:"flex-direction:column"},el("button",{cls:"btn",oncli
 var tabs=[["gen",L("ph_tab_gen")],["edit",L("ph_tab_edit")],["video",L("ph_tab_video")],["up",L("ph_tab_up")],["train",L("ph_tab_train")],["res",L("ph_tab_res")]];
 var nav=el("nav",{});tabs.forEach(function(t){nav.appendChild(el("button",{"data-t":t[0],onclick:function(){show(t[0]);}},t[1]));});
 root.appendChild(hd);root.appendChild(menu);root.appendChild(nav);
+var retry=el("button",{id:"retryJob",cls:"btn",onclick:function(){location.reload();}},local("Sonucu yeniden al","Retry result","Erneut abrufen","다시 받기"));
+retry.hidden=true;root.appendChild(retry);
 tabs.forEach(function(t){root.appendChild(el("section",{id:"s_"+t[0]}));});
 buildGen($("s_gen"));buildEdit($("s_edit"));buildVideo($("s_video"));buildUp($("s_up"));buildTrain($("s_train"));renderRes();
 var job=el("div",{id:"job"},el("div",{cls:"bar"},el("i")),el("div",{cls:"t"},el("span"),el("button",{cls:"btn",onclick:stopJob},L("btn_stop"))),el("div",{cls:"log"}));

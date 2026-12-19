@@ -16,7 +16,8 @@ import importlib
 import importlib.util
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = "2.1.0"
+APP_VERSION = '3.0.0'
+UI_EDITION = "Grafit 2"
 
 
 def _app_dir():
@@ -72,7 +73,7 @@ try:
 except ImportError:
     ails_phone = core
 
-PRO_MODULE_NAMES = ("ails_editor", "ails_video", "ails_upscale")
+PRO_MODULE_NAMES = ()
 PRO_MODULES = []
 PRO_ERRORS = []
 for _pro_name in PRO_MODULE_NAMES:
@@ -86,6 +87,13 @@ for _pro_name in PRO_MODULE_NAMES:
 EDITOR = next((m for m in PRO_MODULES if m.__name__ == "ails_editor"), None)
 VIDEO_MOD = next((m for m in PRO_MODULES if m.__name__ == "ails_video"), None)
 APP_EDITION = " PRO" if PRO_MODULES else ""
+JUDGE = None
+if PRO_MODULES:
+    try:
+        JUDGE = importlib.import_module("ails_judge")
+    except Exception:
+        PRO_ERRORS.append(("ails_judge", traceback.format_exc()))
+JUDGE_LOAD_FAILED = bool(PRO_MODULES) and JUDGE is None
 PRO_PAGE_URL = "https://www.patreon.com/GTEtemcan"
 
 
@@ -120,10 +128,17 @@ LANG_DIR = os.path.join(APP_DIR, "lang")
 LICENSES_DIR = os.path.join(APP_DIR, "LICENSES")
 LICENSE_ACK_VERSION = "1"
 
-BG, FRM, TXT, LBL, BTN = "#121212", "#1e1e1e", "#ffffff", "#cccccc", "#333333"
-BLUE, ORANGE, RED, WARN, GREEN = "#00aaff", "#D83B01", "#b71c1c", "#ffb74d", "#00e676"
-DEV_BG, DEV_BORDER = "#161925", "#2b3248"
-CARD_BG, CANVAS_BG = "#181818", "#0d0d0d"
+GRAPHITE = True
+BG, FRM, TXT, LBL, BTN = "#191A1C", "#252629", "#F3F4F5", "#C6C9CD", "#34363A"
+BLUE, ORANGE, RED, WARN, GREEN = "#87DCCB", "#11765F", "#A83E48", "#EAC17E", "#77DAB2"
+DEV_BG, DEV_BORDER = "#212326", "#3A3D40"
+CARD_BG, CANVAS_BG = "#222326", "#111214"
+
+
+def appearance(root,paths):
+    root.configure(bg=BG)
+
+
 UI_FONT = "Segoe UI" if IS_WIN else "DejaVu Sans"
 
 LANGS = {"English": "en", "Türkçe": "tr", "한국어": "ko", "Deutsch": "de"}
@@ -294,6 +309,18 @@ EN = {
     "ph_tr_empty": "This dataset has no pictures yet.",
     "btn_models": "📦 Model manager — download & delete",
     "kind_vlm": "VLM",
+    "lbl_translator": "Translator:",
+    "tr_off": "Off — the LLM translates",
+    "tr_off_short": "off",
+    "tr_same": "Same as main ({name})",
+    "llm_same": "Same as main ({name})",
+    "log_translated": "🌐 Translated with {name}: {text}",
+    "log_tr_fail": "⚠️ Translation failed, continuing with the original text: {err}",
+    "log_llm_gender": "⚧ The text doesn't say man or woman, so the prompt was kept gender-neutral (person / they).",
+    "kind_translate": "Translator",
+    "desc_tg_4b": "Google's translation model (55 languages). Translates your text to English before the prompt is written — fixes he/she guesses from Turkish, Korean and other languages. Fast.",
+    "desc_tg_12b": "Bigger TranslateGemma — better with long or tricky sentences. Beats Gemma 3 27B at translation.",
+    "desc_tg_27b": "Largest TranslateGemma — best translation quality, needs a big GPU or lots of RAM.",
     "mp_title": "Model manager",
     "mp_hint": "Every downloadable part of the program in one place, sorted by what it does. Select a row and press Download (or double-click); ✔ = installed. LLM and VLM models are downloaded through Ollama.",
     "mp_col_st": "✔",
@@ -661,6 +688,7 @@ EN = {
     "log_scored": "⭐ Score {s}/10 saved — used in judged training.",
     "pro_judge_btn": "⚖ Judge settings  🔒 PRO",
     "pro_judge_q": "The judge — self-learning with your own checks, FLUX.2 / SDXL / Z-Image bases and the dataset check — is part of AI Local Image Studio PRO (one-time purchase, no subscription).\n\nOpen the PRO page?",
+    "pro_judge_missing": "This is a PRO build, but the judge module (ails_judge.py) could not be loaded, so the judge is off. Put ails_judge.py next to the program and rebuild, or check logs/ails.log for the reason.",
     "tr_log_ds_skip": "⏭ {n} image(s) marked “leave out of training” were skipped.",
     "tr_log_oom_reserve": "⚠️ Not enough graphics memory — trying again at {res} px with more graphics memory kept free…",
     "tr_log_lora_nan": "⛔ LoRA check: {bad}/{n} layers contain NaN/Inf — the training diverged; do not use this LoRA, train again (lower learning rate or a cleaner dataset).",
@@ -1097,10 +1125,12 @@ def save_pointer(cfg):
 
 DEFAULT_SETTINGS = {
     "lang": None, "model": "sdxl", "llm": core.DEFAULT_LLM, "llm_host": "local", "known_hosts": [],
+    "translator": "", "llm_area": {}, "tr_area": {},
     "profile": "auto", "use_llm": True, "show_prompt": False,
     "aspect": "auto", "orient": "auto", "res": "auto", "quality": "auto", "quality_by_model": {},
     "creativity": 5, "creativity_auto": True, "seed_random": True, "seed": "12345", "count": "1",
     "output_dir": None, "ollama_offer_done": False,
+    "model_tuning": {},
     "steps_manual": 0, "sampler": "auto", "hires": "auto", "detailer": False, "face_panel_auto": False,
     "auto_neg": True, "save_base": False,
     "loras": [], "pref_auto": True, "pref_weight": 0.6,
@@ -1266,12 +1296,7 @@ def _dark_tk(title, geometry=None):
     root.configure(bg=BG)
     if geometry:
         root.geometry(geometry)
-    try:
-        st = ttk.Style(root)
-        st.theme_use("clam")
-        st.configure("TCombobox", font=(UI_FONT, 9))
-    except Exception:
-        pass
+    set_dark(root, Fonts(root))
     apply_window_icon(root)
     return root
 
@@ -1303,7 +1328,7 @@ class TaskWindow:
         self.pg.pack(fill="x", padx=16)
         self.lbl = tk.Label(self.root, text="", bg=BG, fg=LBL, font=(UI_FONT, 9), anchor="w")
         self.lbl.pack(fill="x", padx=16, pady=(4, 0))
-        self.txt = tk.Text(self.root, height=9, bg="#111111", fg="#00ff00", font=("Consolas" if IS_WIN else "DejaVu Sans Mono", 9),
+        self.txt = tk.Text(self.root, height=9, bg="#161719", fg="#8DE0BE", font=("Consolas" if IS_WIN else "DejaVu Sans Mono", 9),
                            relief="flat", wrap="word")
         self.txt.pack(fill="both", expand=True, padx=16, pady=(6, 14))
         self.q = queue.Queue()
@@ -1413,7 +1438,7 @@ def license_groups():
     for f in core.DETECTOR_FILES:
         add({"face": "YuNet", "hand": "MediaPipe palm", "anime": "lbpcascade_animeface"}.get(f["key"], f["file"]),
             f["license"])
-    for pm in PRO_MODULES:
+    for pm in PRO_MODULES + ([JUDGE] if JUDGE is not None else []):
         for name, lic in getattr(pm, "LICENSES", ()):
             add(name, lic)
     return rail, free
@@ -1438,7 +1463,7 @@ def _fill_license_text(txt, base_font):
     txt.tag_configure("h", font=(base_font[0], base_font[1], "bold"), foreground=WARN, spacing1=4, spacing3=2)
     txt.tag_configure("h2", font=(base_font[0], base_font[1], "bold"), foreground=BLUE, spacing1=4)
     txt.tag_configure("li", lmargin1=10, lmargin2=30, spacing1=1)
-    txt.tag_configure("small", foreground="#999999")
+    txt.tag_configure("small", foreground="#AFB3B8")
     for text, tag in license_text_parts():
         txt.insert("end", text, tag)
 
@@ -1453,7 +1478,7 @@ def license_dialog(cfg):
     box = tk.Frame(root, bg=BG)
     box.pack(fill="both", expand=True, padx=18)
     sb = ttk.Scrollbar(box, orient="vertical")
-    txt = tk.Text(box, bg="#111111", fg=TXT, font=(UI_FONT, 10), wrap="word", relief="flat", yscrollcommand=sb.set,
+    txt = tk.Text(box, bg="#161719", fg=TXT, font=(UI_FONT, 10), wrap="word", relief="flat", yscrollcommand=sb.set,
                   padx=10, pady=8)
     sb.config(command=txt.yview)
     sb.pack(side="right", fill="y")
@@ -1476,7 +1501,7 @@ def license_dialog(cfg):
             state["ok"] = True
             root.destroy()
     b_ok = tk.Button(row, text=t("lic_dlg_accept"), bg=BTN, fg="white", font=(UI_FONT, 12, "bold"), relief="flat",
-                     cursor="hand2", command=accept, state="disabled", disabledforeground="#777777")
+                     cursor="hand2", command=accept, state="disabled", disabledforeground="#969BA2")
     b_ok.pack(side="left", fill="x", expand=True, ipady=6)
     tk.Button(row, text=t("lic_dlg_exit"), bg=BTN, fg=TXT, font=(UI_FONT, 10), relief="flat", cursor="hand2",
               command=root.destroy).pack(side="left", padx=(8, 0), ipady=6, ipadx=14)
@@ -1506,7 +1531,7 @@ def first_run_dialog(cfg):
     root = _dark_tk(t("loc_title"), "700x560")
     root.minsize(640, 520)
     lang_var = tk.StringVar(value=cfg.get("lang") or detect_lang())
-    path_var = tk.StringVar(value=_legacy_suggestion() or core.suggest_root(drives))
+    path_var = tk.StringVar(value=(cfg.get("data_root") if cfg.get("setup_first_run") else None) or _legacy_suggestion() or core.suggest_root(drives))
     drive_var = tk.StringVar(value=core.drive_label(path_var.get()))
     state = {"result": None}
     body = tk.Frame(root, bg=BG)
@@ -1752,11 +1777,12 @@ def launcher_main():
         _box("error", APP_NAME, t("prep_old_python", ver=platform.python_version()))
         return 1
 
-    if not cfg.get("data_root") or not core.is_writable_dir(cfg["data_root"]):
+    if cfg.get("setup_first_run") or not cfg.get("data_root") or not core.is_writable_dir(cfg["data_root"]):
         res = first_run_dialog(cfg)
         if not res:
             return 0
         cfg["data_root"], cfg["lang"] = res
+        cfg.pop("setup_first_run", None)
         T.set(LANGS.get(cfg["lang"], "en"))
         save_pointer(cfg)
 
@@ -1777,7 +1803,11 @@ def launcher_main():
         save_pointer(cfg)
 
     paths = core.DataPaths(cfg["data_root"])
-    paths.ensure_dirs()
+    try:
+        paths.ensure_dirs()
+    except OSError as exc:
+        _box("error", APP_NAME, str(exc))
+        return 1
 
     if cfg.pop("pending_runtime_reset", False):
         save_pointer(cfg)
@@ -1817,6 +1847,200 @@ def launcher_main():
     return subprocess.call([py, os.path.abspath(__file__), "--ails-child"], env=env, cwd=APP_DIR)
 
 
+def work_area(widget):
+    if IS_WIN:
+        try:
+            import ctypes
+            import ctypes.wintypes
+            hwnd = 0
+            try:
+                hwnd = int(widget.winfo_toplevel().wm_frame(), 16)
+            except Exception:
+                hwnd = 0
+            if hwnd:
+                class MONITORINFO(ctypes.Structure):
+                    _fields_ = [("cbSize", ctypes.wintypes.DWORD), ("rcMonitor", ctypes.wintypes.RECT),
+                                ("rcWork", ctypes.wintypes.RECT), ("dwFlags", ctypes.wintypes.DWORD)]
+                mon = ctypes.windll.user32.MonitorFromWindow(ctypes.wintypes.HWND(hwnd), 2)
+                mi = MONITORINFO()
+                mi.cbSize = ctypes.sizeof(MONITORINFO)
+                if mon and ctypes.windll.user32.GetMonitorInfoW(mon, ctypes.byref(mi)):
+                    w = mi.rcWork
+                    return w.left, w.top, w.right - w.left, w.bottom - w.top
+        except Exception:
+            pass
+        try:
+            import ctypes
+            import ctypes.wintypes
+            rc = ctypes.wintypes.RECT()
+            if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rc), 0):
+                return rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top
+        except Exception:
+            pass
+    sw, sh = widget.winfo_screenwidth(), widget.winfo_screenheight()
+    return 0, 0, sw, max(400, sh - (0 if IS_WIN else 48))
+
+
+FRAME_W, FRAME_H = 16, 40
+
+
+def fit_window(win, want_w=None, want_h=None, min_w=None, min_h=None):
+    if isinstance(win, ToolPage):
+        return
+    x0, y0, aw, ah = work_area(win)
+    aw, ah = max(320, aw - FRAME_W), max(240, ah - FRAME_H)
+    win.update_idletasks()
+    w = min(int(want_w or win.winfo_reqwidth()), aw)
+    h = min(int(want_h or win.winfo_reqheight()), ah)
+    mw = min(int(min_w if min_w is not None else win.winfo_reqwidth()), aw)
+    mh = min(int(min_h if min_h is not None else win.winfo_reqheight()), ah)
+    win.minsize(mw, mh)
+    x = x0 + max(0, (aw - w) // 2)
+    y = y0 + max(0, (ah - h) // 2)
+    win.geometry(f"{w}x{h}+{x}+{y}")
+    return w, h
+
+
+def scroll_surface(win, min_width=0, min_height=0):
+    box=tk.Frame(win,bg=BG)
+    box.pack(fill="both",expand=True)
+    box.columnconfigure(0,weight=1)
+    box.rowconfigure(0,weight=1)
+    cv=tk.Canvas(box,bg=BG,bd=0,highlightthickness=0,width=1,height=1)
+    cv.grid(row=0,column=0,sticky="nsew")
+    x=ttk.Scrollbar(box,orient="horizontal",command=cv.xview)
+    y=ttk.Scrollbar(box,orient="vertical",command=cv.yview)
+    cv.config(xscrollcommand=x.set,yscrollcommand=y.set)
+    content=tk.Frame(cv,bg=BG)
+    slot=cv.create_window(0,0,anchor="nw",window=content)
+    def sync(event=None):
+        w,h=box.winfo_width(),box.winfo_height()
+        if min(w,h)<2:
+            return
+        rw=max(getattr(content,"minimum",min_width),content.winfo_reqwidth() if not min_width else 0)
+        rh=max(min_height,content.winfo_reqheight()) if not min_height else min_height
+        for _ in range(2):
+            ww=w-(y.winfo_reqwidth() if rh>h else 0)
+            hh=h-(x.winfo_reqheight() if rw>ww else 0)
+            if rh>hh:
+                ww=w-y.winfo_reqwidth()
+        if rw>ww:
+            x.grid(row=1,column=0,sticky="ew")
+        else:
+            x.grid_remove()
+            cv.xview_moveto(0)
+        if rh>hh:
+            y.grid(row=0,column=1,sticky="ns")
+        else:
+            y.grid_remove()
+            cv.yview_moveto(0)
+        width,height=max(rw,ww),max(rh,hh)
+        cv.itemconfigure(slot,width=width,height=height)
+        cv.configure(scrollregion=(0,0,width,height))
+    def schedule_sync(event=None):
+        if not getattr(box,"sync_pending",None):
+            box.sync_pending = box.after_idle(run_sync)
+    def run_sync():
+        box.sync_pending = None
+        sync()
+    box.bind("<Configure>",schedule_sync)
+    box.bind("<Map>",schedule_sync)
+    content.bind("<Configure>",schedule_sync)
+    win.bind("<Shift-MouseWheel>",lambda e:cv.xview_scroll(-1 if e.delta>0 else 1,"units"),add="+")
+    content.sync_surface=sync
+    content.view=cv
+    return content
+
+
+def fit_minsize(win):
+    if isinstance(win, ToolPage):
+        return
+    win.update_idletasks()
+    rw, rh = win.winfo_reqwidth(), win.winfo_reqheight()
+    x0, y0, aw, ah = work_area(win)
+    aw, ah = max(320, aw - FRAME_W), max(240, ah - FRAME_H)
+    win.minsize(min(rw, aw), min(rh, ah))
+    if rw > aw or rh > ah:
+        win.geometry(f"{min(rw, aw)}x{min(rh, ah)}+{x0}+{y0}")
+
+
+class ScrollColumn:
+    def __init__(self, parent, bg):
+        self.outer = tk.Frame(parent, bg=bg)
+        self.canvas = tk.Canvas(self.outer, bg=bg, highlightthickness=0, bd=0)
+        self.sb = ttk.Scrollbar(self.outer, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.sb.set)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.inner = tk.Frame(self.canvas, bg=bg)
+        self.item = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
+        self._last = None
+        self.inner.bind("<Configure>", lambda e: self.sync())
+        self.canvas.bind("<Configure>", lambda e: self.sync())
+        self.outer.bind("<Enter>", lambda e: self._wheel(True))
+        self.outer.bind("<Leave>", lambda e: self._wheel(False))
+        self.outer.after(300, self._poll)
+
+    def _poll(self):
+        try:
+            if not self.outer.winfo_exists():
+                return
+            self.sync()
+            self.outer.after(300, self._poll)
+        except tk.TclError:
+            pass
+
+    def sync(self):
+        cw, ch = self.canvas.winfo_width(), self.canvas.winfo_height()
+        rw, rh = self.inner.winfo_reqwidth(), self.inner.winfo_reqheight()
+        state = (cw, ch, rw, rh)
+        if state == self._last:
+            return
+        self._last = state
+        if int(self.canvas.cget("width")) != rw:
+            self.canvas.configure(width=rw)
+        if int(self.canvas.cget("height")) != rh:
+            self.canvas.configure(height=rh)
+        h = max(ch, rh)
+        self.canvas.itemconfigure(self.item, width=max(cw, 1), height=ch if rh < ch else 0)
+        self.canvas.configure(scrollregion=(0, 0, max(cw, 1), h))
+        need = rh > ch + 2 and ch > 1
+        if need and not self.sb.winfo_ismapped():
+            self.sb.pack(side="right", fill="y", before=self.canvas)
+        elif not need and self.sb.winfo_ismapped():
+            self.sb.pack_forget()
+            self.canvas.yview_moveto(0)
+
+    def overflow(self):
+        self.outer.update_idletasks()
+        self.sync()
+        self.outer.update_idletasks()
+        return self.inner.winfo_reqheight() - self.canvas.winfo_height()
+
+    def _on_wheel(self, e):
+        if not self.sb.winfo_ismapped():
+            return
+        w = e.widget
+        if isinstance(w, str) or w.winfo_class() in ("Text", "Listbox", "Canvas", "TCombobox"):
+            return
+        if getattr(e, "num", None) == 4:
+            step = -1
+        elif getattr(e, "num", None) == 5:
+            step = 1
+        else:
+            step = -1 if e.delta > 0 else 1
+        self.canvas.yview_scroll(step * 2, "units")
+
+    def _wheel(self, on):
+        for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            try:
+                if on:
+                    self.outer.bind_all(seq, self._on_wheel)
+                else:
+                    self.outer.unbind_all(seq)
+            except Exception:
+                pass
+
+
 class Fonts:
     def __init__(self, root):
         fam = UI_FONT
@@ -1828,6 +2052,13 @@ class Fonts:
         self.b12 = tkfont.Font(root, family=fam, size=12, weight="bold")
         self.b18 = tkfont.Font(root, family=fam, size=18, weight="bold")
         self.mono = tkfont.Font(root, family="Consolas" if IS_WIN else "DejaVu Sans Mono", size=10)
+        self.base = {"n9": 9, "b9": 9, "n10": 10, "b10": 10, "b11": 11, "b12": 12, "b18": 18, "mono": 10}
+        self.factor = 1.0
+
+    def scale(self, factor):
+        self.factor = max(0.7, min(1.0, float(factor)))
+        for k, v in self.base.items():
+            getattr(self, k).configure(size=max(7, int(round(v * self.factor))))
 
     def apply_lang(self, code):
         if code == "ko":
@@ -1839,29 +2070,84 @@ class Fonts:
 
 
 def set_dark(rt, fonts):
-    s = ttk.Style(rt)
-    s.theme_use("clam")
-    s.configure("TFrame", background=BG)
-    s.configure("TLabelframe", background=BG, foreground=TXT)
-    s.configure("TLabelframe.Label", background=BG, foreground=TXT, font=fonts.b10)
-    s.configure("TLabel", background=BG, foreground=LBL, font=fonts.n9)
-    s.configure("TRadiobutton", background=BG, foreground=LBL)
-    s.configure("TCheckbutton", background=BG, foreground=LBL)
-    s.configure("TButton", background=BTN, foreground=TXT, font=fonts.n9)
-    s.map("TButton", background=[("active", "#555555")])
-    s.configure("TCombobox", font=fonts.n9)
-    rt.option_add("*TCombobox*Listbox.font", fonts.n9)
-    try:
-        rh = max(20, int(fonts.n9.metrics("linespace") * 1.45))
-    except Exception:
-        rh = 22
-    s.configure("Treeview", background=FRM, fieldbackground=FRM, foreground=TXT, font=fonts.n9, rowheight=rh)
-    s.configure("Treeview.Heading", background=BTN, foreground=TXT, font=fonts.b9)
-    s.map("Treeview", background=[("selected", "#0d47a1")], foreground=[("selected", "white")])
-    s.configure("TNotebook", background=BG, borderwidth=0)
-    s.configure("TNotebook.Tab", background=BTN, foreground=TXT, font=fonts.n9, padding=(8, 4))
-    s.map("TNotebook.Tab", background=[("selected", "#0d47a1")], foreground=[("selected", "white")])
+    rt._studio_fonts = fonts
     rt.configure(bg=BG)
+    s = ttk.Style(rt)
+    if s.theme_use() != "clam":
+        s.theme_use("clam")
+    edge, hover, selected, muted = "#424449", "#43464B", "#28554D", "#A7AAB0"
+    field = "#28292C"
+    focus = "#71DAC2"
+    for cls in ("Entry","Text","Listbox","Spinbox","Menu","Button","Checkbutton","Radiobutton","Menubutton","LabelFrame","Scale"):
+        options = dict(background=field,foreground=TXT,selectBackground=selected,selectForeground=TXT,
+                       insertBackground=TXT,highlightBackground=edge,highlightColor=focus,
+                       disabledForeground=muted,disabledBackground=FRM,activeBackground=hover,activeForeground=TXT,
+                       borderWidth=0,relief="flat",selectColor=BG)
+        if cls in ("Entry","Text","Spinbox","Listbox"):
+            options["highlightThickness"]=1
+        if cls in ("Button","Menubutton"):
+            options.update(background=BTN,cursor="hand2",padX=7,padY=3)
+        for opt,value in options.items():
+            rt.option_add("*"+cls+"."+opt,value)
+    rt.option_add("*TCombobox*Listbox.font",fonts.n9)
+    rt.option_add("*TCombobox*Listbox.background",field)
+    rt.option_add("*TCombobox*Listbox.foreground",TXT)
+    rt.option_add("*TCombobox*Listbox.selectBackground",selected)
+    rt.option_add("*TCombobox*Listbox.selectForeground",TXT)
+    s.configure(".",font=fonts.n9,foreground=TXT,background=BG,fieldbackground=field,
+                bordercolor=edge,lightcolor=BG,darkcolor=BG,troughcolor=FRM,focuscolor=focus,
+                selectbackground=selected,selectforeground=TXT,arrowcolor=LBL)
+    s.configure("TFrame",background=BG)
+    s.configure("TLabel",foreground=LBL)
+    s.configure("TLabelframe",bordercolor="#37393C",relief="solid",borderwidth=1)
+    s.configure("TLabelframe.Label",foreground=TXT,font=fonts.b10)
+    s.configure("TSeparator",background=edge)
+    for cls in ("TCheckbutton","TRadiobutton"):
+        s.configure(cls,foreground=LBL,indicatorbackground=field,indicatorforeground=TXT)
+        s.map(cls,background=[("active",BG)],foreground=[("disabled",muted),("active",TXT)],
+              indicatorbackground=[("selected","#117C65"),("active",hover)])
+    for cls in ("TButton","TMenubutton","Treeview.Heading"):
+        s.configure(cls,background=BTN,foreground=TXT,relief="flat",borderwidth=1,
+                    lightcolor=BTN,darkcolor=BTN,padding=(6,3),font=fonts.b9)
+        states=[("disabled",FRM),("pressed",selected),("active",hover)]
+        s.map(cls,background=states,lightcolor=states,darkcolor=states,
+              bordercolor=[("focus",focus),("active","#65696D")],
+              foreground=[("disabled",muted),("active",TXT)],relief=[("pressed","flat")])
+    for cls in ("TCombobox","TEntry","TSpinbox"):
+        s.configure(cls,padding=(4,3),background=field,fieldbackground=field,
+                    foreground=TXT,insertcolor=TXT,lightcolor=field,darkcolor=field)
+        s.map(cls,fieldbackground=[("disabled",FRM),("readonly",field),("!disabled",field)],
+              background=[("active",hover),("readonly",field)],foreground=[("disabled",muted),("!disabled",TXT)],
+              arrowcolor=[("disabled",muted),("active",focus)],bordercolor=[("focus",focus),("active",muted)],
+              selectbackground=[("!focus",field),("focus",selected)],selectforeground=[("!disabled",TXT)])
+    s.configure("Treeview",background=FRM,fieldbackground=FRM,foreground=TXT,
+                rowheight=max(22,int(fonts.n9.metrics("linespace")*1.55)))
+    s.map("Treeview",background=[("selected",selected)],foreground=[("selected",TXT)])
+    s.configure("TNotebook",background=BG,borderwidth=0,tabmargins=(0,2,0,3))
+    s.configure("TNotebook.Tab",background=FRM,foreground=LBL,padding=(9,5),font=fonts.b9)
+    s.map("TNotebook.Tab",background=[("selected",selected),("active",hover)],
+          foreground=[("disabled",muted),("selected","#ACF7E5"),("active",TXT)])
+    for orient in ("Horizontal","Vertical"):
+        for name,fill in (("TProgressbar",focus),("TScrollbar","#55585D"),("TScale",focus)):
+            cls=orient+"."+name
+            s.configure(cls,background=fill,lightcolor=fill,darkcolor=fill,bordercolor=BG,
+                        troughcolor="#2C2D30",arrowcolor=TXT,arrowsize=13,gripcount=0)
+            s.map(cls,background=[("active","#707479" if name=="TScrollbar" else GREEN)])
+    if IS_WIN and not getattr(rt,"_graphite_title",False):
+        rt._graphite_title=True
+        def titlebar(event):
+            if isinstance(event.widget,(tk.Tk,tk.Toplevel)):
+                try:
+                    import ctypes as ct
+                    hwnd=ct.windll.user32.GetParent(event.widget.winfo_id())
+                    ct.windll.dwmapi.DwmSetWindowAttribute(ct.c_void_p(hwnd),20,ct.byref(ct.c_int(1)),4)
+                except (AttributeError,OSError,tk.TclError):
+                    pass
+        rt.bind_class("Toplevel","<Map>",titlebar,add="+")
+        rt.bind_class("Tk","<Map>",titlebar,add="+")
+
+
+
 
 
 class KeyCombo:
@@ -1953,10 +2239,11 @@ class StyleStudioWindow:
         self.f = app.f
         self.paths = app.paths
         self.v2 = app.st["v2"]
-        w = self.w = tk.Toplevel(app.r)
+        w = self.w = app.tool_page()
         w.title(t("v2_title"))
         w.configure(bg=BG)
-        w.transient(app.r)
+        if not isinstance(w, ToolPage):
+            w.transient(app.r)
         self.combos = []
         self.prev_ref = None
         v = self.v2
@@ -1982,6 +2269,7 @@ class StyleStudioWindow:
         self.v_learn = tk.StringVar(value=core.norm_learn(v.get("learn")))
         self.v_hide = tk.BooleanVar(value=bool(v.get("hide_faces", True)))
         self.v_vframes = tk.StringVar(value=str(v.get("video_frames", 120)))
+        self.jui = JUDGE.TrainUI(self) if JUDGE is not None else None
         self._loading_ds = False
         self._build()
         self.refresh_datasets()
@@ -1991,8 +2279,7 @@ class StyleStudioWindow:
         self.v_ds.trace_add("write", lambda *a: self.on_dataset_change())
         self.v_learn.trace_add("write", lambda *a: self.on_learn_change())
         w.protocol("WM_DELETE_WINDOW", self.close)
-        w.update_idletasks()
-        w.minsize(w.winfo_reqwidth(), w.winfo_reqheight())
+        fit_minsize(w)
 
     def _lf(self, parent, key, row):
         lf = ttk.LabelFrame(parent, text=t(key))
@@ -2001,11 +2288,13 @@ class StyleStudioWindow:
         body.pack(fill="both", expand=True, padx=10, pady=6)
         return body
 
-    def _note(self, parent, fg="#888888", wrap=440):
+    def _note(self, parent, fg="#A5A9AE", wrap=440):
         return tk.Label(parent, bg=BG, fg=fg, font=self.f.n9, anchor="w", justify="left", wraplength=wrap)
 
     def _build(self):
-        w, f = self.w, self.f
+        self.scroll = ScrollColumn(self.w, BG)
+        self.scroll.outer.pack(fill="both", expand=True)
+        w, f = self.scroll.inner, self.f
         tk.Label(w, text=t("v2_title"), bg=BG, fg=ORANGE, font=f.b12).pack(pady=(10, 2))
         self._note(w, fg=LBL, wrap=1240).pack(fill="x", padx=16)
         w.winfo_children()[-1].config(text=t("v2_intro"))
@@ -2094,7 +2383,7 @@ class StyleStudioWindow:
         r.pack(fill="x", pady=(6, 0))
         tk.Label(r, text=t("v2_search_lbl"), bg=BG, fg=TXT, font=f.b9).pack(side="left")
         self.ent_query = tk.Entry(r, textvariable=self.v_query, bg=FRM, fg=TXT, insertbackground=TXT, font=f.n10,
-                                  relief="flat", disabledbackground="#161616")
+                                  relief="flat", disabledbackground="#202124")
         self.ent_query.pack(side="left", fill="x", expand=True, padx=(6, 6))
         self.ent_query.bind("<Return>", lambda e: self.on_search())
         self.b_search = ttk.Button(r, text=t("v2_search_btn"), command=self.on_search)
@@ -2141,7 +2430,7 @@ class StyleStudioWindow:
         mf = tk.Frame(b, bg=BG)
         mf.grid(row=0, column=1, sticky="w")
         kc = KeyCombo(mf, self.v_mode, lambda: [("light", t("v2_mode_light")), ("deep", t("v2_mode_deep")),
-                                                ("self", t("v2_mode_self"))],
+                                                ("self", self.jui.mode_label() if self.jui else t("v2_mode_self"))],
                       width=30)
         kc.cb.pack(side="top", anchor="w")
         self.combos.append(kc)
@@ -2172,6 +2461,8 @@ class StyleStudioWindow:
         self.chk_judge = dark_check(rf, self.v_judge, f, fg=WARN)
         self.chk_judge.config(text=t("v2_auto_judge"))
         self.chk_judge.pack(side="left", padx=(12, 0))
+        if self.jui is not None:
+            self.jui.build_rows(b, 5, self.combos)
         lab(6, "v2_duration")
         df = tk.Frame(b, bg=BG)
         df.grid(row=6, column=1, sticky="w")
@@ -2201,8 +2492,8 @@ class StyleStudioWindow:
         n.grid(row=8, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         b = self._lf(right, "v2_sec_preview", 2)
-        self.prev_canvas = tk.Label(b, bg="#111111", width=44, height=16, anchor="center", justify="center",
-                                    fg="#777777", font=f.n9, text=t("v2_prev_idle"), wraplength=300)
+        self.prev_canvas = tk.Label(b, bg="#161719", width=44, height=16, anchor="center", justify="center",
+                                    fg="#969BA2", font=f.n9, text=t("v2_prev_idle"), wraplength=300)
         self.prev_canvas.pack(fill="both", expand=True, pady=(0, 4))
         self.prev_status = tk.Label(b, bg=BG, fg=BLUE, font=f.b9, anchor="w", justify="left", wraplength=360)
         self.prev_status.config(text="—")
@@ -2225,7 +2516,7 @@ class StyleStudioWindow:
         self.lbl_prog = tk.Label(pf, bg=BG, fg=BLUE, font=f.b9, anchor="w")
         self.lbl_prog.pack(fill="x")
         self.b_start = tk.Button(left, text=t("v2_start"), bg=ORANGE, fg="white", font=f.b11, relief="flat",
-                                 cursor="hand2", activebackground="#ff5722", command=self.on_start)
+                                 cursor="hand2", activebackground="#16836C", command=self.on_start)
         self.b_start.grid(row=4, column=0, sticky="ew", ipady=6)
 
         btns = tk.Frame(w, bg=BG)
@@ -2233,7 +2524,10 @@ class StyleStudioWindow:
         self.b_stop = ttk.Button(btns, text=t("v2_stop"), command=self.on_stop)
         self.b_stop.pack(side="left")
         ttk.Button(btns, text=t("adv_close"), command=self.close).pack(side="right")
-        self.b_judge = ttk.Button(btns, text=t("pro_judge_btn"), command=self.pro_upsell)
+        if self.jui is not None:
+            self.b_judge = self.jui.build_button(btns)
+        else:
+            self.b_judge = ttk.Button(btns, text=t("pro_judge_btn"), command=self.pro_upsell)
         self._judge_shown = False
 
     def alive(self):
@@ -2343,6 +2637,9 @@ class StyleStudioWindow:
         return out
 
     def pro_upsell(self):
+        if JUDGE_LOAD_FAILED:
+            messagebox.showwarning(APP_NAME, t("pro_judge_missing"), parent=self.w)
+            return
         if messagebox.askyesno(APP_NAME, t("pro_judge_q"), parent=self.w):
             try:
                 import webbrowser
@@ -2362,7 +2659,7 @@ class StyleStudioWindow:
         offline = self.v_offline.get()
         self.chk_web.config(state="disabled" if offline else "normal")
         web_ok = (not offline) and self.v_web.get()
-        self.txt_urls.config(state="normal" if web_ok else "disabled", bg=FRM if web_ok else "#161616")
+        self.txt_urls.config(state="normal" if web_ok else "disabled", bg=FRM if web_ok else "#202124")
         self.b_dl.state(["!disabled"] if (web_ok and not busy) else ["disabled"])
         self.b_search.state(["!disabled"] if (web_ok and not busy) else ["disabled"])
         self.ent_query.config(state="normal" if web_ok else "disabled")
@@ -2395,19 +2692,26 @@ class StyleStudioWindow:
                                  ((t("fit_slow") if base_why == "swap" else t("fit_ok")) if gpu
                                   else (t("fit_slow") if base == "sd15" else "")),
                                  fg=(WARN if base_why == "swap" else GREEN) if gpu else (WARN if base == "sd15" else RED))
+        elif mode == "self" and self.jui is not None:
+            txt, fg = self.jui.mode_info(base, base_ok, base_why, gpu, hw)
+            self.lbl_mode.config(text=txt, fg=fg)
         elif mode == "self":
             self.lbl_mode.config(text=t("v2_mode_self_info") + "  " + (t("fit_ok") if gpu else t("fit_slow")),
                                  fg=GREEN if gpu else WARN)
         else:
             self.lbl_mode.config(text=t("v2_mode_light_info", what=what) + "  " + t("fit_ok"), fg=GREEN)
         self.kc_learn.cb.config(state="disabled" if busy else "readonly")
-        self.kc_base.cb.config(state="readonly" if (mode == "deep" and not busy) else "disabled")
-        if mode == "self" and not self._judge_shown:
-            self.b_judge.pack(side="right", padx=(0, 8))
-            self._judge_shown = True
-        elif mode != "self" and self._judge_shown:
-            self.b_judge.pack_forget()
-            self._judge_shown = False
+        base_modes = ("deep", "self") if self.jui is not None else ("deep",)
+        self.kc_base.cb.config(state="readonly" if (mode in base_modes and not busy) else "disabled")
+        if self.jui is not None:
+            self.jui.update_state(mode, busy, bool(self.v_judge.get()))
+        else:
+            if mode == "self" and not self._judge_shown:
+                self.b_judge.pack(side="right", padx=(0, 8))
+                self._judge_shown = True
+            elif mode != "self" and self._judge_shown:
+                self.b_judge.pack_forget()
+                self._judge_shown = False
         self.chk_judge.config(state="normal" if mode == "self" else "disabled")
         self.b_caption.state(["!disabled"] if (has_ds and not busy) else ["disabled"])
         self.b_start.config(state="normal" if not busy else "disabled")
@@ -2458,6 +2762,8 @@ class StyleStudioWindow:
             "learn": core.norm_learn(self.v_learn.get()), "video_frames": num(self.v_vframes, 120, 1, 400),
             "hide_faces": bool(self.v_hide.get()),
         })
+        if self.jui is not None:
+            self.jui.collect()
         if self.v2["video_frames"] not in core.VIDEO_FRAME_CHOICES:
             self.v2["video_frames"] = 120
         if self.v2["search_count"] not in core.SEARCH_COUNTS:
@@ -2467,6 +2773,8 @@ class StyleStudioWindow:
 
     def close(self):
         try:
+            if self.jui is not None:
+                self.jui.close()
             self.collect()
         finally:
             self.app.style_win = None
@@ -2695,9 +3003,9 @@ class StyleStudioWindow:
         if data:
             n = len(data["items"])
             k = sum(1 for it in data["items"] if it.get("caption"))
-            self.lbl_caps.config(text=t("v2_caps_count", k=k, n=n), fg=GREEN if (n and k == n) else "#888888")
+            self.lbl_caps.config(text=t("v2_caps_count", k=k, n=n), fg=GREEN if (n and k == n) else "#A5A9AE")
         else:
-            self.lbl_caps.config(text="", fg="#888888")
+            self.lbl_caps.config(text="", fg="#A5A9AE")
         _p, _s, st = core.feedback_training_data(self.paths)
         scored = sum(1 for r in core.load_feedback(self.paths, with_scores=True).values() if r.get("score"))
         self.lbl_rewards.config(text=t("v2_rewards_count", up=st["liked"], down=st["disliked"], pairs=st["pairs"],
@@ -2738,6 +3046,9 @@ class StyleStudioWindow:
         if mode in ("light", "deep") and (not data or not data["items"]):
             messagebox.showinfo(APP_NAME, t("v2_start_empty"), parent=self.w)
             return
+        if mode == "self" and self.jui is not None:
+            JUDGE.open_window(self.app, "train", owner=self, cb=lambda: self._start(data, slug))
+            return
         if mode == "self":
             _p, _s, st = core.feedback_training_data(self.paths)
             if not st["pairs"] and not st["liked"] and not self.v_judge.get():
@@ -2747,6 +3058,10 @@ class StyleStudioWindow:
 
     def _start(self, data, slug, remote=None):
         mode = self.v2["mode"]
+        if mode == "self" and self.jui is not None:
+            sbase = self.v_base.get() if self.v_base.get() in core.TRAIN_BASES else "sd15"
+            if not self.jui.check_start(sbase):
+                return
 
         def say(txt, ask=False):
             if remote is not None:
@@ -2765,7 +3080,7 @@ class StyleStudioWindow:
             need_cap = False
         train = mode in ("deep", "self")
         base = self.v_base.get() if (mode in ("deep", "self") and self.v_base.get() in core.TRAIN_BASES) else "sd15"
-        if mode == "self":
+        if mode == "self" and self.jui is None:
             base = "sd15"
         ready, why = core.train_ready(self.app.hw, base) if mode in ("deep", "self") else (True, "")
         if not ready:
@@ -2789,9 +3104,13 @@ class StyleStudioWindow:
             core.save_dataset(self.paths, slug, data)
         hide = mode == "deep" and learn in ("place", "anatomy") and self.v2.get("hide_faces", True)
         need_det = hide or (mode == "deep" and learn == "face")
+        extra, llm = [], None
+        if mode == "self" and self.v_judge.get() and self.jui is not None:
+            extra, llm = self.jui.plan_needs()
         plan = self.app._plan(engine=True, model=core.IMAGE_MODEL_BY_KEY[base] if train else None,
                               peft=train, captioner=need_cap, detailer=need_det,
-                              train_base=base if mode in ("deep", "self") else None, quiet=remote is not None)
+                              train_base=base if mode in ("deep", "self") else None, llm=llm, extra=extra,
+                              quiet=remote is not None)
         if plan is None:
             if remote is not None:
                 say(t("ph_tr_missing", items=", ".join(self.app.plan_missing) or "?"))
@@ -2802,6 +3121,8 @@ class StyleStudioWindow:
                 "llm": (self.app.v_llm_host.get(), self.app.v_llm.get()), "outdir": self.app.v_outdir.get(),
                 "hide_faces": hide, "need_detector": need_det, "base": base, "autocap": bool(self.v_autocap.get()),
                 "learn": learn}
+        if self.jui is not None:
+            opts.update(self.jui.opts())
         self.app.train_state = {"on": True, "slug": slug, "tag": opts["tag"], "base": base, "steps": 0, "frac": None,
                                 "elapsed": 0.0, "sample": None, "sample_steps": None, "result": None,
                                 "started": time.time(), "train": train}
@@ -2876,10 +3197,12 @@ class StyleStudioWindow:
             self._train(core.run_style_training, slug=slug, tag=opts["tag"], minutes=opts["minutes"],
                         checkpoint_min=opts["checkpoint"], sample_each=opts["sample"], hide_faces=hide,
                         model_key=base)
-        else:
+        elif self.jui is None:
             pool = core.collect_prompt_pool(app.paths, opts["outdir"])
             self._train(core.run_preference_training, minutes=opts["minutes"], checkpoint_min=opts["checkpoint"],
                         sample_each=opts["sample"], auto_judge=opts["judge"], prompt_pool=pool)
+        else:
+            self.jui.train(plan, opts, base)
         app.post(app.update_lora_label)
         app.status("status_done")
 
@@ -3151,7 +3474,7 @@ class StyleStudioWindow:
         dlg = tk.Toplevel(parent)
         dlg.title(APP_NAME)
         dlg.configure(bg=CARD_BG)
-        dlg.transient(parent)
+        dlg.transient(parent.winfo_toplevel())
         result = {"v": None}
         tk.Label(dlg, text=t("v2_collage_q2", n=n_total, new=n_new), bg=CARD_BG, fg=TXT, font=f.n10, justify="left",
                  wraplength=1060, anchor="w").pack(fill="x", padx=14, pady=(12, 4))
@@ -3227,9 +3550,9 @@ class StyleStudioWindow:
                 for i, (x0, y0, x1, y1) in enumerate(x["boxes"]):
                     r = (x0 * sc, y0 * sc, x1 * sc - 1, y1 * sc - 1)
                     if i in x["drop"]:
-                        c.create_rectangle(*r, fill="#000000", stipple="gray50", outline="#777777", width=1,
+                        c.create_rectangle(*r, fill="#000000", stipple="gray50", outline="#969BA2", width=1,
                                            tags="ov")
-                        c.create_text((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, text="✕", fill="#cccccc",
+                        c.create_text((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, text="✕", fill="#C6C9CD",
                                       font=f.b12, tags="ov")
                     else:
                         c.create_rectangle(*r, outline="#ff3c3c", width=2, tags="ov")
@@ -3350,7 +3673,7 @@ class StyleStudioWindow:
         if can_cancel:
             tk.Button(btns, text=t("v2_collage_btn_cancel"), bg=RED, fg="white", font=f.b10, relief="flat",
                       cursor="hand2", command=lambda: choose(None)).pack(side="left", padx=(8, 0), ipady=5, ipadx=10)
-        tk.Label(dlg, text=t("v2_collage_note"), bg=CARD_BG, fg="#888888", font=f.n9, justify="left", wraplength=1060,
+        tk.Label(dlg, text=t("v2_collage_note"), bg=CARD_BG, fg="#A5A9AE", font=f.n9, justify="left", wraplength=1060,
                  anchor="w").pack(fill="x", padx=14, pady=(0, 12))
         for x in shown:
             draw(x)
@@ -3523,8 +3846,8 @@ def model_tab(key):
 def split_manage_label(label):
     parts = [x.strip() for x in str(label).split(" | ")]
     head = parts[0]
-    status = head[:1] if head[:1] in ("✔", "⬇") else ""
-    name = re.sub(r"^[✔⬇]\s*", "", head)
+    status = head[:1] if head[:1] in ("✔", "⬇", "⚠") else ""
+    name = re.sub(r"^[✔⬇⚠]\s*", "", head)
     name = re.sub(r"^\[[^\]]*\]\s*", "", name)
     rest = (parts[1:] + ["", "", "", ""])[:4]
     return [status, name] + rest
@@ -3536,10 +3859,11 @@ class ModelPanel:
     def __init__(self, app):
         self.app = app
         f = app.f
-        w = self.w = tk.Toplevel(app.r)
+        w = self.w = app.tool_page()
         w.configure(bg=BG)
-        w.geometry("1280x620")
-        w.minsize(820, 420)
+        if not isinstance(w, ToolPage):
+            w.geometry("1280x620")
+            w.minsize(820, 420)
         self.lbl_title = tk.Label(w, bg=BG, fg=BLUE, font=f.b12)
         self.lbl_title.pack(pady=(10, 0))
         self.lbl_hint = tk.Label(w, bg=BG, fg=LBL, font=f.n9, wraplength=1100, justify="center")
@@ -3585,6 +3909,7 @@ class ModelPanel:
         self.b_dir.pack(side="right", padx=6)
         self.b_ref = ttk.Button(btns, command=self.reload)
         self.b_ref.pack(side="right")
+        ttk.Button(btns, text="ComfyUI", command=app.open_comfy).pack(side="left", padx=4)
         w.protocol("WM_DELETE_WINDOW", self.close)
         self.retext()
         self.refresh()
@@ -3687,8 +4012,8 @@ class ModelPanel:
         key = self.selected()
         busy = self.app.running()
         st = self.trees[model_tab(key)].set(key, "st") if key else ""
-        self.b_dl.state(["!disabled"] if key and not busy and st != "✔" else ["disabled"])
-        self.b_del.state(["!disabled"] if key and not busy and st == "✔" else ["disabled"])
+        self.b_dl.state(["!disabled"] if key and not key.startswith("vid:local_") and not busy and st != "✔" else ["disabled"])
+        self.b_del.state(["!disabled"] if key and not key.startswith("vid:local_") and not busy and st == "✔" else ["disabled"])
         self.b_stop.state(["!disabled"] if busy else ["disabled"])
 
     def set_progress(self, pct, counter=None):
@@ -3712,7 +4037,7 @@ class ModelPanel:
 
     def download(self):
         key = self.selected()
-        if not key or self.app.running():
+        if not key or key.startswith("vid:local_") or self.app.running():
             return
         self.app.v_manage.set(key)
         self.app.on_download()
@@ -3720,7 +4045,7 @@ class ModelPanel:
 
     def delete(self):
         key = self.selected()
-        if not key or self.app.running():
+        if not key or key.startswith("vid:local_") or self.app.running():
             return
         self.app.v_manage.set(key)
         self.app.on_delete()
@@ -3735,16 +4060,17 @@ class LoraPickerWindow:
         self.app = app
         self.paths = app.paths
         f = self.f = app.f
-        w = self.w = tk.Toplevel(app.r)
+        w = self.w = app.tool_page()
         w.title(t("lp_title"))
         w.configure(bg=BG)
-        w.transient(app.r)
+        if not isinstance(w, ToolPage):
+            w.transient(app.r)
         self.sel = [dict(x) for x in app.st.get("loras", [])]
         self.items = []
         self.v_search = tk.StringVar()
         self.v_filter = tk.StringVar(value="compatible")
         self.weight_vars = {}
-        tk.Label(w, text=t("lp_title"), bg=BG, fg=BLUE, font=f.b12).pack(pady=(10, 2))
+
         self.lbl_model = tk.Label(w, bg=BG, fg=LBL, font=f.n9)
         self.lbl_model.pack()
         top = tk.Frame(w, bg=BG)
@@ -3755,21 +4081,58 @@ class LoraPickerWindow:
         self.kc_filter = KeyCombo(top, self.v_filter, lambda: [(k, t("lp_f_" + k)) for k in self.FILTERS], width=22)
         self.kc_filter.cb.pack(side="left")
         ttk.Button(top, text="🔄", width=3, command=self.reload).pack(side="left", padx=(6, 0))
-        mid = tk.Frame(w, bg=BG)
-        mid.pack(fill="both", expand=True, padx=12)
-        cols = ("name", "kind", "base", "size", "info")
-        self.tree = ttk.Treeview(mid, columns=cols, show="headings", height=12, selectmode="browse")
+        split=tk.Frame(w,bg=BG)
+        split.pack(fill="both",expand=True,padx=12)
+        pane=tk.Frame(split,bg=CARD_BG,width=256,height=448)
+        pane.pack(side="right",fill="y",padx=(10,0))
+        pane.pack_propagate(False)
+        mid=tk.Frame(split,bg=BG,width=360,height=302)
+        mid.pack(side="left",fill="both",expand=True)
+        mid.pack_propagate(False)
+        cols=("name","kind","base","size","info")
+        self.tree=ttk.Treeview(mid,columns=cols,show="headings",height=9,selectmode="browse")
+        self.sample_modes={"tr":("Otomatik","Kadın","Erkek","Mekân"),"de":("Auto","Frau","Mann","Ort"),"ko":("자동","여성","남성","장소")}.get(T.code,("Auto","Woman","Man","Place"))
+        labels={"tr":("İstem","Yeniden üret","Otomatik istem"),"de":("Prompt","Neu generieren","Automatisch"),"ko":("프롬프트","다시 생성","자동")}.get(T.code,("Prompt","Regenerate","Auto prompt"))
+        self.redraw=tk.Button(pane,text="↻  "+labels[1],bg=ORANGE,fg="white",relief="flat",font=f.b10,command=lambda:self._preview(True),state="disabled")
+        self.redraw.pack(side="bottom",fill="x",padx=12,pady=(0,10),ipady=5)
+        self.sample_text=tk.Text(pane,width=10,height=4,wrap="word",bg=BG,fg=TXT,insertbackground=TXT,font=f.n9,padx=7,pady=5,relief="flat")
+        self.sample_text.pack(side="bottom",fill="x",padx=12,pady=(0,8))
+        caption=tk.Frame(pane,bg=CARD_BG)
+        caption.pack(side="bottom",fill="x",padx=12,pady=4)
+        tk.Label(caption,text=labels[0],bg=CARD_BG,fg=BLUE,font=f.b9).pack(side="left")
+        self.auto_text=""
+        ttk.Button(caption,text=labels[2],command=lambda:self._fill_prompt(self.auto_text)).pack(side="right")
+        self.mode=ttk.Combobox(pane,state="readonly",values=self.sample_modes,width=16)
+        self.mode.current(0)
+        self.mode.pack(side="bottom",fill="x",padx=12,pady=(0,10))
+        self.mode.bind("<<ComboboxSelected>>",lambda e:self._on_select(True))
+        self.modes={}
+        self.preview=tk.Label(pane,bg=CARD_BG,fg=LBL,font=f.b10,compound="top",cursor="hand2",justify="center")
+        self.preview.pack(fill="both",expand=True,padx=10,pady=10)
+        self.preview.bind("<Button-1>",lambda e:self._preview(True))
+        self._preview_task=None
+        self._sample_image=None
+        self._sample_side=0
+        self._selection_version=0
+        def resize(e):
+            pane.configure(width=min(560,max(238,int(e.width*.34))))
+        split.bind("<Configure>",resize)
+        self.preview.bind("<Configure>",lambda e:self._fit_sample())
+        self.tree.bind("<<TreeviewSelect>>",lambda e:self._on_select())
         widths = {"name": 200, "kind": 165, "base": 85, "size": 70, "info": 310}
         for c in cols:
             self.tree.heading(c, text=t("lp_col_" + c))
             self.tree.column(c, width=widths[c], anchor="w", stretch=(c in ("name", "info")))
         self.tree.tag_configure("sel", foreground=GREEN)
-        self.tree.tag_configure("bad", foreground="#777777")
+        self.tree.tag_configure("bad", foreground="#969BA2")
         sb = ttk.Scrollbar(mid, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
-        self.tree.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
-        self.tree.bind("<Double-1>", lambda e: self.toggle())
+        horizontal = ttk.Scrollbar(mid,orient="horizontal",command=self.tree.xview)
+        self.tree.configure(xscrollcommand=horizontal.set)
+        horizontal.pack(side="bottom",fill="x")
+        sb.pack(side="right",fill="y")
+        self.tree.pack(side="left",fill="both",expand=True)
+        self.tree.bind("<Double-1>",lambda e:self.toggle())
         self.tree.bind("<Return>", lambda e: self.toggle())
         btns = tk.Frame(w, bg=BG)
         btns.pack(fill="x", padx=12, pady=6)
@@ -3781,19 +4144,19 @@ class LoraPickerWindow:
             side="right", padx=6)
         self.sel_fr = ttk.LabelFrame(w, text=t("lp_selected"))
         self.sel_fr.pack(fill="x", padx=12, pady=(2, 4))
-        self.lbl_note = tk.Label(w, bg=BG, fg="#888888", font=f.n9, anchor="w", justify="left", wraplength=820)
+        self.lbl_note = tk.Label(w, bg=BG, fg="#A5A9AE", font=f.n9, anchor="w", justify="left", wraplength=820)
         self.lbl_note.pack(fill="x", padx=14)
+        self.lbl_note.configure(wraplength=680)
         bot = tk.Frame(w, bg=BG)
         bot.pack(fill="x", padx=12, pady=10)
         ttk.Button(bot, text=t("lp_clear"), command=self.clear).pack(side="left")
         tk.Button(bot, text=t("lp_ok"), bg=ORANGE, fg="white", font=f.b10, relief="flat", cursor="hand2",
-                  activebackground="#ff5722", command=self.ok).pack(side="right", ipadx=18, ipady=2)
+                  activebackground="#16836C", command=self.ok).pack(side="right", ipadx=18, ipady=2)
         for v in (self.v_search, self.v_filter):
             v.trace_add("write", lambda *a: self.populate())
         w.protocol("WM_DELETE_WINDOW", self.ok)
         self.reload()
-        w.update_idletasks()
-        w.minsize(w.winfo_reqwidth(), w.winfo_reqheight())
+        fit_minsize(w)
         ent.focus_set()
 
     def alive(self):
@@ -3821,6 +4184,7 @@ class LoraPickerWindow:
         q = self.v_search.get().strip().lower()
         flt = self.v_filter.get()
         sel_ids = {s["id"] for s in self.sel}
+        previous=self._picked()
         self.tree.delete(*self.tree.get_children())
         shown = 0
         for it in self.items:
@@ -3865,18 +4229,228 @@ class LoraPickerWindow:
         if not core.peft_installed(self.paths):
             note += "\n" + t("lp_note_peft", size=core.PEFT_SIZE)
         self.lbl_note.config(text=note)
-        sel = self.tree.focus()
-        it = self._item(sel) if sel else None
-        self.b_del.state(["!disabled"] if (it and it["origin"] == "own") else ["disabled"])
-        self.tree.bind("<<TreeviewSelect>>", lambda e: self._on_select())
+        if previous and self.tree.exists(previous):
+            self.tree.focus(previous)
+            self.tree.selection_set(previous)
+        self._on_select()
         self.render_selected()
 
-    def _on_select(self):
-        it = self._item(self.tree.focus())
-        self.b_del.state(["!disabled"] if (it and it["origin"] == "own") else ["disabled"])
+    def _picked(self):
+        selected=self.tree.selection()
+        return selected[0] if selected else ""
+
+    def _fit_sample(self):
+        from PIL import Image, ImageTk
+        w,h=self.preview.winfo_width(),self.preview.winfo_height()
+        if w<10 or h<10:
+            return
+        if str(self.preview.cget("wraplength"))!=str(w-8):
+            self.preview.configure(wraplength=w-8)
+        side=min(512,w-8,h-72)
+        if self._sample_image is not None and side>0 and side!=self._sample_side:
+            self._sample_side=side
+            self._thumb=ImageTk.PhotoImage(self._sample_image.resize((side,side),Image.Resampling.LANCZOS),master=self.w)
+            self.preview.config(image=self._thumb)
+
+    @staticmethod
+    def sample_prompt(it,mode=0):
+        info=" ".join(str(it.get(k) or "") for k in ("preview_hints","tag","trigger","gender","name")).lower()
+        words=set(re.findall(r"[^\W_]+",info))
+        kind=it.get("learn") or it.get("type")
+        if kind not in core.LEARN_KINDS:
+            if words.intersection(("anatomy","anatomi","body","pose")):
+                kind="anatomy"
+            elif words.intersection(("place","landscape","environment","mekan","mekân","çevre","scenery")):
+                kind="place"
+            elif words.intersection(("style","painting","watercolor","illustration","stil")):
+                kind="style"
+            elif words.intersection(("face","portrait","yüz","woman","man","female","male")):
+                kind="face"
+            else:
+                kind="subject"
+        terms=core.preview_terms(info,"place" if mode==3 else kind)
+        def compose(text,negative=""):
+            return (text+(", "+terms if terms else ""),negative)
+        if mode==3 or (not mode and kind=="place"):
+            return compose("wide establishing view of the environment, unoccupied scene, detailed surroundings from foreground to horizon, ambient daylight, no people",
+                    "people, person, face, portrait, selfie, crowd")
+        male=words.intersection(("male","man","men","erkek","mann","남성"))
+        female=words.intersection(("woman","female","women","kadın","kadin","frau","여성"))
+        who="an adult man" if mode==2 or (not mode and male and not female) else "an adult woman" if mode==1 or (female and not male) else "an adult person"
+        if kind=="anatomy":
+            return compose("full-length figure study of "+who+", head to toe in frame, hands and feet visible, simple fitted athletic clothing, neutral studio backdrop, even light",
+                    "close-up, cropped body, headshot, portrait, out of frame")
+        if not mode and kind=="style":
+            return compose("a still life of fruit and a ceramic vase beside a sunlit window, rich colors, detailed textures","")
+        if not mode and kind=="subject":
+            return compose("wide view of the entire subject in its natural setting, centered composition, daylight","cropped subject")
+        return compose("a detailed natural portrait of "+who+", soft daylight, neutral background","")
+
+    def _fill_prompt(self,text):
+        self.sample_text.delete("1.0","end")
+        self.sample_text.insert("1.0",text)
+
+    @staticmethod
+    def training_prompt(it,default):
+        data={}
+        if it.get("origin")=="own":
+            try:
+                with open(os.path.splitext(it["path"])[0]+".json",encoding="utf-8-sig") as f:
+                    raw=json.load(f)
+                if isinstance(raw,dict):
+                    data=raw
+            except (OSError,ValueError):
+                pass
+        def value(k):
+            v=data.get(k)
+            return v.strip()[:3000] if isinstance(v,str) else ""
+        prompt=next((value(k) for k in ("sample_prompt","preview_prompt","prompt") if value(k)),default)
+        if it.get("learn") in ("place","style","subject"):
+            return prompt
+        hints=" ".join([value(k) for k in ("ethnicity","nationality","appearance","face_description","description","tags","preview_tags","prompt","sample_prompt")]+[str(it.get(k) or "") for k in ("name","tag","trigger","preview_hints")])
+        hints=re.sub(r"[_-]+"," ",hints.lower())
+        terms=[]
+        for label,pattern in (("Korean","korean|koreli|한국인"),("Japanese","japanese|japon|일본인"),("Chinese","chinese|çinli|중국인"),("East Asian","east asian|doğu asyalı"),("Asian","asian|asyalı|asyali|아시아인")):
+            if re.search(r"(?<![a-z])(?:"+pattern+r")(?![a-z])",hints):
+                if label.lower() not in prompt.lower():
+                    terms.append(label)
+                break
+        if not terms and not value("face_description"):
+            return prompt
+        if re.search(r"\b(female|woman|kadın|kadin|여성)\b",hints):
+            terms.append("woman")
+        elif re.search(r"\b(male|man|erkek|남성)\b",hints):
+            terms.append("man")
+        if terms and terms[0] not in ("man","woman"):
+            prompt=re.sub(r"\b(?:caucasian|european|western european)\b","",prompt,flags=re.I)
+        return ", ".join(x for x in (" ".join(terms),value("face_description"),prompt) if x)
+
+    def _on_select(self, changed=False):
+        if changed:
+            self.modes[self._picked()]=self.mode.current()
+        else:
+            self.mode.current(self.modes.get(self._picked(),0))
+        self._selection_version+=1
+        self.auto_text=""
+        self._fill_prompt("")
+        self.redraw.configure(state="disabled")
+        it=self._item(self._picked())
+        self.b_del.state(["!disabled"] if (it and it["origin"]=="own") else ["disabled"])
+        if self._preview_task:
+            self.w.after_cancel(self._preview_task)
+        self._preview_task=None
+        self.preview.config(image="",text=it["name"] if it else "")
+        self._thumb=self._sample_image=None
+        self._sample_side=0
+        if it:
+            self._preview_task=self.w.after(150,self._preview)
+
+    def _preview(self, manual=False):
+        import hashlib
+        if self._preview_task:
+            self.w.after_cancel(self._preview_task)
+        self._preview_task=None
+        if not self.alive():
+            return
+        version=self._selection_version
+        it=self._item(self._picked())
+        app = getattr(self.app,"_app",self.app)
+        m = self.app.model()
+        if not it or it.get("kind")!="lora" or not m or not it.get("path"):
+            return
+        if app.image_remote() or m["key"] not in core.IMAGE_MODEL_BY_KEY:
+            self.preview.config(text="Önizleme için yerel görsel modeli seçin.")
+            return
+        if core.lora_compat(it["base"],core.model_family(m))=="no":
+            self.preview.config(text=t("lora_incompat_note"))
+            return
+        try:
+            stat=os.stat(it["path"])
+        except OSError:
+            return
+        mode=self.mode.current()
+        default,avoid=self.sample_prompt(it,mode)
+        folder=os.path.join(self.paths.cache,"lora_samples")
+        def filename(token):
+            return os.path.join(folder,hashlib.sha256(repr(token).encode()).hexdigest()+".png")
+        identity=(m["key"],it["path"],stat.st_size,stat.st_mtime_ns)
+        if it["id"] not in self.modes:
+            saved_modes=[]
+            for n in range(len(self.sample_modes)):
+                try:
+                    saved_modes.append((os.stat(filename(identity+("custom",n))).st_mtime_ns,n))
+                except OSError:
+                    pass
+            if saved_modes:
+                mode=max(saved_modes)[1]
+                self.mode.current(mode)
+                default,avoid=self.sample_prompt(it,mode)
+            self.modes[it["id"]]=mode
+        out=filename(identity+("custom",mode))
+        old=filename(identity+(it.get("trigger"),default,avoid))
+        label=it["name"]+"   ·   1.0   ·   512 × 512"
+        if not self.auto_text:
+            self.auto_text=self.training_prompt(it,default) if mode==0 else default
+            self._fill_prompt(self.auto_text)
+        self.redraw.configure(state="normal")
+        if not manual:
+            from PIL import Image
+            for path in (out,old):
+                try:
+                    with Image.open(path) as im:
+                        self._sample_image=im.convert("RGB")
+                        saved=im.info.get("sample_prompt")
+                        seed=im.info.get("sample_seed")
+                        if mode==0 and self.auto_text!=default and (not saved or saved==default or (saved!=self.auto_text and self.auto_text.endswith(", "+saved) and im.info.get("custom_prompt")!="1")) and saved!=self.auto_text:
+                            self._sample_image=None
+                            continue
+                    if saved:
+                        self._fill_prompt(saved)
+                    self._sample_side=0
+                    self.preview.config(text="\n"+label+("   ·   Seed "+seed if seed else ""))
+                    self._fit_sample()
+                    return
+                except OSError:
+                    continue
+        prompt=self.sample_text.get("1.0","end-1c").strip() or self.auto_text
+        self.preview.config(text=label+"   ·   "+{"tr":"Örnek üret","de":"Vorschau erstellen","ko":"미리보기 생성"}.get(T.code,"Generate preview"))
+        if app.running():
+            self.preview.config(text=label+"   ·   "+t("busy"))
+            if not manual:
+                self._preview_task=self.w.after(900,self._preview)
+            return
+        if not manual and not (core.engine_status(self.paths) and core.peft_installed(self.paths)
+                              and core.is_image_model_installed(self.paths.models,m)):
+            return
+        plan=app._plan(engine=True,model=m,peft=True,quiet=not manual)
+        if plan is None or not self.alive() or version!=self._selection_version or self._picked()!=it["id"]:
+            return
+        params=dict(model=m["key"],plan=plan,detailer=False,show_prompt=False,
+                    text=prompt,_custom_prompt=prompt!=self.auto_text,
+                    extra=avoid if m.get("neg") else "",llm_host="local",use_llm=False,aspect="1:1",orient="landscape",
+                    creativity=5,creativity_auto=False,res="normal",quality="balanced",size=(512,512),
+                    steps_manual=0,sampler="auto",hires="off",seed_random=True,seed=0,count=1,
+                    auto_neg=False,save_base=False,face_panel=False,cards=[],outdir=os.path.dirname(out),
+                    lora_specs=[(it["id"],it["path"],1.0,it)],_sample=out)
+        lid=it["id"]
+        self.preview.config(text=label+"   ·   512 × 512 …")
+        self.redraw.configure(state="disabled")
+        def finish():
+            if self.alive() and self._selection_version==version and self._picked()==lid and self.app.model()["key"]==m["key"]:
+                self.redraw.configure(state="normal")
+                if params.get("_sample_saved"):
+                    self._preview()
+                else:
+                    self.preview.config(text=label+"   ·   Yeniden denemek için tıklayın")
+        def render():
+            try:
+                app.job_generate(params)
+            finally:
+                app.post(finish)
+        app.start_job("preview",render)
 
     def toggle(self):
-        lid = self.tree.focus()
+        lid = self._picked()
         if not lid:
             return
         if any(s["id"] == lid for s in self.sel):
@@ -3897,7 +4471,7 @@ class LoraPickerWindow:
             ch.destroy()
         self.weight_vars = {}
         if not self.sel:
-            tk.Label(self.sel_fr, text=t("lora_none"), bg=BG, fg="#888888", font=self.f.n9).pack(anchor="w", padx=8,
+            tk.Label(self.sel_fr, text=t("lora_none"), bg=BG, fg="#A5A9AE", font=self.f.n9).pack(anchor="w", padx=8,
                                                                                                pady=4)
             return
         for s in self.sel:
@@ -3914,7 +4488,7 @@ class LoraPickerWindow:
                          activebackground=BLUE, command=lambda _v, k=s["id"], var=v: self._set_w(k, var.get())
                          ).pack(side="left", padx=6)
             elif it:
-                tk.Label(row, text=t("lp_card_note"), bg=BG, fg="#888888", font=self.f.n9).pack(side="left", padx=6)
+                tk.Label(row, text=t("lp_card_note"), bg=BG, fg="#A5A9AE", font=self.f.n9).pack(side="left", padx=6)
             ttk.Button(row, text="✖", width=3, command=lambda k=s["id"]: self._remove(k)).pack(side="right")
 
     def _set_w(self, lid, w):
@@ -3931,7 +4505,7 @@ class LoraPickerWindow:
         self.populate()
 
     def on_delete(self):
-        it = self._item(self.tree.focus())
+        it = self._item(self._picked())
         if not it or it["origin"] not in ("own", "external") or self.app.running():
             return
         kind = t("lp_kind_card") if it["kind"] == "card" else t("lp_kind_lora")
@@ -3984,6 +4558,7 @@ PHONE_KEYS = ("sec1", "use_llm", "sec3", "lbl_aspect", "lbl_orient", "lbl_res", 
 PHONE_MAX_UPLOAD_MB = 70
 PRO_OPS = {"edit": ("edit", "remote_params", "remote_job"), "expand": ("edit", "remote_expand_params", "remote_expand_job"),
            "refine": ("refine", "remote_params", "remote_job"), "video": ("video", "remote_params", "remote_job"),
+           "faces": ("refine", "remote_detect_params", "remote_detect_job"),
            "vupscale": ("vup", "remote_vup_params", "remote_vup_job")}
 
 
@@ -4001,6 +4576,9 @@ class _ApiSink:
         if path and (path, kind) not in self.out:
             self.out.append((path, kind))
 
+    def result(self, data):
+        self.job.result = data
+
 
 class ApiBackend:
 
@@ -4016,7 +4594,7 @@ class ApiBackend:
         return APP_VERSION
 
     def _pro_mod(self, kind):
-        if kind == "refine":
+        if kind in ("refine", "faces"):
             return ails_refine
         return EDITOR if kind in ("edit", "expand") else (VIDEO_MOD if kind in ("video", "vupscale") else None)
 
@@ -4036,7 +4614,7 @@ class ApiBackend:
         st = app.st
         llm_ok = bool(st.get("llm")) and (st.get("llm_host") != "local" or core.ollama_installed(app.paths))
         strings = {k: t(k) for k in PHONE_KEYS}
-        feats = {"train": True, "refine": True, "expand": EDITOR is not None,
+        feats = {"train": True, "refine": True, "refine_faces": True, "faces": True, "expand": EDITOR is not None,
                  "upscale": bool(core.is_upscaler_installed(app.paths.models) or core.engine_status(app.paths)),
                  "edit": EDITOR is not None,
                  "video": VIDEO_MOD is not None, "vupscale": VIDEO_MOD is not None}
@@ -4083,10 +4661,12 @@ class ApiBackend:
     def info(self, server):
         hw = self.app.hw
         return {"app": APP_NAME, "version": APP_VERSION, "engine": bool(core.engine_status(self.app.paths)),
-                "gpu": getattr(hw, "gpu_name", "") or "", "vram_gb": round(hw.vram_gb, 1) if hw.cuda_usable else 0.0,
+                "gpu": getattr(hw, "gpu_name", "") or "", "vram_gb": round(hw.vram_gb, 1) if core.gpu_ready(hw) else 0.0, "backend":core.engine_label(hw),
                 "ram_gb": round(hw.ram_total_gb, 1), "busy": self.app.job is not None,
                 "queue": len(server.queue), "uploads": self.uploads, "models": self.models(),
-                "default_model": self.current_model()}
+                "default_model": self.current_model(), "pro": bool(PRO_MODULES),
+                "ops": sorted(k for k in PRO_OPS if self._pro_mod(k) is not None) + ["caption", "llm", "upscale"],
+                "refine_faces": True}
 
     def _lora_list(self):
         out = []
@@ -4325,6 +4905,7 @@ class ApiBackend:
                 host = getattr(app, "_prev_host", "local")
             p["use_llm"] = bool(body.get("use_llm")) and bool(st.get("llm"))
             p["llm"], p["llm_host"] = st.get("llm") or "", host
+            p["translator"] = core.area_translator(app, "gen") if bool(body.get("use_llm")) else ""
             p["hires"] = str(st.get("hires") or "auto")
             p["detailer"] = bool(body["detailer"]) if "detailer" in body else bool(st.get("detailer", False))
         if p["aspect"] == "auto":
@@ -4512,7 +5093,7 @@ class ApiBackend:
             core.copy_license_files(os.path.dirname(dest), core.UPSCALE_LICENSE)
             job.log(t("log_download_done", name=u["name"]))
         hw = app.hw
-        device = hw.device if (hw.cuda_usable and hw.vram_gb >= 1.5) else "cpu"
+        device = hw.device if (core.gpu_ready(hw) and hw.vram_gb >= 1.5) else "cpu"
         tile = 256 if hw.vram_gb >= 3 else 160
         with Image.open(job.params["_input_path"]) as im:
             im = im.convert("RGB")
@@ -4623,8 +5204,8 @@ class ApiBackend:
                 try:
                     with open(path, "rb") as f:
                         job.images.append((f.read(), {"path": os.path.basename(path)}))
-                except OSError:
-                    pass
+                except OSError as exc:
+                    raise core.ApiError(500,"Image output could not be read") from exc
             else:
                 job.add_file(path, kind=kind)
             sent += 1
@@ -4637,14 +5218,700 @@ class ApiBackend:
             try:
                 with open(path, "rb") as f:
                     job.images.append((f.read(), meta))
-            except OSError:
-                pass
+            except OSError as exc:
+                raise core.ApiError(500,"Image output could not be read") from exc
             sent += 1
         return sent
 
     def abort(self, job):
         if self.app._api_job is job:
             self.app.abort.set()
+
+
+class ToolPage(tk.Frame):
+    def __init__(self, app, scroll=True):
+        self.shell = tk.Frame(app.r, bg=BG)
+        bar = tk.Frame(self.shell, bg=FRM)
+        bar.pack(fill="x")
+        back = GraphiteStudio.titles.get(T.code, GraphiteStudio.titles["en"])[17]
+        tk.Button(bar, text="‹  " + back, command=lambda: self.leave(), bg=BTN, fg=TXT,
+                  font=app.f.b10, relief="flat", cursor="hand2").pack(side="left", padx=12, pady=7)
+        self.heading = tk.Label(bar, bg=FRM, fg=BLUE, font=app.f.b12)
+        self.heading.pack(side="left", padx=10)
+        parent = scroll_surface(self.shell) if scroll else self.shell
+        super().__init__(parent, bg=BG)
+        self.pack(fill="both", expand=True)
+        self.leave = self.destroy
+        self.shell.place(x=0, y=0, relwidth=1, relheight=1)
+        self.lift()
+        self.focus_set()
+
+    def title(self, text):
+        self.heading.configure(text=text)
+
+    def protocol(self, name, callback):
+        if name == "WM_DELETE_WINDOW":
+            self.leave = callback
+
+    def lift(self):
+        self.shell.lift()
+
+    def destroy(self):
+        shell = self.shell
+        super().destroy()
+        shell.place_forget()
+        shell.master.after_idle(lambda: shell.winfo_exists() and shell.destroy())
+
+
+class GalleryGrid(tk.Frame):
+    def __init__(self, parent, app):
+        super().__init__(parent, bg=CANVAS_BG, height=180)
+        self.pack_propagate(False)
+        self.app = app
+        app.gallery_views.append(self)
+        self.cv = cv = tk.Canvas(self, bg=CANVAS_BG, highlightthickness=0, width=1, height=1,
+                                 cursor="hand2", yscrollincrement=1)
+        self.sb = ttk.Scrollbar(self, orient="vertical", command=cv.yview)
+        self.sb.pack(side="right", fill="y")
+        cv.pack(fill="both", expand=True)
+        cv.configure(yscrollcommand=self.scrolled)
+        self.job = None
+        self.cache = {}
+        self.refs = {}
+        self.layout = None
+        self.visible_rows = None
+        self.origin = None
+        cv.bind("<Button-1>", self.click)
+        cv.bind("<Configure>", self.refresh)
+        cv.bind("<Map>", self.refresh)
+        cv.bind("<MouseWheel>", self.wheel)
+        cv.bind("<Button-4>", lambda e: cv.yview_scroll(-100, "units"))
+        cv.bind("<Button-5>", lambda e: cv.yview_scroll(100, "units"))
+
+    def wheel(self, e):
+        self.cv.yview_scroll(-int(e.delta * 0.9), "units")
+        return "break"
+
+    def scrolled(self, first, last):
+        self.sb.set(first, last)
+        top = self.cv.canvasy(0)
+        if self.origin == top:
+            return
+        self.origin = top
+        if self.layout is not None:
+            _, h, _, row = self.layout
+            if self.visible_rows == (max(0, int(top)//row), int(top+h-1)//row):
+                return
+        self.schedule_draw()
+
+    def refresh(self, event=None):
+        self.layout = None
+        self.schedule_draw()
+
+    def schedule_draw(self):
+        if self.job is None and self.cv.winfo_ismapped():
+            self.job = self.after_idle(self.draw)
+
+    def draw(self):
+        from PIL import Image, ImageTk
+        self.job = None
+        cv, app = self.cv, self.app
+        w, h = cv.winfo_width(), cv.winfo_height()
+        if min(w,h) < 24 or not cv.winfo_ismapped():
+            return
+        count = len(app.gallery)
+        cols = max(1, w // 215)
+        row = min(216, max(112, h))
+        layout = (w, h, count, row)
+        if layout != self.layout:
+            self.layout = layout
+            cv.config(scrollregion=(0,0,w,((count+cols-1)//cols)*row))
+            cv.delete("all")
+            self.refs.clear()
+        self.origin = cv.canvasy(0)
+        first = max(0, int(self.origin)//row)
+        last = int(self.origin+h-1)//row
+        self.visible_rows = (first, last)
+        positions = range(first*cols, min(count,(last+1)*cols))
+        for pos in tuple(self.refs):
+            if pos not in positions:
+                cv.delete(f"tile{count-1-pos}")
+                del self.refs[pos]
+        for pos in positions:
+            if pos in self.refs:
+                continue
+            idx = count-1-pos
+            it = app.gallery[idx]
+            x, y = pos%cols*w//cols, pos//cols*row
+            right = (pos%cols+1)*w//cols
+            mid = (x+right)//2
+            tag = f"tile{idx}"
+            cv.create_rectangle(x+5,y+5,right-5,y+row-5,fill=CARD_BG,width=2,
+                                outline=BLUE if idx==app.sel_index else DEV_BORDER,tags=tag)
+            key = (it["path"], max(1,min(288,w//cols-20)), row-42)
+            if key not in self.cache:
+                try:
+                    with Image.open(it["path"]) as im:
+                        app.read_gallery_meta(it, im)
+                        im.thumbnail(key[1:])
+                        self.cache[key] = ImageTk.PhotoImage(im)
+                except (OSError,ValueError,Image.DecompressionBombError):
+                    self.cache[key] = None
+                while len(self.cache)>max(64, len(positions)+cols):
+                    del self.cache[next(iter(self.cache))]
+            photo = self.cache.pop(key)
+            self.cache[key] = self.refs[pos] = photo
+            if photo:
+                cv.create_image(mid,y+(row-24)//2,image=photo,tags=tag)
+            cv.create_text(mid,y+row-18,text=app._caption_text(it["path"],it["meta"]),
+                           font=app.f.b9,fill=TXT,tags=tag)
+
+    def click(self, event):
+        for tag in self.cv.gettags("current"):
+            if tag.startswith("tile"):
+                self.app.select(int(tag[4:]))
+                break
+
+
+
+
+
+class StudioPanel(tk.Canvas):
+    def __init__(self, parent, color, radius=14, pad=12, **kw):
+        super().__init__(parent, bg=parent.cget("bg"), bd=0, highlightthickness=0, width=1, height=1, **kw)
+        self.inner = tk.Frame(self,bg=color)
+        self.inner.place(x=pad,y=pad,relwidth=1,relheight=1,width=-2*pad,height=-2*pad)
+        def shape(e):
+            w,h=e.width-1,e.height-1
+            r=min(radius,w//2,h//2)
+            self.delete("edge")
+            self.create_polygon(r,0,w-r,0,w,0,w,r,w,h-r,w,h,w-r,h,r,h,0,h,0,h-r,0,r,0,0,
+                                smooth=True,splinesteps=18,fill=color,outline=DEV_BORDER,tags="edge")
+        self.bind("<Configure>",shape)
+
+
+class GraphiteStudio:
+    titles = {
+        "tr": ("Görsel üret","Görsel modeli","İstem","Negatif istem","En boy oranı","Çözünürlük","Kalite","İnce ayarlar","Önizleme","Son görseller","Tüm araçlar","Modeller","Ağ","Görsel oluştur","Dosyayı göster","Lisanslar","Görsel seçin veya bir istem yazın","Geri","Bağlantı"),
+        "en": ("Generate","Image model","Prompt","Negative prompt","Aspect ratio","Resolution","Quality","Advanced","Preview","Recent images","All tools","Models","Network","Generate image","Show file","Licenses","Choose an image or enter a prompt","Back","Connection"),
+        "de": ("Erstellen","Bildmodell","Prompt","Negativprompt","Seitenverhältnis","Auflösung","Qualität","Erweitert","Vorschau","Letzte Bilder","Alle Werkzeuge","Modelle","Netzwerk","Bild erstellen","Datei anzeigen","Lizenzen","Bild wählen oder Prompt eingeben","Zurück","Verbindung"),
+        "ko": ("이미지 생성","이미지 모델","프롬프트","네거티브 프롬프트","화면 비율","해상도","품질","고급 설정","미리보기","최근 이미지","모든 도구","모델","네트워크","이미지 생성","파일 보기","라이선스","이미지를 선택하거나 프롬프트를 입력하세요","뒤로","연결")
+    }
+
+    def __init__(self, app):
+        self.a=app
+        self.f=app.f
+        self.root=app.r
+        self.lang=T.code
+        self.l=self.titles.get(T.code,self.titles["en"])
+        self.page=tk.Frame(app.r,bg=BG)
+        self.page.pack(fill="both",expand=True)
+        self.page.lift()
+        self.page.columnconfigure(0,weight=1)
+        self.page.rowconfigure(2,weight=1)
+        self.last=None
+        self.photos=[]
+        self.narrow=None
+        self.right=False
+        self.pending=None
+        self.buttons=[]
+        self.translated=[]
+        self.header=tk.Frame(self.page,bg=BG)
+        self.header.grid(row=0,column=0,sticky="ew",padx=15,pady=(6,3))
+        self.header.columnconfigure(0,weight=1)
+        title=tk.Frame(self.header,bg=BG)
+        title.grid(row=0,column=0,sticky="w")
+        self.label(title,"◈",self.f.b18,BLUE).pack(side="left",padx=(0,8))
+        self.label(title,APP_NAME,self.f.b12).pack(side="left")
+        self.label(title,(APP_EDITION.strip() or "FREE")+"  "+APP_VERSION,self.f.b9,BLUE).pack(side="left",padx=10)
+        tools=tk.Frame(self.header,bg=BG)
+        tools.grid(row=0,column=1,sticky="e")
+        self.action(tools,self.l[15],app.show_licenses).pack(side="right")
+        self.options_button=self.action(tools,"",self.details)
+        self.options_button.pack(side="right",padx=6)
+        self.back=self.action(app.option_bar,"",self.home)
+        self.back.pack(side="left",padx=8,pady=6)
+        self.sections=[]
+        for i in range(3):
+            btn=self.action(app.option_bar,"",lambda n=i:self.details(n))
+            btn.pack(side="left",fill="x",expand=True,padx=3,pady=6)
+            self.sections.append(btn)
+        self.option_labels()
+        app.quick_net=self.action(tools,"◎  "+self.l[12],app.open_network_window)
+        app.quick_net.pack(side="right")
+        self.license_row=tk.Frame(self.page,bg=BG)
+        self.license_row.grid(row=1,column=0,sticky="ew",padx=12)
+        app.hdr_lbl=tk.Label(self.license_row,bg=BG,bd=0)
+        self.body=tk.Frame(self.page,bg=BG)
+        self.body.grid(row=2,column=0,sticky="nsew",padx=12)
+        self.body.columnconfigure(0,weight=1)
+        self.body.rowconfigure(1,weight=1)
+        self.nav=tk.Frame(self.body,bg=BG)
+        self.nav.grid(row=0,column=0,sticky="ew",pady=(2,7))
+        self.nav_buttons=[]
+        self.tab("◫  "+self.l[0],lambda:self.choose(False))
+        self.tab("▣  "+self.l[8],lambda:self.choose(True))
+        app.pro_btns=[]
+        for mod in PRO_MODULES:
+            self.tab(mod.feature_text().strip(),lambda m=mod:m.open_window(app))
+            app.pro_btns.append((mod,self.nav_buttons[-1]))
+        app.btn_edit=next((b for m,b in app.pro_btns if m is EDITOR),None)
+        self.tab(t("btn_style"),app.open_style_window)
+        app.btn_style=self.nav_buttons[-1]
+        self.tab("▤  "+self.l[11],app.b_models.invoke)
+        self.content=tk.Frame(self.body,bg=BG)
+        self.content.grid(row=1,column=0,sticky="nsew")
+        self.content.columnconfigure(1,weight=1)
+        self.content.rowconfigure(0,weight=1)
+        self.controls=StudioPanel(self.content,FRM,pad=10)
+        self.view=StudioPanel(self.content,FRM,pad=11)
+        self.settings(self.controls.inner)
+        self.gallery(self.view.inner)
+        bottom=tk.Frame(self.page,bg=BG)
+        bottom.grid(row=3,column=0,sticky="ew",padx=16,pady=7)
+        self.meters=[]
+        for name in ("RAM","VRAM"):
+            lbl=self.label(bottom,name,self.f.n9,LBL)
+            lbl.pack(side="left",padx=(0,5))
+            meter=ttk.Progressbar(bottom,length=70,maximum=100)
+            meter.pack(side="left",padx=(0,12))
+            self.meters.append((lbl,meter))
+        tk.Label(bottom,textvariable=app.v_status,anchor="e",bg=BG,fg=GREEN,font=self.f.b9).pack(side="right",fill="x",expand=True)
+        self.content.bind("<Configure>",self.resize)
+        self.root.after_idle(self.update)
+        self.root.after(900,self.memory)
+        app.v_model.trace_add("write",lambda *_:self.root.after_idle(self.refresh_model))
+        self.refresh_model()
+
+    def label(self,parent,text,font=None,fg=None):
+        widget=tk.Label(parent,text=text,font=font or self.f.b10,bg=parent.cget("bg"),fg=fg or TXT,anchor="w",bd=0)
+
+        self.track(widget,text)
+        return widget
+
+    def track(self,widget,text):
+        for i,label in enumerate(self.l):
+            if text and text.endswith(label):
+                self.translated.append((widget,text[:-len(label)],i))
+                break
+
+    def action(self,parent,text,cmd):
+        b=tk.Button(parent,text=text,command=cmd,relief="flat",bd=0,cursor="hand2",
+                    font=self.f.b9,fg=TXT,bg=parent.cget("bg"),activebackground="#314E47",
+                    activeforeground=BLUE,padx=8,pady=6,highlightthickness=1,highlightbackground=parent.cget("bg"))
+        self.track(b,text)
+        b.bind("<Enter>",lambda e:b.configure(bg="#37403F"))
+        b.bind("<Leave>",lambda e:b.configure(bg=parent.cget("bg")))
+        return b
+
+    def tab(self,text,command):
+        self.nav_buttons.append(self.action(self.nav,text,command))
+
+    def arrange(self,width):
+        narrow=width<970
+        self.narrow=narrow
+        if narrow:
+            active,hidden=(self.view,self.controls) if self.right else (self.controls,self.view)
+            hidden.place_forget()
+            active.place(x=0,y=0,width=0,height=0,relwidth=1,relheight=1)
+        else:
+            sidebar=min(560,max(355,int(width*.32)))
+            self.controls.place(x=0,y=0,relwidth=0,width=sidebar-10,height=0,relheight=1)
+            self.view.place(x=sidebar,y=0,relwidth=1,width=-sidebar,height=0,relheight=1)
+
+    def resize(self,e):
+        width=e if isinstance(e,int) else e.width
+        self.arrange(width)
+        columns=max(2,min(len(self.nav_buttons),width//max(130,max(b.winfo_reqwidth() for b in self.nav_buttons))))
+        if columns!=getattr(self,"columns",0):
+            self.columns=columns
+            for i,b in enumerate(self.nav_buttons):
+                self.nav.columnconfigure(i,weight=int(i<columns),uniform="nav" if i<columns else "")
+                b.grid(row=i//columns,column=i%columns,sticky="ew",padx=1)
+
+    def choose(self,right):
+        self.right=right
+        self.arrange(self.content.winfo_width())
+        for i,b in enumerate(self.nav_buttons[:2]):
+            b.configure(fg=BLUE if i==int(right) else TXT)
+        if not right:
+            self.column.canvas.yview_moveto(0)
+            self.prompt.focus_set()
+        else:
+            self.image.focus_set()
+        self.schedule()
+
+    def option_labels(self):
+        labels={
+            "tr":("Ayarlar","Üretim","Sistem ve kayıtlar","Seçili görsel"),
+            "de":("Einstellungen","Erstellen","System und Protokoll","Auswahl"),
+            "ko":("설정","생성","시스템 및 로그","선택한 이미지")
+        }.get(T.code,("Settings","Generation","System and logs","Selected image"))
+        self.options_button.config(text="⚙  "+labels[0])
+        self.back.config(text="‹  "+self.l[17])
+        for b,text in zip(self.sections,labels[1:]):
+            b.config(text=text)
+
+    def details(self,section=0):
+        self.a.options.place(x=0,y=0,relwidth=1,relheight=1)
+        self.a.options.lift()
+        for i,(pane,btn) in enumerate(zip(self.a.option_pages,self.sections)):
+            if i==section:
+                pane.grid(row=1,column=0,sticky="nsew")
+            else:
+                pane.grid_remove()
+            btn.config(fg=BLUE if i==section else TXT)
+        self.sections[section].focus_set()
+
+    def home(self):
+        self.a.options.place_forget()
+        self.refresh_model()
+        self.schedule()
+        self.choose(self.right)
+
+    def field(self,parent,var,items,callback=None):
+        k=KeyCombo(parent,var,items,width=12,on_change=callback)
+        k.cb.pack(fill="x",pady=(5,7),ipady=3)
+        self.a.combos.append(k)
+        return k
+
+    def peer(self,parent,original,height):
+        w=tk.Text(parent)
+        name=str(w)
+        w.tk.call("destroy",name)
+        original.tk.call(original._w,"peer","create",name,"-height",height,"-width",8,"-wrap","word",
+                         "-background","#303236","-foreground",TXT,"-insertbackground",TXT,"-font",self.f.n10,
+                         "-selectbackground","#28554D","-padx",10,"-pady",8,"-relief","flat",
+                         "-highlightthickness",1,"-highlightbackground","#43464B","-highlightcolor",BLUE)
+        w.pack(fill="x",pady=(4,8))
+        return w
+
+    def settings(self,parent):
+        a=self.a
+        primary=StudioPanel(parent,"#0D705B",radius=10,pad=4)
+        primary.configure(height=49)
+        primary.pack(side="bottom",fill="x",pady=(10,0))
+        self.start=tk.Button(primary.inner,command=a.bs.invoke,text="✧  "+self.l[13],font=self.f.b12,
+                             bg="#0D705B",fg="white",activebackground="#13856D",activeforeground="white",
+                             relief="flat",bd=0,cursor="hand2")
+        self.start.pack(fill="both",expand=True)
+        actions=tk.Frame(parent,bg=FRM)
+        actions.pack(side="bottom",fill="x",pady=(5,0))
+        self.enqueue=self.action(actions,"",a.enqueue_generation)
+        self.enqueue.pack(side="left",expand=True,fill="x")
+        self.queue_btn=self.action(actions,"",a.show_queue)
+        self.queue_btn.pack(side="right",expand=True,fill="x")
+        self.bar=ttk.Progressbar(parent,maximum=100)
+        self.bar.pack(side="bottom",fill="x",pady=(6,0))
+        self.column=ScrollColumn(parent,FRM)
+        self.column.outer.pack(fill="both",expand=True)
+        box=self.column.inner
+        self.label(box,self.l[1]).pack(fill="x",pady=(3,0))
+        self.models=self.field(box,a.v_model,a._image_model_items)
+        head=tk.Frame(box,bg=FRM)
+        head.pack(fill="x",pady=(5,0))
+        self.label(head,self.l[2]).pack(side="left")
+        dark_check(head,a.v_use_llm,self.f,fg=BLUE).pack(side="right")
+        self.label(head,"Ollama",self.f.n9,BLUE).pack(side="right")
+        self.prompt=self.peer(box,a.txt_prompt,4)
+        self.neg=self.peer(box,a.txt_extra,2)
+        self.neg.pack_forget()
+        self.neg_button=self.action(box,"＋  "+self.l[3],self.toggle_negative)
+        self.neg_button.pack(fill="x")
+        ttk.Separator(box).pack(fill="x",pady=9)
+        self.label(box,self.l[4]).pack(fill="x")
+        row=tk.Frame(box,bg=FRM)
+        row.pack(fill="x",pady=(6,10))
+        self.ratios=[]
+        for n,(name,aspect,orient) in enumerate([("1:1","1:1","landscape"),("4:3","4:3","landscape"),("16:9","16:9","landscape"),("9:16","16:9","portrait")]):
+            row.columnconfigure(n,weight=1,uniform="ratio")
+            b=tk.Button(row,text=["□","▭","▬","▯"][n]+"\n"+name,command=lambda x=aspect,y=orient:self.ratio(x,y),
+                        font=self.f.b10,relief="flat",bd=0,bg=BTN,fg=TXT,pady=6,activebackground="#28554D",activeforeground=BLUE)
+            b.grid(row=0,column=n,sticky="ew",padx=3)
+            self.ratios.append((b,aspect,orient))
+        row=tk.Frame(box,bg=FRM)
+        row.pack(fill="x")
+        for n,(name,var,items) in enumerate(((self.l[5],a.v_res,a._res_items),(self.l[6],a.v_quality,a._quality_items))):
+            cell=tk.Frame(row,bg=FRM)
+            row.columnconfigure(n,weight=1,uniform="two")
+            cell.grid(row=0,column=n,sticky="ew",padx=2)
+            self.label(cell,name).pack(fill="x")
+            self.field(cell,var,items)
+        self.pixels=self.label(box,"",self.f.n9,LBL)
+        self.pixels.pack(fill="x")
+        a.size_controls(box).pack(fill="x",pady=3)
+        self.local_labels=[]
+        self.fields={}
+        def named(widget,key):
+            self.local_labels.append((widget,key))
+            widget.configure(text=t(key).strip().rstrip(":"))
+            return widget
+
+        def row():
+            r=tk.Frame(box,bg=FRM)
+            r.pack(fill="x",pady=3)
+            return r
+
+        def group(key):
+            bar=row()
+            named(self.label(bar,"",self.f.b10,BLUE),key).pack(side="left")
+            tk.Frame(bar,bg="#43464B",height=1).pack(side="left",fill="x",expand=True,padx=(10,0))
+
+        def pair(*specs):
+            line=row()
+            for i,(key,var,items,fn) in enumerate(specs):
+                line.columnconfigure(i,weight=1,uniform="fields")
+                cell=tk.Frame(line,bg=FRM)
+                cell.grid(row=0,column=i,sticky="ew",padx=(0,5) if not i else (5,0))
+                named(self.label(cell,"",self.f.b9,LBL),key).pack(fill="x")
+                self.fields[key]=self.field(cell,var,items,fn)
+
+        tools=row()
+        tools.columnconfigure((0,1),weight=1,uniform="tools")
+        self.lora=self.action(tools,"＋  LoRA",a.b_lora.invoke)
+        self.tuning=self.action(tools,"›  "+self.l[7],a.b_adv.invoke)
+        for i,button in enumerate((self.lora,self.tuning)):
+            button.configure(bg=BTN,highlightbackground="#45494D")
+            button.bind("<Leave>",lambda e:e.widget.configure(bg=BTN))
+            button.grid(row=0,column=i,sticky="ew",padx=2)
+        line=row()
+        self.count_label=self.label(line,t("lbl_count"),self.f.b9,LBL)
+        self.count_label.pack(side="left")
+        ttk.Combobox(line,textvariable=a.v_count,values=[str(i) for i in range(1,9)],state="readonly",width=4).pack(side="left",padx=(5,12))
+        self.orientation=KeyCombo(line,a.v_orient,a._orient_items,width=8)
+        self.aspect=KeyCombo(line,a.v_aspect,a._aspect_items,width=7)
+        a.combos.extend((self.orientation,self.aspect))
+        self.aspect.cb.pack(side="left",expand=True,fill="x",padx=(0,6))
+        self.orientation.cb.pack(side="left",expand=True,fill="x")
+        group("dev_lbl")
+        self.hardware=self.label(box,"",self.f.n9,LBL)
+        self.hardware.config(justify="left",wraplength=300)
+        self.hardware.pack(fill="x",pady=(1,6))
+        pair(("lbl_img_host",a.v_image_host,a._image_host_items,a.on_image_host_change),
+             ("profile_lbl",a.v_profile,a._profile_items,None))
+        self.profile=self.label(box,"",self.f.n9,WARN)
+        self.profile.configure(justify="left",wraplength=300)
+        self.profile.pack(fill="x",pady=(0,6))
+        pair(("lbl_llm",a.v_llm,a._prompt_llm_items,None),
+             ("lbl_translator",a.v_translator,a._translator_items,None))
+        network=row()
+        named(self.label(network,"",self.f.b9,LBL),"lbl_llm_server").pack(side="left")
+        self.host=KeyCombo(network,a.v_llm_host,a._host_items,width=7,on_change=a.on_host_change)
+        a.combos.append(self.host)
+        self.host.cb.pack(side="left",expand=True,fill="x",padx=(8,3),ipady=3)
+        self.scan=named(self.action(network,"",a.b_scan.invoke),"btn_scan")
+        self.scan.pack(side="right")
+        named(self.action(network,"",a.b_net.invoke),"btn_net_server").pack(side="right")
+        self.network=self.label(box,"",self.f.n9,GREEN)
+        self.network.configure(justify="left")
+        self.network.pack(fill="x")
+        self.show_prompt=named(dark_check(box,a.v_show_prompt,self.f,bg=FRM),"show_prompt")
+        self.show_prompt.pack(fill="x")
+        face=row()
+        self.fix=named(dark_check(face,a.v_detailer,self.f,bg=FRM),"use_detailer")
+        self.fix.pack(side="left")
+        named(self.action(face,"",a.b_refine.invoke),"btn_refine_panel").pack(side="right")
+        output=row()
+        self.output_title=self.label(output,re.sub(r"^\s*\d+[.)]\s*", "", t("sec2")),self.f.b10,BLUE)
+        self.output_title.pack(side="left")
+        self.language=ttk.Combobox(output,textvariable=a.v_lang,values=list(LANGS.keys()),state="readonly",width=12)
+        self.language.pack(side="right")
+        self.language.bind("<<ComboboxSelected>>",lambda e:a.on_lang())
+        folder=row()
+        named(self.action(folder,"",a.b_open.invoke),"btn_open_folder").pack(side="right")
+        named(self.action(folder,"",a.b_out.invoke),"btn_folder").pack(side="right")
+        self.path=tk.Entry(folder,textvariable=a.v_outdir,state="readonly",readonlybackground=CANVAS_BG,
+                           bd=0,highlightthickness=0,fg=LBL,font=self.f.n9,width=8)
+        self.path.pack(side="left",fill="x",expand=True,ipady=6)
+        self.shutdown=named(dark_check(box,a.v_shutdown,self.f,fg=WARN,bg=FRM),"chk_shutdown")
+        self.shutdown.pack(fill="x",pady=(0,5))
+        group("log_title")
+        self.log=self.peer(box,a.txt_log,4)
+        self.log.configure(state="disabled",font=self.f.mono,bg=CANVAS_BG,fg="#9CDCCB",highlightthickness=0)
+        self.log.pack_configure(fill="both",expand=True,pady=(2,0))
+        def size_labels(e):
+            width=max(160,e.width-12)
+            for label in (self.hardware,self.profile,self.network,self.show_prompt,self.shutdown):
+                label.config(wraplength=width)
+        box.bind("<Configure>",size_labels,add="+")
+
+        for var in (a.v_aspect,a.v_orient,a.v_res,a.v_custom_size,a.v_custom_w,a.v_custom_h):
+            var.trace_add("write",lambda *_:self.root.after_idle(self.refresh_model))
+
+    def ratio(self,aspect,orient):
+        self.a.v_custom_size.set(False)
+        self.a.v_aspect.set(aspect)
+        self.a.v_orient.set(orient)
+
+    def toggle_negative(self):
+        if self.neg.winfo_manager():
+            self.neg.pack_forget()
+        elif self.a.model().get("neg"):
+            self.neg.pack(after=self.neg_button,fill="x",pady=4)
+
+    def refresh_model(self):
+        a=self.a
+        m=a.model()
+        self.models.refresh()
+        if not m:
+            return
+        if not m.get("neg"):
+            self.neg.pack_forget()
+        self.neg_button.configure(state="normal" if m.get("neg") else "disabled",
+                                  text="＋  "+self.l[3] if m.get("neg") else t("sec5_na",name=m["name"]),wraplength=285)
+        x,y=a.v_aspect.get(),a.v_orient.get()
+        for b,aspect,orient in self.ratios:
+            on=x==aspect and (x=="1:1" or y==orient)
+            b.configure(bg="#254C43" if on else BTN,fg=BLUE if on else TXT)
+        w,h=core.compute_size(m["base_px"],x,y,a.v_res.get())
+        self.pixels.config(text=self.a.size_text() if self.a.v_custom_size.get() else f"{w} × {h} px" if "auto" not in (x,y) else t("auto"))
+
+    def gallery(self,parent):
+        a=self.a
+        head=tk.Frame(parent,bg=FRM)
+        head.pack(fill="x")
+        self.preview_title=self.label(head,self.l[8],self.f.b12)
+        self.preview_title.pack(side="left")
+        self.selection=self.action(head,"•••  "+self.sections[2]["text"],lambda:self.details(2))
+        self.selection.pack(side="right")
+        self.action(head,self.l[14],a.b_show.invoke).pack(side="right")
+        import ails_comfy
+        from types import SimpleNamespace
+        ails_comfy.monitor(a).bar(parent,SimpleNamespace(FRM=FRM,BLUE=BLUE,TXT=TXT,BG=BG,VIDEO_MOD=VIDEO_MOD),True)
+        if a.b_edit:
+            self.action(head,EDITOR.gallery_text(),a.b_edit.invoke).pack(side="right")
+        self.shortcuts=[]
+        for original in (a.b_reuse,a.b_copy,a.b_up,a.b_refine_gal,*(b for m,b in a.pro_gal_btns if m is not EDITOR)):
+            button=self.action(head,"",original.invoke)
+            self.shortcuts.append((original,button))
+        def fit_shortcuts(event=None):
+            available=head.winfo_width()-sum(b.winfo_reqwidth() for b in head.pack_slaves() if b not in [x[1] for x in self.shortcuts])-20
+            for original,b in self.shortcuts:
+                text=original.cget("text")
+                if text!=b["text"]:
+                    b.config(text=text)
+                if b.winfo_reqwidth()<=available:
+                    if not b.winfo_manager():
+                        b.pack(side="right")
+                    available-=b.winfo_reqwidth()
+                else:
+                    b.pack_forget()
+        head.bind("<Configure>",fit_shortcuts)
+        self.fit_shortcuts=fit_shortcuts
+        strip=tk.Frame(parent,bg=FRM)
+        strip.pack(side="bottom",fill="x")
+        self.gallery_title=self.label(strip,self.l[9])
+        self.gallery_title.pack(fill="x",pady=5)
+        self.strip=GalleryGrid(strip,a)
+        self.strip.pack(fill="x")
+        parent.bind("<Configure>",lambda e:self.strip.config(height=max(100,int(e.height*.38))),add="+")
+        self.meta=self.label(parent,"",self.f.n9,LBL)
+        self.meta.pack(side="bottom",fill="x",pady=5)
+        self.image=tk.Canvas(parent,background=CANVAS_BG,width=1,height=1,highlightthickness=0)
+        self.image.pack(fill="both",expand=True,pady=(5,0))
+        self.image.bind("<Configure>",lambda _:self.schedule())
+
+    def schedule(self):
+        if self.pending:
+            self.root.after_cancel(self.pending)
+        self.pending=self.root.after(110,self.paint)
+
+    def paint(self):
+        self.pending=None
+        if not self.image.winfo_ismapped():
+            return
+        from PIL import Image,ImageTk,ImageOps,ImageDraw
+        a=self.a
+        w,h=self.image.winfo_width(),self.image.winfo_height()
+        if min(w,h)<4:
+            return
+        self.image.delete("all")
+        self.photos=[]
+        self.meta.config(text="")
+        it=a.selected_item()
+        if it:
+            try:
+                with Image.open(it["path"]) as im:
+                    size=im.size
+                    if im.width>w or im.height>h:
+                        im.thumbnail((w,h),Image.Resampling.LANCZOS,reducing_gap=2.0)
+                        display=im.convert("RGB")
+                    else:
+                        display=ImageOps.contain(im.convert("RGB"),(w,h),Image.Resampling.LANCZOS)
+                self.photos.append(ImageTk.PhotoImage(display))
+                self.image.create_image(w//2,h//2,image=self.photos[-1])
+                self.meta.config(text=f"{size[0]} × {size[1]}   ·   Seed {it['meta'].get('seed','—')}   ·   {os.path.basename(it['path'])}")
+            except (OSError,ValueError):
+                self.image.create_text(w//2,h//2,text=os.path.basename(it["path"]),fill=LBL)
+        else:
+            self.image.create_text(w//2,h//2,text=self.l[16],font=self.f.b11,fill=LBL)
+
+    def update(self):
+        a=self.a
+        if self.lang!=T.code:
+            self.lang=T.code
+            self.l=self.titles[T.code]
+            self.option_labels()
+            for widget,prefix,index in self.translated:
+                widget.config(text=prefix+self.l[index])
+            self.output_title.config(text=re.sub(r"^\s*\d+[.)]\s*", "", t("sec2")))
+            a.queue_changed()
+            self.count_label.config(text=t("lbl_count"))
+            for widget,key in self.local_labels:
+                widget.configure(text=t(key).strip().rstrip(":"))
+            self.selection.config(text="•••  "+self.sections[2]["text"])
+            self.last=None
+            self.root.after_idle(self.fit_shortcuts)
+            self.refresh_model()
+            self.root.after_idle(lambda: self.resize(self.content.winfo_width()))
+        stamp=(len(a.gallery),a.sel_index,id(a.selected_item()))
+        if stamp!=self.last:
+            self.last=stamp
+            self.gallery_title.config(text=f"{self.l[9]}   ·   {len(a.gallery)}")
+            self.schedule()
+        self.lora.configure(text="＋  LoRA    "+str(len(a.st.get("loras",[]))))
+        for source,target in ((a.lbl_hw,self.hardware),(a.lbl_prof_info,self.profile),(a.lbl_net,self.network)):
+            text=source.cget("text")
+            if text!=target.cget("text"):
+                target.configure(text=text)
+        for original,button in self.shortcuts:
+            state="disabled" if original.instate(["disabled"]) else "normal"
+            if button.cget("state")!=state:
+                button.configure(state=state)
+        self.scan.configure(state="disabled" if a.b_scan.instate(["disabled"]) else "normal")
+        self.bar.configure(value=float(a.pg["value"]))
+        caption=a.queue_words()[5] if a.queue_paused and a.waiting else "✧  "+self.l[13]
+        self.start.configure(text=t("btn_stop") if a.running() else caption,bg=RED if a.running() else "#0D705B")
+        self.root.after(400,self.update)
+
+    def memory(self):
+        hw=self.a.hw
+        def sample():
+            total=hw.ram_total_gb
+            ram=core.ram_available_gb()
+            gpu=None
+            if core.gpu_ready(hw) and "torch" in sys.modules:
+                try:
+                    torch=sys.modules["torch"]
+                    if hw.backend=="mps":
+                        gpu=(torch.mps.driver_allocated_memory()/core.GB,torch.mps.recommended_max_memory()/core.GB)
+                    elif hw.backend=="xpu":
+                        gpu=(torch.xpu.memory_allocated(hw.gpu_index)/core.GB,hw.vram_gb)
+                    else:
+                        free,capacity=torch.cuda.mem_get_info(hw.gpu_index)
+                        gpu=((capacity-free)/core.GB,capacity/core.GB)
+                except Exception:
+                    gpu=None
+            self.a.post(self.display_memory, (total-ram,total) if total and ram is not None and ram>=0 else None,gpu)
+        threading.Thread(target=sample,daemon=True).start()
+
+    def display_memory(self,ram,gpu):
+        for title,(label,meter),pair in zip(("RAM","MPS" if self.a.hw.backend=="mps" else "VRAM"),self.meters,(ram,gpu)):
+            label.config(text=f"{title}  {pair[0]:.1f} / {pair[1]:.1f} GB" if pair else title+"  —")
+            meter.config(value=100*pair[0]/pair[1] if pair and pair[1] else 0)
+        self.root.after(3000,self.memory)
+
+
 
 
 class ImageStudio:
@@ -4658,16 +5925,15 @@ class ImageStudio:
 
         self.f = Fonts(root)
         self.f.apply_lang(T.code)
+        appearance(root,paths)
         set_dark(root, self.f)
         self.r.title(f"{APP_NAME} v{APP_VERSION}{APP_EDITION}")
-        sh = self.r.winfo_screenheight()
-        self.r.geometry(f"1480x{max(820, min(1000, sh - 80))}")
-        self.r.minsize(1200, 820)
+        fit_window(self.r, 1480, 1000, 1200, 820)
         self._set_icon()
 
         self.hw = core.detect_hardware()
         self.engine_info = core.engine_status(paths)
-        self.hw.cuda_usable = bool(self.engine_info and self.engine_info.get("cuda_ok"))
+        core.apply_engine_info(self.hw,self.engine_info)
         self.clients = {}
         self.engine = core.ImageEngine()
         self.q = queue.Queue()
@@ -4677,7 +5943,8 @@ class ImageStudio:
         self.llm_loc = None
         self.gallery = []
         self.sel_index = None
-        self.thumb_refs = []
+        self.gallery_views = []
+        self.gallery_index = {}
         self.preview_ref = None
         self.adv_win = None
         self.style_win = None
@@ -4690,12 +5957,17 @@ class ImageStudio:
         self.plan_missing = []
         _pro_ns = _ProNS(globals())
         ails_refine.attach(_pro_ns)
-        for _m in PRO_MODULES:
+        for _m in PRO_MODULES + ([JUDGE] if JUDGE is not None else []):
             _m.attach(_pro_ns)
         _lic_models = list(core.IMAGE_MODELS) + [m for pm in PRO_MODULES for m in getattr(pm, "LICENSE_MODELS", ())]
         threading.Thread(target=core.ensure_license_copies, args=(paths.models, _lic_models), daemon=True).start()
         self.lora_win = None
         self.after_job = None
+        self.waiting=[]
+        self.active_request=None
+        self.queue_paused=False
+        self.request_number=0
+        self.closing=False
         self.ratings = core.load_feedback(paths, with_scores=True)
         self.combos = []
         self._shutdown_active = False
@@ -4709,7 +5981,9 @@ class ImageStudio:
 
         self._init_vars()
         self._build()
+        self._restore_tuning(self._qmodel, initial=True)
         self.apply_lang()
+        self.autofit()
         self.r.protocol("WM_DELETE_WINDOW", self.on_close)
         self.r.after(60, self._poll)
         self._load_existing_gallery()
@@ -4726,6 +6000,48 @@ class ImageStudio:
         if self.st["image_host"] != "local":
             self.r.after(2500, self._auto_connect_image_host)
 
+    def _watch_monitor(self, e=None):
+        if e is not None and e.widget is not self.r:
+            return
+        if getattr(self, "_mon_after", None):
+            try:
+                self.r.after_cancel(self._mon_after)
+            except Exception:
+                pass
+        self._mon_after = self.r.after(500, self._monitor_check)
+
+    def _monitor_check(self):
+        self._mon_after = None
+        area = work_area(self.r)
+        if area != getattr(self, "_fit_area", None):
+            self.autofit(place=False)
+
+    def autofit(self, place=True):
+        r = self.r
+        area = work_area(r)
+        self._fit_area = area
+        x0, y0, aw, ah = area
+        ah = max(240, ah - FRAME_H)
+        aw = max(320, aw - FRAME_W)
+        r.minsize(min(780,aw),min(ah,480))
+        if place:
+            w = min(max(int(r.winfo_width()), 1480 if aw >= 1480 else aw), aw)
+            h = min(1000, ah)
+            r.geometry(f"{w}x{h}+{x0 + max(0, (aw - w) // 2)}+{y0}")
+            if IS_WIN and (aw < 1480 or ah < 900):
+                try:
+                    r.state("zoomed")
+                except Exception:
+                    pass
+        else:
+            cw, ch = int(r.winfo_width()), int(r.winfo_height())
+            if cw > aw or ch > ah:
+                r.geometry(f"{min(cw, aw)}x{min(ch, ah)}+{x0}+{y0}")
+        if not getattr(self, "_mon_bound", False):
+            r.bind("<Configure>", self._watch_monitor, add="+")
+            self._mon_bound = True
+        r.update_idletasks()
+
     def _init_vars(self):
         s = self.st
         self.v_lang = tk.StringVar(value=s["lang"])
@@ -4733,12 +6049,16 @@ class ImageStudio:
         self.v_image_host = tk.StringVar(value=s["image_host"])
         self.v_llm = tk.StringVar(value=s["llm"])
         self.v_llm_host = tk.StringVar(value=s["llm_host"])
+        self.v_translator = tk.StringVar(value=s.get("translator", "") or "")
         self.v_profile = tk.StringVar(value=s["profile"])
         self.v_use_llm = tk.BooleanVar(value=s["use_llm"])
         self.v_show_prompt = tk.BooleanVar(value=s["show_prompt"])
         self.v_aspect = tk.StringVar(value=s["aspect"])
         self.v_orient = tk.StringVar(value=s["orient"])
         self.v_res = tk.StringVar(value=s["res"])
+        self.v_custom_size=tk.BooleanVar(value=False)
+        self.v_custom_w=tk.StringVar(value="1024")
+        self.v_custom_h=tk.StringVar(value="1024")
         self.v_quality = tk.StringVar(value=s["quality"])
         self.v_creat = tk.IntVar(value=int(s["creativity"]))
         self.v_creat_auto = tk.BooleanVar(value=s["creativity_auto"])
@@ -4766,19 +6086,50 @@ class ImageStudio:
         self.v_model.trace_add("write", lambda *a: self._swap_quality())
         self.v_shutdown.trace_add("write", lambda *a: (not self.v_shutdown.get()) and self._cancel_shutdown())
 
+    def _tuning_vars(self):
+        return {"steps": (self.v_steps_manual,"0"), "sampler": (self.v_sampler,"auto"),
+                "hires": (self.v_hires,"auto"), "auto_neg": (self.v_auto_neg,True),
+                "detail": (self.v_detailer,False), "creativity": (self.v_creat,5),
+                "auto_cfg": (self.v_creat_auto,True)}
+
+    def _keep_tuning(self, key):
+        if not hasattr(self, "txt_extra"):
+            return
+        entry = {k:v.get() for k,(v,_) in self._tuning_vars().items()}
+        entry["steps"] = str(self._steps_manual())
+        entry["negative"] = self.txt_extra.get("1.0","end-1c")
+        self.st.setdefault("model_tuning", {})[key] = entry
+
+    def _restore_tuning(self, key, initial=False):
+        if not hasattr(self, "txt_extra"):
+            return
+        entry = self.st.get("model_tuning",{}).get(key,{})
+        if not initial or entry:
+            for k,(v,default) in self._tuning_vars().items():
+                v.set(entry.get(k,default))
+        self.txt_extra.configure(state="normal")
+        self.txt_extra.delete("1.0","end")
+        if self.model().get("neg"):
+            self.txt_extra.insert("1.0",entry.get("negative",""))
+        self._sync_step5()
+
     def _swap_quality(self):
         new = self.v_model.get()
         if new == self._qmodel:
             return
         qb = self.st.setdefault("quality_by_model", {})
         qb[self._qmodel] = self.v_quality.get()
+        self._keep_tuning(self._qmodel)
         self._qmodel = new
         self.v_quality.set(qb.get(new, "auto"))
+        self._restore_tuning(new)
 
     def _collect_settings(self):
+        self._keep_tuning(self.v_model.get())
         self.st.setdefault("quality_by_model", {})[self.v_model.get()] = self.v_quality.get()
         self.st.update({
             "lang": self.v_lang.get(), "model": self.v_model.get(), "llm": self.v_llm.get(),
+            "translator": self.v_translator.get(),
             "llm_host": self.v_llm_host.get() if self.v_llm_host.get() != "manual" else self._prev_host,
             "profile": self.v_profile.get(), "use_llm": self.v_use_llm.get(), "show_prompt": self.v_show_prompt.get(),
             "aspect": self.v_aspect.get(), "orient": self.v_orient.get(), "res": self.v_res.get(),
@@ -4812,27 +6163,20 @@ class ImageStudio:
         return lf
 
     def _build(self):
-        r = self.r
-        r.grid_columnconfigure(0, weight=0, minsize=720)
-        r.grid_columnconfigure(1, weight=1)
-        r.grid_rowconfigure(0, weight=1)
-
-        left = tk.Frame(r, bg=BG)
-        left.grid(row=0, column=0, sticky="nsew")
-        left.grid_columnconfigure(0, weight=1)
-        right = tk.Frame(r, bg=BG)
-        right.grid(row=0, column=1, sticky="nsew", padx=(0, 10), pady=8)
-        right.grid_columnconfigure(0, weight=1)
-        right.grid_rowconfigure(0, weight=1)
-
-        hdr = tk.Frame(left, bg=BG)
-        hdr.grid(row=0, column=0, pady=6)
-        self.hdr_lbl = tk.Label(hdr, text=f" 🎨 {APP_NAME.upper()} v{APP_VERSION}{APP_EDITION}", font=self.f.b18, bg=BG,
-                                fg=BLUE)
-        self.hdr_lbl.pack(side="left")
-        tk.Button(hdr, text="📜", bg=BG, fg="#aaaaaa", bd=0, font=self.f.n10, cursor="hand2",
-                  activebackground=BG, command=self.show_licenses).pack(side="left", padx=(10, 0))
-
+        self.options = tk.Frame(self.r, bg=BG)
+        self.options.columnconfigure(0, weight=1)
+        self.options.rowconfigure(1, weight=1)
+        self.option_bar = tk.Frame(self.options, bg=FRM)
+        self.option_bar.grid(row=0,column=0,sticky="ew",padx=12,pady=8)
+        self.option_pages = []
+        surfaces = []
+        for i in range(3):
+            pane = tk.Frame(self.options,bg=BG)
+            self.option_pages.append(pane)
+            surface = scroll_surface(pane, min_width=350 if i==2 else 0)
+            surface.columnconfigure(0,weight=1)
+            surfaces.append(surface)
+        generate, left, right = surfaces
         dev = tk.Frame(left, bg=DEV_BG, highlightthickness=1, highlightbackground=DEV_BORDER)
         dev.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 6))
         dev.grid_columnconfigure(2, weight=1)
@@ -4848,23 +6192,7 @@ class ImageStudio:
         self.lbl_prof_info = tk.Label(dev, bg=DEV_BG, fg=WARN, font=self.f.b9, anchor="w", justify="left", wraplength=430)
         self.lbl_prof_info.grid(row=1, column=2, sticky="w", padx=(8, 8), pady=5)
 
-        feat = tk.Frame(left, bg=BG)
-        feat.grid(row=2, column=0, sticky="ew", padx=12, pady=(0, 6))
-        feat.grid_columnconfigure(0, weight=1)
-        self.btn_style = tk.Button(feat, bg=ORANGE, fg="white", font=self.f.b11, relief="flat", cursor="hand2",
-                                   activebackground="#ff5722", command=self.open_style_window)
-        self.btn_style.grid(row=0, column=0, sticky="ew", ipady=5)
-        self.pro_btns = []
-        for i, m in enumerate(PRO_MODULES):
-            n = i + 1
-            row, col = divmod(n, 2)
-            feat.grid_columnconfigure(col, weight=1)
-            b = tk.Button(feat, bg=ORANGE, fg="white", font=self.f.b11, relief="flat", cursor="hand2",
-                          activebackground="#ff5722", command=lambda m=m: m.open_window(self))
-            b.grid(row=row, column=col, sticky="ew", ipady=5, padx=(6 if col else 0, 0), pady=(6 if row else 0, 0))
-            self.pro_btns.append((m, b))
-        self.btn_edit = next((b for m, b in self.pro_btns if m is EDITOR), None)
-
+        left = generate
         self.l1 = self._labelframe(left, 3, sticky="nsew", weight=2)
         opt = tk.Frame(self.l1, bg=BG)
         opt.pack(side="bottom", fill="x", padx=6, pady=(0, 3))
@@ -4886,8 +6214,9 @@ class ImageStudio:
                                   wrap="word", relief="flat")
         self.txt_prompt.pack(fill="both", expand=True, padx=10, pady=(4, 2))
 
-        self.l2 = self._labelframe(left, 4)
+        self.l2 = self._labelframe(surfaces[1], 4)
         self.lbl_out = ttk.Label(self.l2, textvariable=self.v_outdir)
+        self.lbl_out.configure(wraplength=440)
         self.lbl_out.pack(side="left", padx=10, pady=4)
         self.b_open = ttk.Button(self.l2, command=lambda: self.open_path(self.v_outdir.get()))
         self.b_open.pack(side="right", padx=(2, 10), pady=3)
@@ -4936,7 +6265,7 @@ class ImageStudio:
         self.v_model.trace_add("write", lambda *a: self.kc_quality.refresh())
         self.lbl_llm = tk.Label(row4, bg=BG, fg=TXT, font=self.f.n9)
         self.lbl_llm.pack(side="left", padx=(12, 2))
-        self.kc_llm = KeyCombo(row4, self.v_llm, self._llm_items, width=22)
+        self.kc_llm = KeyCombo(row4, self.v_llm, self._prompt_llm_items, width=22)
         self.kc_llm.cb.pack(side="left", fill="x", expand=True)
         self.combos.append(self.kc_llm)
         row4b = tk.Frame(self.l4, bg=BG)
@@ -4950,7 +6279,12 @@ class ImageStudio:
         self.b_scan.pack(side="left", padx=(8, 2))
         self.b_help = ttk.Button(row4b, text="❔", width=3, command=self.on_remote_help)
         self.b_help.pack(side="left", padx=2)
-        self.lbl_llm_loc = tk.Label(self.l4, bg=BG, fg="#888888", font=self.f.n9, anchor="w", justify="left", wraplength=680)
+        self.lbl_translator = tk.Label(row4b, bg=BG, fg=TXT, font=self.f.n9)
+        self.lbl_translator.pack(side="left", padx=(12, 2))
+        self.kc_tr = KeyCombo(row4b, self.v_translator, self._translator_items, width=20)
+        self.kc_tr.cb.pack(side="left", fill="x", expand=True)
+        self.combos.append(self.kc_tr)
+        self.lbl_llm_loc = tk.Label(self.l4, bg=BG, fg="#A5A9AE", font=self.f.n9, anchor="w", justify="left", wraplength=680)
         self.lbl_llm_loc.pack(fill="x", padx=10, pady=(1, 2))
         row4c = tk.Frame(self.l4, bg=BG)
         row4c.pack(fill="x", padx=6, pady=(0, 4))
@@ -4962,17 +6296,18 @@ class ImageStudio:
         self.combos.append(self.kc_img_host)
         self.b_net = ttk.Button(row4c, command=self.open_network_window)
         self.b_net.pack(side="left", padx=(8, 2))
-        self.lbl_net = tk.Label(row4c, bg=BG, fg="#888888", font=self.f.n9, anchor="w")
+        self.lbl_net = tk.Label(row4c, bg=BG, fg="#A5A9AE", font=self.f.n9, anchor="w")
         self.lbl_net.pack(side="left", padx=(6, 2), fill="x", expand=True)
 
         self.l5 = self._labelframe(left, 7, sticky="nsew", weight=1)
-        self.lbl_hint5 = tk.Label(self.l5, bg=BG, fg="#888888", font=self.f.n9, anchor="w", justify="left", wraplength=680)
+        self.lbl_hint5 = tk.Label(self.l5, bg=BG, fg="#A5A9AE", font=self.f.n9, anchor="w", justify="left", wraplength=680)
         self.lbl_hint5.pack(side="bottom", fill="x", padx=10, pady=(0, 3))
         self.txt_extra = tk.Text(self.l5, height=2, font=self.f.n10, bg=FRM, fg=TXT, insertbackground=TXT,
                                  wrap="word", relief="flat")
         self.txt_extra.pack(fill="both", expand=True, padx=10, pady=(4, 1))
         self.v_model.trace_add("write", lambda *a: self._sync_step5())
 
+        left = surfaces[1]
         self.l6 = self._labelframe(left, 8)
         row6 = tk.Frame(self.l6, bg=BG)
         row6.pack(fill="x", padx=6, pady=4)
@@ -4989,7 +6324,7 @@ class ImageStudio:
         self.cb_lang = ttk.Combobox(self.l7, textvariable=self.v_lang, values=list(LANGS.keys()), state="readonly", width=22)
         self.cb_lang.pack(side="left", padx=10, pady=4)
         self.cb_lang.bind("<<ComboboxSelected>>", lambda e: self.on_lang())
-
+        left = generate
         stf = ttk.Frame(left)
         stf.grid(row=10, column=0, sticky="ew", padx=12, pady=3)
         self.pg = ttk.Progressbar(stf, length=100, mode="determinate", maximum=100)
@@ -5005,19 +6340,19 @@ class ImageStudio:
 
         act = tk.Frame(left, bg=BG)
         act.grid(row=11, column=0, sticky="ew", padx=12, pady=4)
-        self.bs = tk.Button(act, bg=BTN, fg="white", font=self.f.b12, command=self.on_start, cursor="hand2",
-                            activebackground="#555555", activeforeground="white")
+        self.bs = tk.Button(act, bg=ORANGE, fg="white", relief="flat", bd=0, font=self.f.b12, command=self.on_start, cursor="hand2",
+                            activebackground="#16836C", activeforeground="white")
         self.bs.pack(side="left", fill="x", expand=True, ipadx=20, ipady=6)
         self.chk_shutdown = dark_check(act, self.v_shutdown, self.f, fg=WARN)
         self.chk_shutdown.configure(font=self.f.b10)
         self.chk_shutdown.pack(side="right", padx=10)
 
-        self.log_fr = self._labelframe(left, 12, sticky="nsew", pady=(3, 10), weight=3)
+        self.log_fr = self._labelframe(surfaces[1], 12, sticky="nsew", pady=(3, 10), weight=3)
         left.grid_rowconfigure(3, minsize=140)
         left.grid_rowconfigure(7, minsize=80)
-        left.grid_rowconfigure(12, minsize=92)
+        surfaces[1].grid_rowconfigure(12, minsize=160)
         sb = ttk.Scrollbar(self.log_fr, orient="vertical")
-        self.txt_log = tk.Text(self.log_fr, height=5, bg="#111111", fg="#00ff00", font=self.f.mono,
+        self.txt_log = tk.Text(self.log_fr, height=5, bg="#161719", fg="#8DE0BE", font=self.f.mono,
                                yscrollcommand=sb.set, relief="flat", wrap="word")
         sb.config(command=self.txt_log.yview)
         sb.pack(side="right", fill="y", pady=5)
@@ -5026,11 +6361,12 @@ class ImageStudio:
         self.gal_fr = ttk.LabelFrame(right)
         self.gal_fr.grid(row=0, column=0, sticky="nsew")
         self.gal_fr.grid_columnconfigure(0, weight=1)
-        self.gal_fr.grid_rowconfigure(0, weight=3)
-        self.gal_fr.grid_rowconfigure(3, weight=2)
-        self.lbl_preview = tk.Label(self.gal_fr, bg=CANVAS_BG, fg="#666666", font=self.f.b11)
+        right.rowconfigure(0, weight=1)
+        self.gal_fr.grid_rowconfigure(0, weight=1,minsize=170)
+        self.lbl_preview = tk.Label(self.gal_fr, bg=CANVAS_BG, fg=LBL, font=self.f.b11, width=1,height=1)
         self.lbl_preview.grid(row=0, column=0, sticky="nsew", padx=8, pady=(6, 4))
         self.lbl_preview.bind("<Configure>", lambda e: self._schedule_preview())
+        self.lbl_preview.bind("<Map>", lambda e: self._schedule_preview())
         meta_row = tk.Frame(self.gal_fr, bg=BG)
         meta_row.grid(row=1, column=0, sticky="ew", padx=(10, 8))
         meta_row.grid_columnconfigure(0, weight=1)
@@ -5069,21 +6405,8 @@ class ImageStudio:
         acts.bind("<Configure>", lambda e: self._layout_actions())
         self._layout_actions(force_width=640)
 
-        thumbs = tk.Frame(self.gal_fr, bg="#161616", bd=1, relief="sunken")
-        thumbs.grid(row=3, column=0, sticky="nsew", padx=8, pady=(0, 8))
-        thumbs.grid_columnconfigure(0, weight=1)
-        thumbs.grid_rowconfigure(0, weight=1)
-        self.th_canvas = tk.Canvas(thumbs, bg="#161616", highlightthickness=0)
-        self.th_canvas.grid(row=0, column=0, sticky="nsew")
-        tsb = ttk.Scrollbar(thumbs, orient="vertical", command=self.th_canvas.yview)
-        tsb.grid(row=0, column=1, sticky="ns")
-        self.th_canvas.configure(yscrollcommand=tsb.set)
-        self.th_inner = tk.Frame(self.th_canvas, bg="#161616")
-        self.th_canvas.create_window((0, 0), window=self.th_inner, anchor="nw")
-        self.th_inner.bind("<Configure>", lambda e: self.th_canvas.configure(scrollregion=self.th_canvas.bbox("all")))
-        self.th_canvas.bind("<Configure>", lambda e: self._layout_thumbs())
-        for w in (self.th_canvas, self.th_inner):
-            w.bind("<MouseWheel>", lambda e: self.th_canvas.yview_scroll(int(-e.delta / 120), "units"))
+        self.studio=GraphiteStudio(self)
+        self.queue_changed()
 
     def _profile_items(self):
         return [("auto", t("prof_auto"))] + [(p, t("prof_" + p)) for p in core.PROFILES]
@@ -5099,7 +6422,7 @@ class ImageStudio:
 
     def _quality_items(self):
         m = self.model()
-        return [("auto", t("auto"))] + [(q, f"{t('q_' + q)} ({t('adv_steps', n=m['steps'][q])})")
+        return [("auto", t("auto"))] + [(q, t("q_" + q))
                                         for q in core.QUALITIES]
 
     def _sampler_items(self):
@@ -5159,6 +6482,80 @@ class ImageStudio:
             out.append((m["key"], f"{'✔' if ok else '⬇'} {m['name']}" + ("" if ok else "  " + t("not_installed"))))
         return out
 
+    def _prompt_llm_items(self):
+        return self._llm_items()
+
+    def _translator_items(self, same=False):
+        names = self._host_names()
+        out = []
+        if same:
+            cur = core.LLM_MODEL_BY_KEY.get(self.v_translator.get(), {}).get("name") or t("tr_off_short")
+            out.append(("=", t("tr_same", name=cur)))
+        out.append(("", t("tr_off")))
+        for m in core.TRANSLATE_MODELS:
+            ok = core.model_in_list(m["key"], names)
+            out.append((m["key"], f"{'✔' if ok else '⬇'} {m['name']}" + ("" if ok else "  " + t("not_installed"))))
+        return out
+
+    def _area_llm_items(self):
+        cur = core.LLM_MODEL_BY_KEY.get(self.v_llm.get(), {}).get("name") or self.v_llm.get()
+        return [("", t("llm_same", name=cur))] + self._prompt_llm_items()
+
+    def llm_for(self, area):
+        k = (self.st.get("llm_area") or {}).get(area) or ""
+        return k or self.v_llm.get()
+
+    def translator_for(self, area):
+        k = (self.st.get("tr_area") or {}).get(area, "=")
+        return self.v_translator.get() if k == "=" else (k or "")
+
+    def area_llm_row(self, parent, area, bg=None, fg=None, font=None, translator=True):
+        bg = bg or BG
+        fg = fg or TXT
+        font = font or self.f.n9
+        row = tk.Frame(parent, bg=bg)
+        v_l = tk.StringVar(value=(self.st.get("llm_area") or {}).get(area, ""))
+        v_t = tk.StringVar(value=(self.st.get("tr_area") or {}).get(area, "="))
+
+        def put(key, var):
+            self.st.setdefault(key, {})[area] = var.get()
+            self.save()
+        tk.Label(row, text=t("lbl_llm"), bg=bg, fg=fg, font=font).pack(side="left", padx=(0, 2))
+        kl = KeyCombo(row, v_l, self._area_llm_items, width=24, on_change=lambda *a: put("llm_area", v_l))
+        kl.cb.pack(side="left")
+        row.combos = (kl,)
+        row.vars = (v_l, v_t)
+        if not translator:
+            return row
+        tk.Label(row, text=t("lbl_translator"), bg=bg, fg=fg, font=font).pack(side="left", padx=(12, 2))
+        kt = KeyCombo(row, v_t, lambda: self._translator_items(same=True), width=24,
+                      on_change=lambda *a: put("tr_area", v_t))
+        kt.cb.pack(side="left")
+        row.combos = (kl, kt)
+        row.vars = (v_l, v_t)
+        return row
+
+    def translate_text(self, name, host, text, plan, area_log=True):
+        if not name or not (text or "").strip():
+            return None
+        try:
+            c = self._ensure_local_llm(name, plan) if host == "local" else self._ensure_remote_llm(host, name)
+            if c is None:
+                self.log(t("log_tr_fail", err=t("log_ollama_fail")))
+                return None
+            if getattr(c, "is_local", False):
+                self.engine.park()
+            en, src = core.translate_to_english(c, name, text, fallback=self.v_lang.get() or "en")
+            if en and area_log:
+                self.log(t("log_translated", name=core.LLM_MODEL_BY_KEY.get(name, {}).get("name", name), text=en))
+            return en
+        except core.AbortedError:
+            raise
+        except Exception as e:
+            self._write_file_log(traceback.format_exc())
+            self.log(t("log_tr_fail", err=friendly_error(e)))
+            return None
+
     def _host_items(self):
         items = [("local", t("llm_local"))]
         items += [(h, "🌐 " + h) for h in self.st.get("known_hosts", [])]
@@ -5173,7 +6570,7 @@ class ImageStudio:
         kind = core.engine_kind(self.hw)
         dl, disk = core.ENGINE_SIZE[kind]
         info = core.engine_status(self.paths)
-        mode = ("CUDA" if info.get("cuda_ok") else "CPU") if info else ("CUDA" if kind == "cuda" else "CPU")
+        mode = core.engine_label(self.hw) if info else kind.upper()
         out = [("engine", f"{'✔' if info else '⬇'} [{t('kind_engine')}] {t('engine_name')} — {mode} | "
                           f"{t('engine_size', dl=dl, disk=disk)} | BSD-3 / Apache-2.0 | {t('desc_engine')}")]
         for m in core.IMAGE_MODELS:
@@ -5191,6 +6588,11 @@ class ImageStudio:
             inst = core.model_in_list(m["key"], names)
             fit = "ok" if (self.v_llm_host.get() != "local" or self.hw.vram_gb >= m["vram"]) else "slow"
             out.append(("llm:" + m["key"], f"{'✔' if inst else '⬇'} [{t('kind_vlm')}] {m['name']} | {m['size']} | "
+                                           f"{m['license']} | {self._fit_text(fit)} | {t(m['desc'])}"))
+        for m in core.TRANSLATE_MODELS:
+            inst = core.model_in_list(m["key"], names)
+            fit = "ok" if (self.v_llm_host.get() != "local" or self.hw.vram_gb >= m["vram"]) else "slow"
+            out.append(("llm:" + m["key"], f"{'✔' if inst else '⬇'} [{t('kind_translate')}] {m['name']} | {m['size']} | "
                                            f"{m['license']} | {self._fit_text(fit)} | {t(m['desc'])}"))
         u = core.UPSCALER
         inst = core.is_upscaler_installed(root)
@@ -5211,9 +6613,17 @@ class ImageStudio:
                 self._write_file_log(f"{m.__name__}.manage_items:\n" + traceback.format_exc())
         return out
 
+    def open_comfy(self, video=False, path="", tr_folder=None):
+        import ails_comfy
+        from types import SimpleNamespace
+        if not video and not path:
+            path = (self.selected_item() or {}).get("path","")
+        ails_comfy.open_center(self, SimpleNamespace(**globals()), video, path, tr_folder)
+
     def open_models(self, tab=None):
         if self.model_panel is not None and self.model_panel.alive():
-            self.model_panel.w.deiconify()
+            if not isinstance(self.model_panel.w, ToolPage):
+                self.model_panel.w.deiconify()
             self.model_panel.w.lift()
         else:
             self.model_panel = ModelPanel(self)
@@ -5246,41 +6656,43 @@ class ImageStudio:
             b.config(text=m.gallery_text())
         self.lbl_dev.config(text=t("dev_lbl"))
         self.lbl_prof.config(text=t("profile_lbl"))
-        self.l1.config(text=t("sec1"))
+        self.l1.config(text=re.sub(r"^\s*\d+[.)]\s*", "", t("sec1")))
         self.chk_llm.config(text=t("use_llm"))
         self.chk_show.config(text=t("show_prompt"))
         self.chk_detail.config(text=t("use_detailer"))
         self.b_refine.config(text=t("btn_refine_panel"))
         self.b_lora.config(text=t("btn_lora"))
         self.update_lora_label()
-        self.l2.config(text=t("sec2"))
+        self.l2.config(text=re.sub(r"^\s*\d+[.)]\s*", "", t("sec2")))
         self.b_out.config(text=t("btn_folder"))
         self.b_open.config(text=t("btn_open_folder"))
-        self.l3.config(text=t("sec3"))
+        self.l3.config(text=re.sub(r"^\s*\d+[.)]\s*", "", t("sec3")))
         self.lbl_aspect.config(text=t("lbl_aspect"))
         self.lbl_orient.config(text=t("lbl_orient"))
         self.lbl_res.config(text=t("lbl_res"))
         self.lbl_quality.config(text=t("adv_quality"))
         self.lbl_count.config(text=t("lbl_count"))
         self.b_adv.config(text=t("btn_advanced"))
-        self.l4.config(text=t("sec4"))
+        self.l4.config(text=re.sub(r"^\s*\d+[.)]\s*", "", t("sec4")))
         self.lbl_imodel.config(text=t("lbl_image_model"))
         self.lbl_llm.config(text=t("lbl_llm"))
         self.lbl_llm_server.config(text=t("lbl_llm_server"))
+        self.lbl_translator.config(text=t("lbl_translator"))
         self.lbl_img_host.config(text=t("lbl_img_host"))
         self.b_net.config(text=t("btn_net_server"))
+        self.quick_net.config(text={"tr":"◎  Ağ","en":"◎  Network","de":"◎  Netzwerk","ko":"◎  네트워크"}.get(T.code,"◎  Network"))
         self.update_net_label()
         self.b_scan.config(text=t("btn_scan"))
-        self.l5.config(text=t("sec5"))
+        self.l5.config(text=re.sub(r"^\s*\d+[.)]\s*", "", t("sec5")))
         self._sync_step5()
-        self.l6.config(text=t("sec6"))
+        self.l6.config(text=re.sub(r"^\s*\d+[.)]\s*", "", t("sec6")))
         self.b_dl.config(text=t("btn_download"))
         self.b_models.config(text=t("btn_models"))
         if self.model_panel is not None:
             self.model_panel.retext()
         self.b_del.config(text=t("btn_delete"))
         self.b_ddir.config(text=t("btn_data_dir"))
-        self.l7.config(text=t("sec7"))
+        self.l7.config(text=re.sub(r"^\s*\d+[.)]\s*", "", t("sec7")))
         self.chk_shutdown.config(text=t("chk_shutdown"))
         self.log_fr.config(text=t("log_title"))
         self.gal_fr.config(text=t("gallery_title"))
@@ -5308,16 +6720,16 @@ class ImageStudio:
 
     def _hw_text(self):
         parts = []
-        if self.hw.vendor == "nvidia":
-            parts.append(t("hw_gpu", name=self.hw.gpu_name, vram=self.hw.vram_gb))
+        if self.hw.gpu_name:
+            parts.append(t("hw_gpu",name=self.hw.gpu_name,vram=self.hw.vram_gb) if self.hw.vram_gb and self.hw.vendor!="apple" else self.hw.gpu_name)
         else:
-            parts.append(t("hw_nogpu"))
+            parts.append("CPU")
         parts.append(t("hw_ram", ram=self.hw.ram_total_gb))
         if self.hw.pagefile_gb >= 0:
             parts.append(t("hw_page", pf=self.hw.pagefile_gb))
         parts.append(t("hw_disk", drive=core.drive_label(self.paths.root), free=max(0.0, core.disk_free_gb(self.paths.root))))
         info = core.engine_status(self.paths)
-        parts.append(t("hw_engine_ok", mode="CUDA" if info.get("cuda_ok") else "CPU") if info else t("hw_engine_missing"))
+        parts.append(t("hw_engine_ok", mode=core.engine_label(self.hw)) if info else t("hw_engine_missing"))
         return "  |  ".join(parts)
 
     def _sync_step5(self):
@@ -5327,7 +6739,7 @@ class ImageStudio:
         on = bool(m.get("neg"))
         self.txt_extra.config(state="normal" if on else "disabled", bg=FRM if on else BG, fg=TXT if on else "#666666")
         if on:
-            self.lbl_hint5.config(text=t("sec5_hint"), fg="#888888")
+            self.lbl_hint5.config(text=t("sec5_hint"), fg="#A5A9AE")
         else:
             self.lbl_hint5.config(text=t("sec5_na", name=m.get("name", "")), fg=WARN)
 
@@ -5349,7 +6761,7 @@ class ImageStudio:
         p = self.v_profile.get()
         if p == "auto":
             p = core.auto_profile(m, self.hw)
-        if core.engine_status(self.paths) and not self.hw.cuda_usable:
+        if core.engine_status(self.paths) and not core.gpu_ready(self.hw):
             p = "cpu"
         return p
 
@@ -5388,8 +6800,9 @@ class ImageStudio:
         self.q.put((fn, a, kw))
 
     def _poll(self):
+        deadline = time.perf_counter() + 0.009
         try:
-            while True:
+            while time.perf_counter() < deadline:
                 fn, a, kw = self.q.get_nowait()
                 try:
                     fn(*a, **kw)
@@ -5397,7 +6810,7 @@ class ImageStudio:
                     self._write_file_log(traceback.format_exc())
         except queue.Empty:
             pass
-        self.r.after(60, self._poll)
+        self.r.after(60 if self.q.empty() else 5, self._poll)
 
     def call_ui(self, fn, *a):
         box, ev = {}, threading.Event()
@@ -5433,6 +6846,8 @@ class ImageStudio:
             return
         self.txt_log.insert(tk.END, time.strftime("[%H:%M:%S] ") + txt + "\n")
         self.txt_log.see(tk.END)
+        if hasattr(self,"studio"):
+            self.studio.log.see(tk.END)
 
     def status(self, key, **kw):
         self.post(self.v_status.set, t(key, **kw))
@@ -5442,6 +6857,8 @@ class ImageStudio:
             self.pg.stop()
             self.pg.config(mode="determinate")
         pct = max(0.0, min(100.0, float(pct)))
+        if getattr(self,"active_request",None) and self.active_request[1].get("studio_image") and hasattr(self,"_comfy_monitor"):
+            self._comfy_monitor.update(f"Studio · Görsel üretimi %{int(pct)}  {counter or ''}",pct)
         self.pg["value"] = pct
         self.lbl_pct.config(text=t("progress", p=int(pct)))
         if self.model_panel is not None and self.model_panel.alive():
@@ -5485,9 +6902,9 @@ class ImageStudio:
         for b in (self.b_dl, self.b_del, self.b_up, self.b_scan, self.b_ddir):
             b.state(["disabled"] if running else ["!disabled"])
         if running:
-            self.bs.config(text=t("btn_stop"), bg=RED, activebackground="#d32f2f")
+            self.bs.config(text=t("btn_stop"), bg=RED, activebackground="#C54C57")
         else:
-            self.bs.config(text=t("btn_start"), bg=BTN, activebackground="#555555")
+            self.bs.config(text=t("btn_start"), bg=ORANGE, activebackground="#16836C")
         if self.style_win is not None and self.style_win.alive():
             self.style_win.update_state()
         for w in self.pro_windows():
@@ -5500,6 +6917,7 @@ class ImageStudio:
             messagebox.showinfo(APP_NAME, t("busy"), parent=self.r)
             return False
         self.abort.clear()
+        self._studio_error=""
         self._set_running_ui(True)
         core.nectar_notify("working", project=kind, enabled=bool(self.st.get("nectar", True)))
 
@@ -5521,6 +6939,7 @@ class ImageStudio:
                 self.status("status_error")
             except Exception as e:
                 self._write_file_log(traceback.format_exc())
+                self._studio_error=friendly_error(e)[:190]
                 self.log(friendly_error(e))
                 self.status("status_error")
                 if isinstance(e, core.EngineBrokenError) or core.looks_like_engine_broken(e):
@@ -5545,8 +6964,37 @@ class ImageStudio:
             self.set_progress(100 if ok else 0, "")
         self.refresh_lists()
         nxt, self.after_job = self.after_job, None
+        if self.active_request is not None:
+            if self.active_request[1].get("studio_image") and hasattr(self,"_comfy_monitor"):
+                self._comfy_monitor.scan()
+                result="Görsel hazır" if ok else (self._studio_error or "Üretim durdu · Sistem kaydını kontrol edin.")
+                request=self.active_request[1]
+                if ok and request.get("archive_folder"):
+                    result+=" · "+("Arşiv hatası · "+request["archive_error"] if request.get("archive_error") else str(request["archive_folder"].name)+" arşivlendi")
+                self._comfy_monitor.finish(result,100 if ok else 0)
+                status=getattr(getattr(self,"_comfy_page",None),"studio_status",None)
+                if status is not None:
+                    status.set(result)
+            self.active_request=None
+            if self.abort.is_set() and self.waiting:
+                self.queue_paused=True
+        self.queue_changed()
+        if self.closing:
+            return
         if nxt is not None and ok:
-            self.r.after(200, nxt)
+            def follow():
+                try:
+                    nxt()
+                finally:
+                    self.run_next()
+            self.r.after(200,follow)
+            return
+        if self.waiting:
+            self.run_next()
+            return
+        if self.queue_paused:
+            self.queue_paused=False
+            self.queue_changed()
         if kind in ("generate", "analysis", "video", "vtrain", "vup", "aiup") and ok and self.v_shutdown.get() and \
                 nxt is None:
             self._trigger_shutdown()
@@ -5562,7 +7010,7 @@ class ImageStudio:
         self.status("status_setup")
         info = self.engine_info
         if info:
-            self.log(t("log_engine_ready", torch=info.get("torch", "?"), mode="CUDA" if info.get("cuda_ok") else "CPU"))
+            self.log(t("log_engine_ready", torch=info.get("torch", "?"), mode=core.engine_label(self.hw)))
         else:
             self.log(t("log_engine_missing"))
         if core.ollama_installed(self.paths):
@@ -5857,12 +7305,6 @@ class ImageStudio:
             self.status("status_done")
             return
         self.log(t("api_log_tunnel_dl_ok", mb=int(os.path.getsize(dest) / (1024 * 1024))))
-        if importlib.util.find_spec("segno") is None:
-            try:
-                core.run_pip(self.paths, ["--prefer-binary", "segno"], lambda s: None, self.abort)
-                importlib.invalidate_caches()
-            except Exception:
-                self._write_file_log(traceback.format_exc())
         self.post(self.start_phone_tunnel)
         self.status("status_done")
 
@@ -5886,7 +7328,7 @@ class ImageStudio:
             parts.append(t("net_lbl_serving", url=self.api_server.urls()[0]))
         if self.image_remote():
             parts.append(t("net_lbl_remote", host=self.remote["host"]))
-        self.lbl_net.config(text="  •  ".join(parts), fg=GREEN if parts else "#888888")
+        self.lbl_net.config(text="  •  ".join(parts), fg=GREEN if parts else "#A5A9AE")
 
     def _start_api_job(self, job, p, done, box):
         if self.running():
@@ -5941,12 +7383,16 @@ class ImageStudio:
             self._api_job = None
             done.set()
 
+    def tool_page(self, scroll=True):
+        return ToolPage(self, scroll)
+
     def open_network_window(self):
         api = self.st["api"]
-        dlg = tk.Toplevel(self.r)
+        dlg = self.tool_page()
         dlg.title(t("net_title"))
         dlg.configure(bg=CARD_BG)
-        dlg.transient(self.r)
+        if not isinstance(dlg, ToolPage):
+            dlg.transient(self.r)
         f = self.f
         v_on = tk.BooleanVar(value=self.api_server is not None)
         v_mode = tk.IntVar(value=2 if api.get("internet") else (1 if api["lan"] else 0))
@@ -5987,14 +7433,14 @@ class ImageStudio:
         ttk.Checkbutton(dlg, text=t("net_uploads"), variable=v_up).pack(anchor="w", padx=30, pady=2)
         v_phone = tk.BooleanVar(value=bool(api.get("phone")))
         ttk.Checkbutton(dlg, text=t("net_phone"), variable=v_phone).pack(anchor="w", padx=14, pady=(10, 0))
-        tk.Label(dlg, text=t("net_phone_note"), bg=CARD_BG, fg="#999999", font=f.n9, justify="left", wraplength=620,
+        tk.Label(dlg, text=t("net_phone_note"), bg=CARD_BG, fg="#AFB3B8", font=f.n9, justify="left", wraplength=620,
                  anchor="w").pack(fill="x", padx=30, pady=(0, 2))
         v_relay = tk.StringVar(value=api.get("phone_relay") or "")
         rl = tk.Frame(dlg, bg=CARD_BG)
         rl.pack(fill="x", padx=30, pady=(2, 2))
         tk.Label(rl, text=t("net_phone_relay"), bg=CARD_BG, fg=LBL, font=f.n9).pack(side="left")
         ttk.Entry(rl, textvariable=v_relay, width=40).pack(side="left", padx=6)
-        lbl_test = tk.Label(dlg, bg=CARD_BG, fg="#999999", font=f.n9, justify="left", wraplength=620, anchor="w")
+        lbl_test = tk.Label(dlg, bg=CARD_BG, fg="#AFB3B8", font=f.n9, justify="left", wraplength=620, anchor="w")
 
         def show_setup():
             messagebox.showinfo(t("net_phone_setup"), t("net_phone_setup_text"), parent=dlg)
@@ -6014,7 +7460,7 @@ class ImageStudio:
             if not relay:
                 lbl_test.config(text=t("net_phone_bad_relay"), fg="#e0a030")
                 return
-            lbl_test.config(text=t("net_phone_testing"), fg="#999999")
+            lbl_test.config(text=t("net_phone_testing"), fg="#AFB3B8")
 
             def run():
                 try:
@@ -6040,7 +7486,7 @@ class ImageStudio:
         pr.pack(side="left", fill="x", expand=True, padx=(10, 0))
         lbl_phone = tk.Label(pr, bg=CARD_BG, fg=LBL, font=f.n9, justify="left", wraplength=440, anchor="w")
         lbl_phone.pack(fill="x", anchor="w")
-        qr_box = {"key": None, "img": None}
+        qr_box = {"key": None, "img": None, "data": None}
 
         def copy_link():
             self.r.clipboard_clear()
@@ -6056,19 +7502,23 @@ class ImageStudio:
                              ("#e0a030" if state in ("starting", "up", "down", "relay_error") else LBL))
             if live and api.get("key") and api.get("phone_relay"):
                 btn_link.pack(anchor="w", pady=(4, 0))
-                if qr_box["key"] != api["key"] + api["phone_relay"]:
-                    qr_box["key"] = api["key"] + api["phone_relay"]
+                want = api["key"] + api["phone_relay"]
+                if qr_box["key"] != want:
+                    qr_box["key"] = want
                     qr_box["img"] = None
+                    qr_box["data"] = None
+                    link = core.phone_link(api["key"], api["phone_relay"])
+
+                    def make_qr(w=want, link=link):
+                        data = core.qr_png_b64(self.paths, link, self._write_file_log)
+                        if qr_box["key"] == w:
+                            qr_box["data"] = data
+                    threading.Thread(target=make_qr, daemon=True).start()
+                if qr_box.get("data") and qr_box["img"] is None:
                     try:
-                        import base64
-                        import io
-                        import segno
-                        buf = io.BytesIO()
-                        segno.make(core.phone_link(api["key"], api["phone_relay"]), error="m").save(buf, kind="png", scale=4, border=2,
-                                                                                 dark="#000000", light="#ffffff")
-                        qr_box["img"] = tk.PhotoImage(data=base64.b64encode(buf.getvalue()).decode("ascii"))
+                        qr_box["img"] = tk.PhotoImage(data=qr_box["data"])
                     except Exception:
-                        qr_box["img"] = None
+                        qr_box["data"] = None
                 lbl_qr.config(image=qr_box["img"] or "")
             else:
                 btn_link.pack_forget()
@@ -6077,14 +7527,14 @@ class ImageStudio:
         ttk.Checkbutton(dlg, text=t("net_nectar"), variable=v_nectar).pack(anchor="w", padx=14, pady=2)
         lbl_state = tk.Label(dlg, bg=CARD_BG, fg=GREEN, font=f.b9, justify="left", wraplength=620, anchor="w")
         lbl_state.pack(fill="x", padx=14, pady=(8, 2))
-        tk.Label(dlg, text=t("net_compat"), bg=CARD_BG, fg="#999999", font=f.n9, justify="left", wraplength=620,
+        tk.Label(dlg, text=t("net_compat"), bg=CARD_BG, fg="#AFB3B8", font=f.n9, justify="left", wraplength=620,
                  anchor="w").pack(fill="x", padx=14, pady=(2, 4))
 
         def show_state():
             if self.api_server is not None:
                 lbl_state.config(text=t("net_state_on", urls="\n".join(self.api_server.urls())), fg=GREEN)
             else:
-                lbl_state.config(text=t("net_state_off"), fg="#999999")
+                lbl_state.config(text=t("net_state_off"), fg="#AFB3B8")
         show_state()
         show_phone()
         btns = tk.Frame(dlg, bg=CARD_BG)
@@ -6241,7 +7691,7 @@ class ImageStudio:
         self.status("status_done")
 
     def _plan(self, engine=False, model=None, upscaler=False, llm=None, detailer=False, peft=False, captioner=False,
-              cv2=False, train_base=None, extra=None, quiet=False):
+              cv2=False, train_base=None, extra=None, quiet=False, translator=None):
         items, plan = [], {}
         self.plan_missing = []
         if engine and not core.engine_status(self.paths):
@@ -6315,6 +7765,13 @@ class ImageStudio:
                             mdir = self.paths.ollama_models
                     items.append((lm["name"], lm["size"], mdir))
                     plan["llm_pull"] = llm
+        if translator and self.v_llm_host.get() == "local":
+            tm = core.LLM_MODEL_BY_KEY.get(translator, {"name": translator, "size": "?", "size_gb": 3.0})
+            mdir = (self.llm_loc or core.ollama_models_dir())[0]
+            names = self.llm_installed.get("local") or core.installed_models_fs(mdir)
+            if not core.model_in_list(translator, names):
+                items.append((f"{tm['name']} — {tm.get('license', '')}", tm["size"], mdir))
+                plan["tr_pull"] = translator
         for name, size, dest, key in (extra or ()):
             items.append((name, size, dest))
             plan[key] = True
@@ -6342,8 +7799,8 @@ class ImageStudio:
         self.log(t("log_engine_install", path=self.paths.runtime))
         info = core.install_engine(self.paths, self.hw, self.log, t, self.bytes_progress, self.abort)
         self.engine_info = info
-        self.hw.cuda_usable = bool(info.get("cuda_ok"))
-        self.log(t("log_engine_done", torch=info.get("torch", "?"), mode="CUDA" if self.hw.cuda_usable else "CPU"))
+        core.apply_engine_info(self.hw,info)
+        self.log(t("log_engine_done", torch=info.get("torch", "?"), mode=core.engine_label(self.hw)))
         if self.hw.vendor == "nvidia" and not self.hw.cuda_usable:
             self.log(t("log_cuda_fail"))
         self.post(self.refresh_lists)
@@ -6410,7 +7867,7 @@ class ImageStudio:
             return None
         cap = getattr(self, "_srv_captioner", None)
         if cap is None:
-            device = "cuda" if self.hw.cuda_usable else "cpu"
+            device = self.hw.device if self.hw.cuda_usable else "cpu"
             cap = core.Captioner(core.captioner_dir(self.paths.models), device)
             self._srv_captioner = cap
         return cap
@@ -6471,8 +7928,10 @@ class ImageStudio:
             return
         if ids == self._face_lora_sig:
             return
+        added = set(ids).difference(self._face_lora_sig)
         self._face_lora_sig = ids
-        self.v_detailer.set(any(core.is_face_lora(items.get(x["id"])) for x in sel))
+        if any(core.is_face_lora(items.get(key)) for key in added):
+            self.v_detailer.set(True)
 
     def open_refine(self, path=None):
         if path is None:
@@ -6493,7 +7952,7 @@ class ImageStudio:
         if hasattr(self, "v_detailer"):
             self.sync_face_fix(sel, {i["id"]: i for i in self.lora_items()} if sel else {})
         if not sel:
-            self.lbl_loras.config(text=t("lora_none"), fg="#888888")
+            self.lbl_loras.config(text=t("lora_none"), fg="#A5A9AE")
             return
         items = {i["id"]: i for i in self.lora_items()}
         m = self.model()
@@ -6581,10 +8040,8 @@ class ImageStudio:
         return base + (" 👍" if r > 0 else " 👎" if r < 0 else "")
 
     def _refresh_caption(self, it):
-        try:
-            it["cap"].config(text=self._caption_text(it["path"], it.get("meta")))
-        except Exception:
-            pass
+        for view in self.gallery_views:
+            view.refresh()
 
     def _ensure_detailer(self):
         if core.is_detailer_installed(self.paths):
@@ -6631,7 +8088,7 @@ class ImageStudio:
         names = c.installed_models()
         self.llm_installed["local"] = names
         if not core.model_in_list(name, names):
-            if plan.get("llm_pull") != name:
+            if name not in (plan.get("llm_pull"), plan.get("tr_pull")):
                 return None
             lm = core.LLM_MODEL_BY_KEY.get(name, {"size_gb": 3.0})
             core.check_space(self.llm_loc[0], lm["size_gb"] + 1.0)
@@ -6827,23 +8284,118 @@ class ImageStudio:
                 self.abort.set()
                 self.status("v2_status_stopping")
             return
-        text = self.txt_prompt.get("1.0", "end").strip()
+        if self.queue_paused and self.waiting:
+            self.queue_paused=False
+            self.run_next()
+            return
+        self.enqueue_generation()
+
+    def queue_words(self):
+        return {
+            "tr":("Sıraya ekle","Üretim sırası","Bekleyen","Kaldır","Duraklat","Devam et","Çalışıyor","Bekleyen üretimler silinsin ve uygulama kapatılsın mı?"),
+            "de":("Einreihen","Warteschlange","Wartend","Entfernen","Pause","Fortsetzen","Aktiv","Warteschlange verwerfen und schließen?"),
+            "ko":("추가","생성 대기열","대기","제거","일시 중지","계속","진행 중","대기열을 지우고 종료할까요?")
+        }.get(T.code,("Enqueue","Queue","Waiting","Remove","Pause","Resume","Running","Discard queued requests and exit?"))
+
+    def queue_changed(self):
+        words=self.queue_words()
+        self.studio.enqueue.config(text="＋ "+words[0])
+        self.studio.queue_btn.config(text=words[1]+"  "+str(len(self.waiting))+("  Ⅱ" if self.queue_paused else ""))
+        if getattr(self,"queue_page",None) and self.queue_page.winfo_exists():
+            tree=self.queue_tree
+            chosen=tree.selection()
+            tree.delete(*tree.get_children())
+            for request in ([self.active_request] if self.active_request else [])+self.waiting:
+                number,p=request
+                state=words[6] if request is self.active_request else words[2]
+                tree.insert("","end",iid=str(number),values=(number,state,p["model"],p["count"]," ".join(p["text"].split())))
+            if chosen and tree.exists(chosen[0]):
+                tree.selection_set(chosen[0])
+            self.pause_btn.config(text=words[5 if self.queue_paused else 4])
+
+    def show_queue(self):
+        if getattr(self,"queue_page",None) and self.queue_page.winfo_exists():
+            self.queue_page.lift()
+            return
+        words=self.queue_words()
+        w=self.queue_page=self.tool_page(False)
+        w.title(words[1])
+        buttons=tk.Frame(w,bg=BG)
+        buttons.pack(side="bottom",fill="x",padx=14,pady=12)
+        def pause():
+            self.queue_paused=not self.queue_paused
+            self.queue_changed()
+            self.run_next()
+        self.pause_btn=ttk.Button(buttons,command=pause)
+        self.pause_btn.pack(side="left")
+        def remove():
+            selected=tree.selection()
+            self.waiting[:]=[q for q in self.waiting if str(q[0]) not in selected]
+            if not self.waiting:
+                self.queue_paused=False
+            self.queue_changed()
+        delete=ttk.Button(buttons,text=words[3],command=remove,state="disabled")
+        delete.pack(side="right")
+        body=tk.Frame(w,bg=BG)
+        body.pack(fill="both",expand=True,padx=14,pady=10)
+        tree=self.queue_tree=ttk.Treeview(body,columns=("id","state","model","count","prompt"),show="headings",selectmode="browse")
+        for col,title,width in zip(tree["columns"],("#",words[1],self.studio.l[1],t("lbl_count"),self.studio.l[2]),(55,140,160,72,270)):
+            tree.heading(col,text=title)
+            tree.column(col,width=width,stretch=col=="prompt")
+        tree.bind("<<TreeviewSelect>>",lambda e:delete.configure(state="normal" if any(str(q[0]) in tree.selection() for q in self.waiting) else "disabled"))
+        sb=ttk.Scrollbar(body,orient="vertical",command=tree.yview)
+        sb.pack(side="right",fill="y")
+        tree.configure(yscrollcommand=sb.set)
+        tree.pack(fill="both",expand=True)
+        self.queue_changed()
+
+    def run_next(self):
+        if self.running() or self.queue_paused or not self.waiting or self.closing:
+            return
+        self.active_request=self.waiting.pop(0)
+        number,p=self.active_request
+        if p.get("studio_image") and hasattr(self,"_comfy_monitor"):
+            self._comfy_monitor.begin()
+            self._comfy_monitor.update("Görsel · Onaylandı · Studio üretiyor")
+        self.set_progress(0,"")
+        self.log(f"{self.queue_words()[1]}  #{number}  ·  {p['model']}  × {p['count']}")
+        target=self.job_generate_remote if p.get("remote") else self.job_generate
+        if not self.start_job("generate",target,p):
+            self.waiting.insert(0,self.active_request)
+            self.active_request=None
+            self.queue_paused=True
+        self.queue_changed()
+
+
+
+    def enqueue_generation(self, studio=None):
+        import copy
+        text = studio["text"] if studio else self.txt_prompt.get("1.0", "end").strip()
         if not text:
             messagebox.showinfo(APP_NAME, t("no_prompt"), parent=self.r)
             return
-        m = self.model()
-        want_fix = self.v_detailer.get()
-        specs, cards, skipped = self._lora_plan(m)
-        remote = self.v_image_host.get() not in ("local", "manual")
+        m = core.IMAGE_MODEL_BY_KEY[studio["model"]] if studio else self.model()
+        compare=bool(studio and studio.get("compare"))
+        want_fix = (studio.get("face1024",False) if studio and studio.get("character") else self.v_detailer.get()) and not compare
+        specs, cards, skipped = (studio["specs"], [], []) if studio else self._lora_plan(m)
+        remote = not studio and self.v_image_host.get() not in ("local", "manual")
+        try:
+            exact=core.explicit_size(*studio["size"]) if studio else self.manual_dimensions()
+            if exact and remote:
+                raise ValueError("Özel boyut için Bu bilgisayar seçin.")
+        except ValueError as exc:
+            messagebox.showwarning(APP_NAME,str(exc),parent=self.r)
+            return False
         if remote and not self.image_remote():
             messagebox.showinfo(APP_NAME, t("img_host_not_connected"), parent=self.r)
             self._auto_connect_image_host()
             return
+        trn = None if compare else self.translator_for("gen")
         if remote:
-            plan = self._plan(llm=self.v_llm.get() if self.v_use_llm.get() else None)
+            plan = self._plan(llm=self.v_llm.get() if self.v_use_llm.get() and not compare else None, translator=trn)
         else:
-            plan = self._plan(engine=True, model=m, llm=self.v_llm.get() if self.v_use_llm.get() else None,
-                              detailer=want_fix, peft=bool(specs))
+            plan = self._plan(engine=True, model=m, llm=self.v_llm.get() if self.v_use_llm.get() and not compare else None,
+                              detailer=want_fix, peft=bool(specs), translator=trn)
         if plan is None:
             return
         self.save()
@@ -6854,6 +8406,7 @@ class ImageStudio:
         params = {
             "text": text, "extra": self.txt_extra.get("1.0", "end").strip() if m.get("neg") else "", "model": m["key"],
             "llm": self.v_llm.get(), "llm_host": self.v_llm_host.get(), "use_llm": self.v_use_llm.get(),
+            "translator": trn,
             "show_prompt": self.v_show_prompt.get(), "aspect": self.v_aspect.get(), "orient": self.v_orient.get(),
             "res": self.v_res.get(), "quality": self.v_quality.get(), "creativity": self.v_creat.get(),
             "creativity_auto": self.v_creat_auto.get(), "seed_random": self.v_seed_random.get(), "seed": seed,
@@ -6866,12 +8419,29 @@ class ImageStudio:
         if remote:
             params.update(remote={"host": self.remote["host"], "key": self.remote["key"]}, model_info=m,
                           remote_loras=list(self.remote.get("loras") or []))
-            self.start_job("generate", self.job_generate_remote, params)
-            return
-        self.start_job("generate", self.job_generate, params)
+        if studio:
+            output=os.path.join(params["outdir"],"ComfyUI")
+            os.makedirs(output,exist_ok=True)
+            params.update(studio_image=True,outdir=output,size=studio["size"],count=1,extra="",quality="balanced",steps_manual=0,
+                          sampler="auto",hires="off",creativity_auto=True,face_panel=False)
+        params["run_profile"]=self.effective_profile(m)
+        if exact:
+            params.update(size=exact,hires="off",local_exact=exact)
+        if studio and studio.get("character"):
+            import ails_comfy
+            params.update(face1024=studio.get("face1024",False),repair_weights=studio.get("repair_weights",{}),portrait_weights=studio.get("portrait_weights",{}),portrait_flags=studio.get("portrait_flags",[]),character=studio["character"],count=len(studio["character"][1]),character_panel=studio["panel"],
+                          profile_plan=studio.get("profile_plan",[]),archive_folder=ails_comfy.reference_group(self.paths,studio.get("archive_name","")),shot_names=studio.get("angles",[]))
+        if compare:
+            params.update(lora_pair=True,use_llm=False,show_prompt=False,raw_prompt=True,save_base=False)
+        self.request_number+=1
+        self.waiting.append((self.request_number,copy.deepcopy(params)))
+        self._cancel_shutdown()
+        self.queue_changed()
+        self.run_next()
+        return True
 
-    def server_op(self, kind, params, image_png=None, on_log=True):
-        r = self.remote
+    def server_op(self, kind, params, image_png=None, on_log=True, remote=None):
+        r = remote if remote is not None else self.remote
         cl = core.ImageServerClient(r["host"], r["key"])
         try:
             return cl.run_op(kind, params, input_png=image_png,
@@ -6888,14 +8458,21 @@ class ImageStudio:
             auto_fields.add("orientation")
         if p["creativity_auto"] and m["cfg"]:
             auto_fields.add("creativity")
+        src_text = p["text"]
+        host = p["llm_host"] if p["llm_host"] != "manual" else getattr(self, "_prev_host", "local")
+        if p.get("translator"):
+            self.status("status_llm")
+            en = self.translate_text(p["translator"], host, p["text"], p["plan"])
+            if en:
+                p = dict(p, text=en)
         raw_res = {"positive": p["text"], "negative": p["extra"] if m["neg"] else ""}
         res = raw_res
         if p["use_llm"]:
             self.status("status_llm")
             try:
-                if self.image_remote():
+                if p.get("remote"):
                     out = self.server_op("llm", {"model": m["key"], "llm": p["llm"], "text": p["text"],
-                                                 "extra": p["extra"], "auto_fields": sorted(auto_fields)})
+                                                 "extra": p["extra"], "auto_fields": sorted(auto_fields)},remote=p["remote"])
                     r = out.get("result") or {}
                     if r.get("positive"):
                         res = r
@@ -6916,7 +8493,8 @@ class ImageStudio:
                     if c is not None:
                         res, notes, cleaned = core.llm_make_prompt(
                             c, p["llm"], m, p["text"], p["extra"], auto_fields,
-                            park_cb=self.engine.park, status_cb=lambda: self.status("status_llm"))
+                            park_cb=self.engine.park, status_cb=lambda: self.status("status_llm"),
+                            source_text=src_text)
                         if cleaned:
                             self.log(t("log_llm_cleaned", n=cleaned[0], m=cleaned[1]))
                         for kind, info in notes:
@@ -6964,7 +8542,7 @@ class ImageStudio:
             tn.insert("1.0", neg)
             tn.pack(fill="both", expand=True, padx=12)
         else:
-            tk.Label(dlg, text=t("preview_neg_na"), bg=CARD_BG, fg="#888888", font=self.f.n9, anchor="w").pack(fill="x", padx=12, pady=(8, 2))
+            tk.Label(dlg, text=t("preview_neg_na"), bg=CARD_BG, fg="#A5A9AE", font=self.f.n9, anchor="w").pack(fill="x", padx=12, pady=(8, 2))
         btns = tk.Frame(dlg, bg=CARD_BG)
         btns.pack(fill="x", padx=12, pady=10)
 
@@ -6979,6 +8557,12 @@ class ImageStudio:
         dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
         self.r.wait_window(dlg)
         return result
+
+    def _character_result(self,panel,path,index,meta):
+        try:
+            self.r.nametowidget(panel).receive(path,index,meta)
+        except (KeyError,tk.TclError,AttributeError):
+            return
 
     def job_generate(self, p):
         m = core.IMAGE_MODEL_BY_KEY[p["model"]]
@@ -7029,12 +8613,12 @@ class ImageStudio:
         quality = p["quality"] if p["quality"] != "auto" else "balanced"
         w, h = core.compute_size(m["base_px"], aspect, orient, res)
         if p.get("size"):
-            w, h = core.snap_size(m, *p["size"])
+            w, h = core.explicit_size(*p["local_exact"]) if isinstance(p.get("local_exact"),tuple) else core.snap_size(m, *p["size"])
         steps = core.resolve_steps(m, quality, p["steps_manual"])
         cfg = core.creativity_to_cfg(creat, m) if m["cfg"] else m["fixed_cfg"]
         if p.get("cfg") is not None and m["cfg"]:
             cfg = max(1.0, min(20.0, float(p["cfg"])))
-        profile = self.effective_profile(m)
+        profile = p.get("run_profile") or self.effective_profile(m)
         path = core.image_model_dir(self.paths.models, m)
         os.makedirs(p["outdir"], exist_ok=True)
         base_seed = random.randint(0, 2 ** 31 - 2) if p["seed_random"] else p["seed"]
@@ -7111,8 +8695,44 @@ class ImageStudio:
                 self.progress(live["pct"], live_text())
             return cb
 
+        reference=None
+        character=isinstance(p.get("character"),tuple) and p.get("studio_image")
+        compare=character and p.get("lora_pair")
+        released_bridge=False
+        original_specs=specs
+        if compare and not specs:
+            self.log("Karşılaştırma için LoRA yüklenemedi.")
+            raise JobFail()
+        if character:
+            from PIL import Image as RefImage, ImageOps
+            reference_path,angles=p["character"]
+            plan=p.get("profile_plan",[])
+            if reference_path and not plan:
+                with RefImage.open(reference_path) as src:
+                    reference=ImageOps.exif_transpose(src).convert("RGB")
+                    reference.thumbnail((1024,1024),RefImage.Resampling.LANCZOS)
+            original_prompt=pos
         for i in range(n):
-            seed = (base_seed + i) % (2 ** 31 - 1)
+            if character:
+                keep="Preserve the identity and facial features of the reference person. Keep hair and clothing unless the prompt specifies changes. " if reference is not None else ""
+                if plan:
+                    import ails_comfy
+                    references=[]
+                    for filename in plan[i]:
+                        with RefImage.open(filename) as src:
+                            frame=ImageOps.exif_transpose(src).convert("RGB")
+                            bound=704 if len(plan[i])>1 else 1024
+                            frame.thumbnail((bound,bound),RefImage.Resampling.LANCZOS)
+                            references.append(frame)
+                    reference=references if len(references)>1 else references[0]
+                    keep=ails_comfy.profile_prompt()
+                pos=keep+(angles[i]+". " if angles[i] else "")+original_prompt
+            specs=[] if compare and not i else original_specs
+            if character and i<len(p.get("portrait_flags",[])) and p["portrait_flags"][i]:
+                specs=[(key,file,p["portrait_weights"].get(info.get("name"),power),info) for key,file,power,info in specs]
+            if character:
+                specs=[sp for sp in specs if sp[2]!=0]
+            seed = base_seed if compare else (base_seed + i) % (2 ** 31 - 1)
             reloads = 0
             while True:
                 wd = core.RamWatchdog(self.abort, self.hw.ram_total_gb)
@@ -7129,9 +8749,14 @@ class ImageStudio:
                             self.log(t("log_loaded", sec=time.time() - t0))
                         else:
                             self.engine.unpark()
+                        active_specs = []
                         if specs or self.engine._loras:
                             applied, lerrs = self.engine.set_loras([(sp[0], sp[1], sp[2]) for sp in specs])
-                            if i == 0:
+                            failed = {key for key, _ in lerrs}
+                            applied = [(key, weight) for key, weight in applied if key not in failed]
+                            active = {key for key, _ in applied}
+                            active_specs = [sp for sp in specs if sp[0] in active]
+                            if i == 0 or compare:
                                 names = {sp[0]: sp[3].get("name", sp[0]) for sp in specs}
                                 if applied:
                                     self.log(t("log_lora_applied", names=", ".join(f"{names[k]} ({w:.2f})"
@@ -7158,10 +8783,15 @@ class ImageStudio:
                             lora_used = []
                         self.status("status_gen")
                         self.log(t("log_gen_start", i=i + 1, n=n, w=w, h=h, steps=steps, seed=seed))
+                        if compare and len(lora_used)!=len(specs):
+                            self.log("Karşılaştırma durdu · Seçilen LoRA’ların tümü uygulanamadı.")
+                            raise JobFail()
+                        if p.get("_sample") and not lora_used:
+                            raise JobFail()
                         live_start(i, steps, i * 100.0 / n)
                         t0 = time.time()
                         img = self.engine.generate(m, pos, neg, w, h, steps, cfg, seed, make_cb(i, "base"),
-                                                   self.abort, sampler=p["sampler"])
+                                                   self.abort, sampler=p["sampler"],reference=reference)
                     break
                 except core.AbortedError:
                     if wd.triggered:
@@ -7171,7 +8801,14 @@ class ImageStudio:
                     raise
                 except core.MemoryGuardError as e:
                     need, avail = e.args[0]
-                    self.log(t("err_ram", need=need, avail=avail))
+                    if p.get("studio_image") and not released_bridge:
+                        import ails_comfy
+                        released_bridge=True
+                        if ails_comfy.release_idle_bridge(self.abort):
+                            self.log("ComfyUI önbelleği boşaltıldı. Model yükleniyor.")
+                            continue
+                    self._studio_error=t("err_ram", need=need, avail=avail)
+                    self.log(self._studio_error)
                     raise JobFail()
                 except core.EngineBrokenError:
                     raise
@@ -7192,15 +8829,31 @@ class ImageStudio:
                     self.log(t("log_oom", profile=t("prof_" + profile)))
                     do_hires = do_hires and core.hires_enabled(p["hires"], m, quality, profile)
 
+            if p.get("_sample"):
+                if img.size != (512,512):
+                    raise JobFail()
+                from PIL.PngImagePlugin import PngInfo
+                info=PngInfo()
+                info.add_text("sample_prompt",p["text"])
+                info.add_text("custom_prompt","1" if p.get("_custom_prompt") else "0")
+                info.add_text("sample_seed",str(seed))
+                img.save(p["_sample"]+".part",format="PNG",pnginfo=info)
+                os.replace(p["_sample"]+".part",p["_sample"])
+                p["_sample_saved"]=True
+                live["on"]=False
+                self._gen_ticker_owner=None
+                self.status("status_done")
+                return
             stage = {"img": img, "hires": None, "fix": None, "loras": lora_used,
                      "cards": [c.get("name", "") for c in p.get("cards") or []]}
             meta = self._gen_meta(m, p, pos, neg, seed, steps, cfg, w, h, aspect, orient, profile, quality, stage)
-            if p["save_base"] and (do_hires or do_fix):
+            fix_current=do_fix and not (character and i<len(p.get("shot_names",[])) and p["shot_names"][i].endswith("_Arka"))
+            if p["save_base"] and (do_hires or fix_current):
                 bpath = self._save_image(img, p["outdir"], m, seed, dict(meta, stage="base"), suffix="_base")
                 self.post(self.add_to_gallery, bpath, dict(meta, stage="base"), False)
             try:
-                if do_hires or do_fix:
-                    self._run_passes(p, m, stage, pos, neg, steps, cfg, seed, do_hires, do_fix, make_cb, i)
+                if do_hires or fix_current:
+                    self._run_passes(dict(p, lora_specs=active_specs), m, stage, pos, neg, steps, cfg, seed, do_hires, fix_current, make_cb, i)
             except core.AbortedError:
                 meta = self._gen_meta(m, p, pos, neg, seed, steps, cfg, w, h, aspect, orient, profile, quality, stage)
                 out_path = self._save_image(stage["img"], p["outdir"], m, seed, meta)
@@ -7208,12 +8861,33 @@ class ImageStudio:
                 self.post(self.add_to_gallery, out_path, meta, True)
                 raise
             meta = self._gen_meta(m, p, pos, neg, seed, steps, cfg, w, h, aspect, orient, profile, quality, stage)
-            out_path = self._save_image(stage["img"], p["outdir"], m, seed, meta)
+            suffix=("_B_LoRA" if i else "_A_base") if compare else ""
+            if character and not compare and i<len(p.get("shot_names",[])):
+                suffix="_"+core.safe_folder_name(p["shot_names"][i],"Sahne")
+            out_path = self._save_image(stage["img"], p["outdir"], m, seed, meta,suffix=suffix)
             self.log(t("log_saved", path=out_path, sec=time.time() - t0))
             self.post(self.add_to_gallery, out_path, meta, True)
             if p.get("_collect") is not None:
                 p["_collect"].append((out_path, meta))
             p["_last_path"] = out_path
+            if character:
+                meta["shot"]=p["shot_names"][i] if i<len(p.get("shot_names",[])) else "Sahne"
+                meta["face_weights"]={k:p["portrait_weights"][k] for k in p.get("repair_weights",{}) if k in p.get("portrait_weights",{})}
+                meta["repair_weights"]=p.get("repair_weights",{})
+                if plan:
+                    meta["profile_views"]=[os.path.basename(f) for f in plan[i]]
+                self.post(self._character_result,p["character_panel"],out_path,i,meta)
+                if p.get("archive_folder"):
+                    import ails_comfy
+                    try:
+                        label=p["shot_names"][i] if i<len(p["shot_names"]) else "Sahne"
+                        ails_comfy.archive_shot(self.paths,p["archive_folder"],out_path,meta,i,label,reference_path)
+                    except (ValueError,OSError) as err:
+                        self.log("Referans arşivi kaydedilemedi · "+str(err))
+                        p["archive_error"]=str(err)
+                if reference is None and i+1<n and not compare:
+                    reference=stage["img"].convert("RGB")
+                    reference.thumbnail((1024,1024),RefImage.Resampling.LANCZOS)
             live["on"] = False
         live["on"] = False
         self._gen_ticker_owner = None
@@ -7224,6 +8898,8 @@ class ImageStudio:
 
     def _merge_prompt_extras(self, m, p, specs, pos, neg):
         lead = [core.lora_trigger_text(sp[3]) for sp in specs] + [c.get("style", "") for c in p.get("cards") or []]
+        if p.get("_sample"):
+            lead=[x for x in lead if x and not re.search(r"(?<!\w)"+re.escape(x)+r"(?!\w)",pos,re.I)]
         lead = [x for x in lead if x]
         if lead:
             pos = core.merge_prompt_lists(", ".join(lead), pos)
@@ -7254,7 +8930,8 @@ class ImageStudio:
         return meta
 
     def _run_passes(self, p, m, stage, pos, neg, steps, cfg, seed, do_hires, do_fix, make_cb, i):
-        if not self.engine.supports_refine(m):
+        face1024=p.get("face1024") and isinstance(p.get("character"),tuple) and core.model_family(m)=="flux2_klein_4b"
+        if not face1024 and not self.engine.supports_refine(m):
             self.log(t("log_pass_unsupported", name=m["name"]))
             return
         wd = core.RamWatchdog(self.abort, self.hw.ram_total_gb)
@@ -7266,21 +8943,33 @@ class ImageStudio:
                         st = m.get("hires_strength", 0.45)
                         self.status("status_hires")
                         self.log(t("log_hires", w=size[0], h=size[1], s=st, steps=core.refine_steps(m, steps, st)))
-                        out, size = core.run_hires(self.engine, m, stage["img"], pos, neg, steps, cfg, seed,
-                                                   make_cb(i, "hires"), self.abort)
-                        stage["img"], stage["hires"] = out, size
+                        try:
+                            out, size = core.run_hires(self.engine, m, stage["img"], pos, neg, steps, cfg, seed,
+                                                       make_cb(i, "hires"), self.abort)
+                            stage["img"], stage["hires"] = out, size
+                        except (core.AbortedError, core.EngineBrokenError, core.EngineNotLoaded, core.MemoryGuardError):
+                            raise
+                        except Exception as e:
+                            if not do_fix or core.is_oom_error(e) or self.abort.is_set():
+                                raise
+                            self._write_file_log(traceback.format_exc())
+                            self.log(t("log_pass_fail", err=friendly_error(e)))
                 if do_fix:
                     self.status("status_fix_detect")
-                    out, info = core.quick_face_refine(self.engine, m, stage["img"], self.paths.models,
-                                                       p.get("lora_specs") or [], step_cb=make_cb(i, "fix", 0, 1),
-                                                       abort_event=self.abort)
+                    if face1024:
+                        import ails_comfy
+                        out,info=ails_comfy.face_pass(core,self.engine,m,stage["img"],self.paths.models,p.get("lora_specs",[]),p.get("repair_weights",{}),seed,make_cb(i,"fix",0,1),self.abort)
+                    else:
+                        out, info = core.quick_face_refine(self.engine, m, stage["img"], self.paths.models,
+                                                           p.get("lora_specs") or [], step_cb=make_cb(i, "fix", 0, 1),
+                                                           abort_event=self.abort)
                     if info["reason"] == "none":
                         self.log(t("log_fix_none"))
                     elif info["reason"] == "big":
                         self.log(t("log_fix_big", px=info["px"]))
                     else:
                         self.log(t("log_fix_done", id=info["id"]))
-                    stage["img"], stage["fix"] = out, {"face": info["face"]}
+                    stage["img"], stage["fix"] = out, info if face1024 else {"face": info["face"]}
         except core.AbortedError:
             if wd.triggered:
                 self.engine.unload()
@@ -7345,7 +9034,7 @@ class ImageStudio:
         self.status("status_upscale")
         self.engine.park()
         core.free_gpu_memory()
-        device = self.hw.device if (self.hw.cuda_usable and self.hw.vram_gb >= 1.5) else "cpu"
+        device = self.hw.device if (core.gpu_ready(self.hw) and self.hw.vram_gb >= 1.5) else "cpu"
         tile = 256 if self.hw.vram_gb >= 3 else 160
         img = Image.open(src)
         img.load()
@@ -7411,45 +9100,58 @@ class ImageStudio:
 
     def _load_existing_gallery(self):
         d = self.v_outdir.get()
-        if not os.path.isdir(d):
-            return
-        try:
-            files = sorted((os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith(".png")),
-                           key=os.path.getmtime)[-30:]
-        except Exception:
-            return
-        for fpath in files:
-            meta = {}
+        files = []
+        for folder in (("", "edits", "upscaled", "refined", "network") if d else ()):
             try:
-                from PIL import Image
-                with Image.open(fpath) as im:
-                    meta = json.loads(im.info.get("ails", "{}"))
-            except Exception:
-                pass
-            self.add_to_gallery(fpath, meta, select=False)
+                with os.scandir(os.path.join(d,folder)) as entries:
+                    for entry in entries:
+                        if entry.name.lower().endswith((".png",".jpg",".jpeg",".webp")) and entry.is_file():
+                            files.append((entry.stat().st_mtime_ns, entry.path))
+            except OSError:
+                continue
+        self.gallery.clear()
+        self.gallery_index.clear()
+        self.sel_index = None
+        for view in self.gallery_views:
+            view.cache.clear()
+            view.cv.yview_moveto(0)
+            view.refresh()
+        for _, path in sorted(files):
+            self.gallery_index[os.path.normcase(os.path.abspath(path))] = len(self.gallery)
+            self.gallery.append({"path":path,"meta":None})
         if self.gallery:
-            self.select(len(self.gallery) - 1)
+            self.select(len(self.gallery)-1)
+        else:
+            self.preview_ref = None
+            self.lbl_preview.config(image="", text=t("gallery_empty"))
+            self._show_meta()
+            self._update_rate_buttons()
+        if getattr(self,"studio",None):
+            self.studio.schedule()
+
+    @staticmethod
+    def read_gallery_meta(it, im):
+        if it["meta"] is None:
+            try:
+                meta = json.loads(im.info.get("ails","{}"))
+                it["meta"] = meta if isinstance(meta,dict) else {}
+            except (ValueError,TypeError):
+                it["meta"] = {}
 
     def add_to_gallery(self, path, meta, select=True):
-        try:
-            from PIL import Image, ImageTk
-            with Image.open(path) as im:
-                im.thumbnail((140, 140))
-                th = ImageTk.PhotoImage(im.copy())
-        except Exception:
-            return
-        idx = len(self.gallery)
-        card = tk.Frame(self.th_inner, bg=CARD_BG, bd=1, relief="solid", cursor="hand2")
-        lbl = tk.Label(card, image=th, bg="#111111", width=144, height=144)
-        lbl.pack(padx=2, pady=2)
-        cap = tk.Label(card, text=self._caption_text(path, meta), bg="#0e0e0e", fg="#ffeb3b", font=self.f.b9)
-        cap.pack(fill="x")
-        for w in (card, lbl, cap):
-            w.bind("<Button-1>", lambda e, k=idx: self.select(k))
-            w.bind("<MouseWheel>", lambda e: self.th_canvas.yview_scroll(int(-e.delta / 120), "units"))
-        self.thumb_refs.append(th)
-        self.gallery.append({"path": path, "meta": meta, "card": card, "cap": cap})
-        self._layout_thumbs()
+        key = os.path.normcase(os.path.abspath(path))
+        idx = self.gallery_index.setdefault(key,len(self.gallery))
+        item = {"path":path,"meta":meta or {}}
+        if idx == len(self.gallery):
+            self.gallery.append(item)
+        else:
+            self.gallery[idx] = item
+            for view in self.gallery_views:
+                view.cache.clear()
+        for view in self.gallery_views:
+            if select:
+                view.cv.yview_moveto(0)
+            view.refresh()
         if select:
             self.select(idx)
 
@@ -7484,22 +9186,26 @@ class ImageStudio:
             for b in r:
                 b.pack(in_=fr, side="left", padx=3)
 
-    def _layout_thumbs(self):
-        width = max(1, self.th_canvas.winfo_width())
-        cols = max(1, width // 156)
-        for n, it in enumerate(reversed(self.gallery)):
-            it["card"].grid(row=n // cols, column=n % cols, padx=4, pady=4)
-
     def selected_item(self):
         if self.sel_index is None or not (0 <= self.sel_index < len(self.gallery)):
             return None
         return self.gallery[self.sel_index]
 
     def select(self, idx):
-        for i, it in enumerate(self.gallery):
-            it["card"].config(bg=BLUE if i == idx else CARD_BG)
+        if not 0 <= idx < len(self.gallery):
+            return
+        it = self.gallery[idx]
+        if it["meta"] is None:
+            from PIL import Image
+            try:
+                with Image.open(it["path"]) as im:
+                    self.read_gallery_meta(it, im)
+            except (OSError,ValueError,Image.DecompressionBombError):
+                it["meta"] = {}
+        self._refresh_caption(it)
         self.sel_index = idx
-        self._render_preview()
+        if self.lbl_preview.winfo_ismapped():
+            self._schedule_preview()
         self._show_meta()
         self._update_rate_buttons()
 
@@ -7510,6 +9216,8 @@ class ImageStudio:
 
     def _render_preview(self):
         self._prev_job = None
+        if not self.lbl_preview.winfo_ismapped():
+            return
         it = self.selected_item()
         if not it:
             return
@@ -7617,17 +9325,48 @@ class ImageStudio:
             self.v_seed_random.set(False)
             self.v_seed.set(str(m["seed"]))
 
+    def manual_dimensions(self):
+        if self.v_custom_size.get():
+            return core.explicit_size(self.v_custom_w.get(),self.v_custom_h.get())
+
+    def size_text(self):
+        try:
+            w,h=self.manual_dimensions()
+            return f"{w} × {h} px" + (" · Yüksek bellek kullanımı" if w*h>2400000 else "")
+        except ValueError as exc:
+            return str(exc)
+
+    def size_controls(self,parent):
+        bar=ttk.Frame(parent)
+        def put(w,h):
+            self.v_custom_w.set(w)
+            self.v_custom_h.set(h)
+            self.v_custom_size.set(True)
+        ttk.Checkbutton(bar,text="Özel",variable=self.v_custom_size).pack(side="left")
+        for var in (self.v_custom_w,self.v_custom_h):
+            if var is self.v_custom_h:
+                ttk.Label(bar,text=" × ").pack(side="left")
+            entry=ttk.Entry(bar,textvariable=var,width=6)
+            entry.pack(side="left")
+            entry.bind("<KeyRelease>",lambda e:self.v_custom_size.set(True) if e.char else None)
+            entry.bind("<<Paste>>",lambda e:self.v_custom_size.set(True))
+        ttk.Button(bar,text="⇄",width=3,command=lambda:put(self.v_custom_h.get(),self.v_custom_w.get())).pack(side="left",padx=3)
+        ttk.Button(bar,text="2K",width=4,command=lambda:put("2048","2048")).pack(side="left")
+        return bar
+
     def open_advanced(self):
         if self.adv_win is not None and self.adv_win.winfo_exists():
             self.adv_win.lift()
             return
-        w = tk.Toplevel(self.r)
+        w = self.tool_page(False)
         self.adv_win = w
         w.title(t("adv_title"))
         w.configure(bg=BG)
-        w.transient(self.r)
-        tk.Label(w, text=t("adv_title"), bg=BG, fg=BLUE, font=self.f.b12).pack(pady=(10, 6))
-        cols = tk.Frame(w, bg=BG)
+        if not isinstance(w, ToolPage):
+            w.transient(self.r)
+            tk.Label(w, text=t("adv_title"), bg=BG, fg=BLUE, font=self.f.b12).pack(pady=(10, 6))
+        scroll = scroll_surface(w)
+        cols = tk.Frame(scroll, bg=BG)
         cols.pack(fill="both", expand=True, padx=12)
         cols.grid_columnconfigure(0, weight=1)
         cols.grid_columnconfigure(1, weight=1)
@@ -7635,6 +9374,12 @@ class ImageStudio:
         lf1.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         lf2 = ttk.LabelFrame(cols, text=t("adv_grp_quality"))
         lf2.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        import ails_comfy
+        from types import SimpleNamespace
+        center = ttk.LabelFrame(cols, text="ComfyUI · Modül merkezi")
+        center.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(10, 0))
+        cols.grid_rowconfigure(1, weight=1)
+        ails_comfy.open_center(self, SimpleNamespace(**globals()), path=(self.selected_item() or {}).get("path",""), parent=center)
         b1 = tk.Frame(lf1, bg=BG)
         b1.pack(fill="both", expand=True, padx=10, pady=6)
         b1.grid_columnconfigure(1, weight=1)
@@ -7647,7 +9392,7 @@ class ImageStudio:
             tk.Label(parent, text=t(key), bg=BG, fg=TXT, font=self.f.b9, anchor="w").grid(
                 row=r, column=0, sticky="nw", pady=4, padx=(0, 8))
 
-        def note(parent, r, fg="#888888"):
+        def note(parent, r, fg="#A5A9AE"):
             lbl = tk.Label(parent, bg=BG, fg=fg, font=self.f.n9, anchor="w", justify="left", wraplength=WRAP)
             lbl.grid(row=r, column=1, sticky="w")
             return lbl
@@ -7661,15 +9406,16 @@ class ImageStudio:
         row_label(b1, 3, "adv_size")
         lbl_size = tk.Label(b1, bg=BG, fg=GREEN, font=self.f.b10, anchor="w", justify="left", wraplength=WRAP)
         lbl_size.grid(row=3, column=1, sticky="w")
+        self.size_controls(b1).grid(row=9,column=0,columnspan=2,sticky="w",pady=4)
 
         row_label(b1, 4, "adv_creativity")
         cf = tk.Frame(b1, bg=BG)
         cf.grid(row=4, column=1, sticky="ew")
-        tk.Label(cf, text=t("adv_creat_low"), bg=BG, fg="#888888", font=self.f.n9).pack(side="left")
+        tk.Label(cf, text=t("adv_creat_low"), bg=BG, fg="#A5A9AE", font=self.f.n9).pack(side="left")
         scale = tk.Scale(cf, from_=1, to=10, orient="horizontal", variable=self.v_creat, bg=BG, fg=TXT,
                          troughcolor=FRM, highlightthickness=0, length=140, font=self.f.n9, activebackground=BLUE)
         scale.pack(side="left", padx=6)
-        tk.Label(cf, text=t("adv_creat_high"), bg=BG, fg="#888888", font=self.f.n9).pack(side="left")
+        tk.Label(cf, text=t("adv_creat_high"), bg=BG, fg="#A5A9AE", font=self.f.n9).pack(side="left")
         chk_ca = dark_check(b1, self.v_creat_auto, self.f, fg=GREEN)
         chk_ca.config(text=t("auto"))
         chk_ca.grid(row=5, column=1, sticky="w")
@@ -7698,7 +9444,7 @@ class ImageStudio:
                           validate="key", validatecommand=vcmd, bg=FRM, fg=TXT, insertbackground=TXT,
                           buttonbackground=BTN, font=self.f.n10, relief="flat")
         spin.pack(side="left")
-        tk.Label(stf, text=t("adv_steps_zero"), bg=BG, fg="#888888", font=self.f.n9).pack(side="left", padx=6)
+        tk.Label(stf, text=t("adv_steps_zero"), bg=BG, fg="#A5A9AE", font=self.f.n9).pack(side="left", padx=6)
         lbl_steps = note(b2, 2)
 
         row_label(b2, 3, "adv_sampler")
@@ -7752,7 +9498,7 @@ class ImageStudio:
             r = self.v_res.get() if self.v_res.get() != "auto" else "normal"
             ww, hh = core.compute_size(m["base_px"], a, o, r)
             auto_note = f"  ({t('auto')})" if "auto" in (self.v_aspect.get(), self.v_orient.get()) else ""
-            lbl_size.config(text=f"{ww} × {hh} px — {m['name']}{auto_note}")
+            lbl_size.config(text=self.size_text() if self.v_custom_size.get() else f"{ww} × {hh} px — {m['name']}{auto_note}")
             if m["cfg"]:
                 scale.config(state="disabled" if self.v_creat_auto.get() else "normal")
                 chk_ca.config(state="normal")
@@ -7782,10 +9528,10 @@ class ImageStudio:
             if hs:
                 lbl_hires.config(text=t("adv_hires_info", w=hs[0], h=hs[1], s=m.get("hires_strength", 0.45)), fg=GREEN)
             else:
-                lbl_hires.config(text=t("adv_hires_off_info"), fg="#888888")
+                lbl_hires.config(text=t("adv_hires_off_info"), fg="#A5A9AE")
             fix_on = self.v_detailer.get()
             if not fix_on:
-                lbl_fix.config(text=t("adv_fix_off_info"), fg="#888888")
+                lbl_fix.config(text=t("adv_fix_off_info"), fg="#A5A9AE")
             elif core.is_detailer_installed(self.paths):
                 lbl_fix.config(text=t("adv_fix_ready"), fg=GREEN)
             else:
@@ -7793,7 +9539,7 @@ class ImageStudio:
             chk_neg.config(state="normal" if m["neg"] and core.model_family(m) in ("sd15", "sdxl") else "disabled")
             pref = os.path.join(core.own_lora_dir(self.paths), core.PREF_LORA_NAME + ".json")
             if core.model_family(m) != "sd15":
-                lbl_pref.config(text=t("adv_pref_sd15_only"), fg="#888888")
+                lbl_pref.config(text=t("adv_pref_sd15_only"), fg="#A5A9AE")
             elif os.path.exists(pref):
                 try:
                     with open(pref, encoding="utf-8") as fh:
@@ -7803,7 +9549,7 @@ class ImageStudio:
                 lbl_pref.config(text=t("adv_pref_info", steps=pi.get("steps", 0), judged=pi.get("judged", 0),
                                        date=pi.get("updated", "")), fg=GREEN)
             else:
-                lbl_pref.config(text=t("adv_pref_none"), fg="#888888")
+                lbl_pref.config(text=t("adv_pref_none"), fg="#A5A9AE")
             warn = []
             if r == "high" and prof in ("low", "cpu"):
                 warn.append(t("adv_warn_high"))
@@ -7812,13 +9558,13 @@ class ImageStudio:
             lbl_warn.config(text="\n".join(warn))
 
         traces = []
-        for v in (self.v_aspect, self.v_orient, self.v_res, self.v_creat, self.v_creat_auto, self.v_seed_random,
+        for v in (self.v_custom_size,self.v_custom_w,self.v_custom_h,self.v_aspect, self.v_orient, self.v_res, self.v_creat, self.v_creat_auto, self.v_seed_random,
                   self.v_model, self.v_quality, self.v_steps_manual, self.v_sampler, self.v_hires, self.v_detailer,
                   self.v_face_panel, self.v_profile):
             traces.append((v, v.trace_add("write", update)))
 
         def reset():
-            for v, val in ((self.v_aspect, "auto"), (self.v_orient, "auto"), (self.v_res, "auto"),
+            for v, val in ((self.v_custom_size,False),(self.v_aspect, "auto"), (self.v_orient, "auto"), (self.v_res, "auto"),
                            (self.v_quality, "auto"), (self.v_creat, 5), (self.v_creat_auto, True),
                            (self.v_seed_random, True), (self.v_count, "1"), (self.v_steps_manual, "0"),
                            (self.v_sampler, "auto"), (self.v_hires, "auto"), (self.v_detailer, False),
@@ -7846,7 +9592,7 @@ class ImageStudio:
         w.protocol("WM_DELETE_WINDOW", close)
         update()
         w.update_idletasks()
-        w.minsize(w.winfo_reqwidth(), w.winfo_reqheight())
+        fit_window(w, cols.winfo_reqwidth()+54,cols.winfo_reqheight()+122,400,300)
 
     def open_style_window(self):
         if self.style_win is not None and self.style_win.alive():
@@ -7915,6 +9661,7 @@ class ImageStudio:
         if d:
             self.v_outdir.set(d)
             self.save()
+            self._load_existing_gallery()
 
     def open_path(self, p):
         try:
@@ -7929,10 +9676,11 @@ class ImageStudio:
             pass
 
     def show_licenses(self):
-        w = tk.Toplevel(self.r)
+        w = self.tool_page()
         w.title(t("licenses_title"))
         w.configure(bg=BG)
-        w.geometry("860x640")
+        if not isinstance(w, ToolPage):
+            w.geometry("860x640")
         top = tk.Frame(w, bg=BG)
         top.pack(fill="x", padx=10, pady=(10, 0))
         ttk.Button(top, text=t("lic_open_folder"), command=lambda: open_folder(LICENSES_DIR)).pack(side="left")
@@ -7943,7 +9691,7 @@ class ImageStudio:
         box = tk.Frame(w, bg=BG)
         box.pack(fill="both", expand=True, padx=10, pady=10)
         sb = ttk.Scrollbar(box, orient="vertical")
-        txt = tk.Text(box, bg="#111111", fg=TXT, font=self.f.n9, wrap="word", relief="flat", yscrollcommand=sb.set,
+        txt = tk.Text(box, bg="#161719", fg=TXT, font=self.f.n9, wrap="word", relief="flat", yscrollcommand=sb.set,
                       padx=8, pady=6)
         sb.config(command=txt.yview)
         sb.pack(side="right", fill="y")
@@ -8027,6 +9775,10 @@ class ImageStudio:
             pass
 
     def on_close(self):
+        if self.waiting and not messagebox.askyesno(APP_NAME,self.queue_words()[7],parent=self.r):
+            return
+        self.closing=True
+        self.waiting.clear()
         self.abort.set()
         for w in self.pro_windows():
             try:
@@ -8078,6 +9830,11 @@ def gui_main():
     if not cfg.get("data_root"):
         return launcher_main()
     paths = core.DataPaths(cfg["data_root"])
+    try:
+        paths.ensure_dirs()
+    except OSError as exc:
+        _box("error", APP_NAME, str(exc))
+        return 1
     core.apply_env(paths)
     T.set(LANGS.get(cfg.get("lang") or "English", "en"))
     if not ensure_license_ack(cfg):
@@ -8224,11 +9981,116 @@ def main():
     if "--ails-child" in sys.argv:
         sys.exit(gui_main() or 0)
     cfg = load_pointer()
-    if cfg.get("data_root") and not cfg.get("pending_move") and not cfg.get("pending_runtime_reset") and \
+    if cfg.get("data_root") and not cfg.get("setup_first_run") and not cfg.get("pending_move") and not cfg.get("pending_runtime_reset") and \
             core.running_in_venv(core.DataPaths(cfg["data_root"])):
         sys.exit(gui_main() or 0)
     sys.exit(launcher_main() or 0)
 
+
+
+
+import os, json, zlib, base64
+import webbrowser as _wb, threading as _th
+try:
+    import urllib.request as _ulr
+except Exception:
+    _ulr = None
+
+_PRO_BUY_URL = "https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143"
+_GH_REPO = "etemcankvrc/AI-Local-Image-Studio"
+_GH_FALLBACK = "https://github.com/etemcankvrc/AI-Local-Image-Studio/releases"
+_FREE_CUR_VER = "3.0.0"
+
+_FREE_I18N = {
+    "English": {"bar": "FREE EDITION - PRO adds the Editor, AI Upscale, Image-to-Video & the judge (one-time purchase)",
+                "btn": "Get PRO - one-time",
+                "upd_t": "New free version available",
+                "upd_m": "A new free version ({n}) is on GitHub.\nYour version: v{c}\n\nOpen the download page?"},
+    "Turkce": {"bar": "UCRETSIZ SURUM - Duzenleyici, AI Buyutme, Gorselden Video ve hakem PRO'da (tek seferlik satin alma)",
+               "btn": "PRO al - tek seferlik",
+               "upd_t": "Yeni ucretsiz surum var",
+               "upd_m": "Yeni ucretsiz surum ({n}) GitHub'da.\nSizin surumunuz: v{c}\n\nIndirme sayfasini acayim mi?"},
+    "Deutsch": {"bar": "FREE - PRO bringt Editor, KI-Upscale, Bild-zu-Video & Schiedsrichter (einmaliger Kauf)",
+                "btn": "PRO kaufen - einmalig",
+                "upd_t": "Neue kostenlose Version",
+                "upd_m": "Neue kostenlose Version ({n}) auf GitHub.\nIhre Version: v{c}\n\nDownload-Seite oeffnen?"},
+    "Korean": {"bar": "FREE - Editor / AI Upscale / Image-to-Video / Judge : PRO (one-time)",
+               "btn": "Get PRO - one-time",
+               "upd_t": "New free version",
+               "upd_m": "New free version ({n}) on GitHub.\nCurrent: v{c}\n\nOpen download page?"},
+}
+_LANG_ALIAS = {"Turkce": ("Turkce", "Turkish"), "Korean": ("Korean",)}
+
+def _free_d(self):
+    try:
+        lg = self.v_lang.get()
+    except Exception:
+        lg = "English"
+    if lg not in _FREE_I18N:
+        if "rk" in lg:
+            lg = "Turkce"
+        elif lg not in ("Deutsch", "English"):
+            lg = "English"
+    return _FREE_I18N.get(lg, _FREE_I18N["English"])
+
+def _free_vtuple(s):
+    import re as _re
+    m = _re.search(r"v?(\d+)\.(\d+)\.(\d+)", str(s))
+    return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+
+def _free_update_check(self):
+    if _ulr is None:
+        return
+    def _w():
+        try:
+            req = _ulr.Request("https://api.github.com/repos/" + _GH_REPO + "/releases",
+                               headers={"Accept": "application/vnd.github.v3+json", "User-Agent": "AILS"})
+            with _ulr.urlopen(req, timeout=5) as r:
+                rel = json.loads(r.read().decode("utf-8"))
+            if not isinstance(rel, list) or not rel:
+                return
+            data = rel[0]
+            url = data.get("html_url") or _GH_FALLBACK
+            cands = [data.get("tag_name", ""), data.get("name", "")] + [a.get("name", "") for a in data.get("assets", [])]
+            remote = (0, 0, 0)
+            for c in cands:
+                remote = max(remote, _free_vtuple(c))
+            if remote > _free_vtuple(_FREE_CUR_VER):
+                vlabel = "v" + ".".join(map(str, remote))
+                def _ask():
+                    if not self.r.winfo_exists():
+                        return
+                    d = _free_d(self)
+                    if messagebox.askyesno(d["upd_t"], d["upd_m"].format(n=vlabel, c=_FREE_CUR_VER), parent=self.r):
+                        _wb.open(url)
+                self.r.after(1200, _ask)
+        except Exception:
+            pass
+    _th.Thread(target=_w, daemon=True).start()
+
+_ails_orig_build_free = ImageStudio._build
+def _ails_free_build(self):
+    _ails_orig_build_free(self)
+    try:
+        self.r.title(APP_NAME + " v" + APP_VERSION + " (FREE)")
+    except Exception:
+        pass
+    try:
+        d = _free_d(self)
+        hdr = self.hdr_lbl.master
+        bar = tk.Frame(hdr, bg="#1b141a", highlightthickness=1, highlightbackground="#39796c")
+        bar.pack(side="left", padx=(12, 0))
+        tk.Label(bar, text=d["bar"], bg="#1b141a", fg="#ffb74d", font=("Segoe UI", 9, "bold"),
+                 padx=8, pady=3).pack(side="left")
+        tk.Button(bar, text=d["btn"], bg="#39796c", fg="white", relief="flat", cursor="hand2",
+                  font=("Segoe UI", 9, "bold"), command=lambda: _wb.open(_PRO_BUY_URL)).pack(side="left", padx=6, pady=2)
+    except Exception:
+        pass
+    try:
+        _free_update_check(self)
+    except Exception:
+        pass
+ImageStudio._build = _ails_free_build
 
 if __name__ == "__main__":
     main()

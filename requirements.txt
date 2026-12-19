@@ -7,6 +7,7 @@
 #     sizin onayınızla oraya kurar.
 # Bu dosya yalnızca hangi paketlerin kullanıldığını belgelemek içindir.
 #
+websocket-client
 pillow>=10.0
 psutil>=5.9
 requests>=2.31
