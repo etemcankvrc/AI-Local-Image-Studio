@@ -15,9 +15,31 @@
 </tr>
 </table>
 
-[Türkçe kurulum ve sürüm notları](BENIOKU.md)
+[Installation and release notes in Turkish](BENIOKU.md)
 
 Generate images locally, train LoRAs and refine faces and hands on your PC.
+
+## ComfyUI in Free
+
+Use a preset to make your first image, or open the node editor to control each step. These illustrated guides use the same alpine lake so you can compare the two workflows. Install the local ComfyUI server and compatible models separately.
+
+### Automatic ComfyUI generation
+
+![Studio connects an SD 1.5 landscape preset, sets the size and generates a sunrise over an alpine lake.](media/comfy-auto.gif)
+
+1. Open **ComfyUI → Image generation** and choose an installed **SD 1.5** model.
+2. Pick the cinematic landscape preset. Try `Alpine lake at sunrise, golden light, distant mountains` at **704 × 448**.
+3. Select **Generate image**. Studio connects the nodes and submits the job. Follow its progress, then open the latest image or image history.
+
+### Full ComfyUI node editor
+
+![A simplified ComfyUI graph shows how changing the positive prompt turns the sunrise scene into a night scene.](media/comfy-editor.gif)
+
+1. Open **Full ComfyUI** and load a text-to-image workflow that matches your checkpoint.
+2. Find the text node connected to **KSampler → positive**. Change `sunrise` to `night under a bright moon`. For a closer comparison, keep the seed fixed.
+3. Check that **KSampler** feeds **VAE Decode**, then **Save Image**. Select **Run** and open **Outputs** when the job finishes.
+
+**More illustrated guides** · [Import a workflow with multiple images](COMFYUI_GUIDE.md#import-a-workflow) · [Turn an image into a video](COMFYUI_GUIDE.md#image-to-video)
 
 ## What's new in Free v3.0.0
 
