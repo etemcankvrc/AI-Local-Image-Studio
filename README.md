@@ -45,7 +45,7 @@ Use a preset to make your first image, or open the node editor to control each s
 
 ### One character across eight views
 
-![Illustrated guide to pairing reference angles](media/profiles-v3.gif)
+![Illustrated guide to pairing reference angles](media/profiles-v3.0.0.gif)
 
 Choose **ComfyUI → Image generation → FLUX.2 Klein 4B**. Open a character profile and pick a scene. Studio selects a matching view and can add a second reference. For a right-facing full-body shot, pair the right-side body view with the right portrait. Check the proposed inputs before you generate.
 
@@ -56,7 +56,7 @@ Choose **ComfyUI → Image generation → FLUX.2 Klein 4B**. Open a character pr
 
 ### A lighter Windows installer
 
-![Illustrated setup guide](media/setup-v3.gif)
+![Illustrated setup guide](media/setup-v3.0.0.gif)
 
 **Windows Setup · Build 9** fixes the white background, hard-to-read folder paths and missing checkbox labels. If you downloaded the earlier v3.0.0 installer, download the EXE again.
 
@@ -66,17 +66,17 @@ Choose English, Turkish, German or Korean. Pick separate app and data folders. S
 
 ## Generation queue and gallery
 
-![Dark desktop interface showing the image queue and a gallery of mountain lake illustrations](media/studio-234.gif)
+![Dark desktop interface showing the image queue and a gallery of mountain lake illustrations](media/studio-v3.0.0.gif)
 
 ## Model manager
 
-![Model manager switching from image models to face and hand components](media/models-234.gif)
+![Model manager switching from image models to face and hand components](media/models-v3.0.0.gif)
 
 Check the model size, license and installation status before downloading. The **Face & hand** tab lists the detectors used by the correction tools.
 
 ## Face and hand correction
 
-![Selecting a face, drawing a hand region and saving the edited portrait](media/refine-234.gif)
+![Selecting a face, drawing a hand region and saving the edited portrait](media/refine-v3.0.0.gif)
 
 - **Faces** · Select the numbered regions you want to redraw. Choose a LoRA for each face or keep **No LoRA** to sharpen it.
 - **Hands** · Drag a box around a missed hand. Try a new seed for another version.
@@ -84,7 +84,7 @@ Check the model size, license and installation status before downloading. The **
 
 ## Train from your phone
 
-![Phone demo showing dataset selection, training progress and the results gallery](media/phone-234.gif)
+![Phone demo showing dataset selection, training progress and the results gallery](media/phone-v3.0.0.gif)
 
 Choose a dataset, start training on your PC and follow the step count and sample previews from your phone. Open **Results** to save or share generated images.
 
