@@ -26,6 +26,8 @@ Choose **ComfyUI → Image generation → FLUX.2 Klein 4B**. Open a character pr
 
 ![Illustrated setup guide](media/setup-v3.gif)
 
+**Windows Setup · Build 9** fixes the white background, hard-to-read folder paths and missing checkbox labels. If you downloaded the earlier v3.0.0 installer, download the EXE again.
+
 Choose English, Turkish, German or Korean. Pick separate app and data folders. Setup prepares 41 data paths, including empty model and reference folders. Upgrades keep the configured data path. Install Free and Pro in separate application folders.
 
 **First launch** prepares the Python environment. Internet access may be needed. Model weights, the ComfyUI server and third-party nodes are separate downloads with their own licenses. Use only trusted workflows. The animations above illustrate the controls with sample data.

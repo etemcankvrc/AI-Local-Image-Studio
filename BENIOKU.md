@@ -22,6 +22,8 @@
 
 ![Kurulum adımları](media/setup-v3.gif)
 
+**Windows kurulumu · Build 9** ile beyaz arka plan, zor okunan klasör yolları ve görünmeyen onay kutusu yazıları düzeltildi. İlk v3.0.0 kurulum dosyasını indirdiysen EXE’yi yeniden indir.
+
 Türkçe, İngilizce, Almanca veya Korece seç. Uygulamayı ve verileri ayrı klasörlere kurabilirsin. Setup, boş model ve referans klasörleri dahil 41 yolu hazırlar. Güncelleme mevcut veri yolunu korur. Free ve Pro için ayrı uygulama klasörleri kullan.
 
 Python ortamı ilk açılışta hazırlanır. İnternet gerekebilir. Modeller, ComfyUI sunucusu ve üçüncü taraf düğümleri ayrıca indirilir. Kendi lisansları geçerlidir. Yalnızca güvendiğin akışları kullan. GIF’ler örnek verilerle hazırlanmış temsili anlatımlardır.
