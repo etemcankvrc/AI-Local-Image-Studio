@@ -1,4 +1,5 @@
 {
+  "comfy_unavailable": "ComfyUI is unavailable. You can still use the built-in engine. Check startup.log for details.",
   "loc_title": "AI Local Image Studio — Storage Location",
   "loc_intro": "Choose where the program stores its files. The image engine (~6 GB), every model (2–21 GB each), caches and your images all go into this folder — large files are never written anywhere else. Pick the drive with the most free space.",
   "loc_lang": "Language:",

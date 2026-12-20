@@ -16,8 +16,54 @@ import importlib
 import importlib.util
 
 APP_NAME = "AI Local Image Studio"
-APP_VERSION = '3.0.0'
+APP_VERSION = '3.0.1'
 UI_EDITION = "Grafit 2"
+
+
+def _startup_log(stage, error, paths=None):
+    folders = []
+    if paths is not None:
+        folders.append(paths.logs)
+    try:
+        data = os.environ.get("AILS_DATA_ROOT") or load_pointer().get("data_root")
+        if data:
+            folders.append(os.path.join(data, "logs"))
+    except Exception:
+        pass
+    for base in (os.environ.get("LOCALAPPDATA"), os.environ.get("TEMP")):
+        if base:
+            folders.append(os.path.join(base, APP_NAME, "logs"))
+    kind, value, tb = error
+    for folder in dict.fromkeys(folders):
+        try:
+            os.makedirs(folder, exist_ok=True)
+            name = os.path.abspath(os.path.join(folder, "startup.log"))
+            with open(name, "a", encoding="utf-8", errors="replace") as out:
+                out.write(time.strftime("%d.%m.%Y %H:%M:%S") + f" | {APP_NAME} {APP_VERSION} | Python {platform.python_version()} | {stage}\n")
+                traceback.print_exception(kind, value, tb, file=out)
+            return name
+        except Exception:
+            continue
+    return ""
+
+
+def _startup_error(kind, value, tb, paths=None):
+    name = _startup_log("startup", (kind, value, tb), paths)
+    detail = f"{kind.__name__}: {str(value)[:450]}"
+    note = detail + ("\n\n" + name if name else "")
+    try:
+        if os.name == "nt":
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, note, APP_NAME, 0x10)
+        else:
+            messagebox.showerror(APP_NAME, note)
+    except Exception:
+        pass
+    sys.__excepthook__(kind, value, tb)
+
+
+if __name__ == "__main__" and hasattr(sys, "excepthook"):
+    sys.excepthook = _startup_error
 
 
 def _app_dir():
@@ -144,6 +190,7 @@ UI_FONT = "Segoe UI" if IS_WIN else "DejaVu Sans"
 LANGS = {"English": "en", "Türkçe": "tr", "한국어": "ko", "Deutsch": "de"}
 
 EN = {
+    "comfy_unavailable": "ComfyUI is unavailable. You can still use the built-in engine. Check startup.log for details.",
     "loc_title": "AI Local Image Studio — Storage Location",
     "loc_intro": "Choose where the program stores its files. The image engine (~6 GB), every model (2–21 GB each), caches and your images all go into this folder — large files are never written anywhere else. Pick the drive with the most free space.",
     "loc_lang": "Language:",
@@ -5775,9 +5822,13 @@ class GraphiteStudio:
         self.selection=self.action(head,"•••  "+self.sections[2]["text"],lambda:self.details(2))
         self.selection.pack(side="right")
         self.action(head,self.l[14],a.b_show.invoke).pack(side="right")
-        import ails_comfy
-        from types import SimpleNamespace
-        ails_comfy.monitor(a).bar(parent,SimpleNamespace(FRM=FRM,BLUE=BLUE,TXT=TXT,BG=BG,VIDEO_MOD=VIDEO_MOD),True)
+        try:
+            import ails_comfy
+            from types import SimpleNamespace
+            ails_comfy.monitor(a).bar(parent,SimpleNamespace(FRM=FRM,BLUE=BLUE,TXT=TXT,BG=BG,VIDEO_MOD=VIDEO_MOD),True)
+        except Exception:
+            a._comfy_failure()
+            tk.Label(parent, text=t("comfy_unavailable"), bg=FRM, fg=WARN, wraplength=400).pack(fill="x")
         if a.b_edit:
             self.action(head,EDITOR.gallery_text(),a.b_edit.invoke).pack(side="right")
         self.shortcuts=[]
@@ -6613,8 +6664,16 @@ class ImageStudio:
                 self._write_file_log(f"{m.__name__}.manage_items:\n" + traceback.format_exc())
         return out
 
+    def _comfy_failure(self):
+        _startup_log("ComfyUI", sys.exc_info(), self.paths)
+
     def open_comfy(self, video=False, path="", tr_folder=None):
-        import ails_comfy
+        try:
+            import ails_comfy
+        except Exception:
+            self._comfy_failure()
+            messagebox.showwarning(APP_NAME, t("comfy_unavailable"), parent=self.r)
+            return
         from types import SimpleNamespace
         if not video and not path:
             path = (self.selected_item() or {}).get("path","")
@@ -9374,12 +9433,18 @@ class ImageStudio:
         lf1.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         lf2 = ttk.LabelFrame(cols, text=t("adv_grp_quality"))
         lf2.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
-        import ails_comfy
         from types import SimpleNamespace
         center = ttk.LabelFrame(cols, text="ComfyUI · Modül merkezi")
         center.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(10, 0))
         cols.grid_rowconfigure(1, weight=1)
-        ails_comfy.open_center(self, SimpleNamespace(**globals()), path=(self.selected_item() or {}).get("path",""), parent=center)
+        try:
+            import ails_comfy
+            ails_comfy.open_center(self, SimpleNamespace(**globals()), path=(self.selected_item() or {}).get("path",""), parent=center)
+        except Exception:
+            self._comfy_failure()
+            for child in center.winfo_children():
+                child.destroy()
+            ttk.Label(center, text=t("comfy_unavailable"), wraplength=440).pack(padx=8, pady=6)
         b1 = tk.Frame(lf1, bg=BG)
         b1.pack(fill="both", expand=True, padx=10, pady=6)
         b1.grid_columnconfigure(1, weight=1)
@@ -9841,7 +9906,15 @@ def gui_main():
         return 0
     root = tk.Tk()
     _install_gui_guard(root, paths)
-    ImageStudio(root, paths)
+    try:
+        ImageStudio(root, paths)
+    except Exception:
+        _startup_error(*sys.exc_info(), paths=paths)
+        try:
+            root.destroy()
+        except tk.TclError:
+            pass
+        return 1
     threading.Thread(target=ensure_start_menu_shortcut, args=(paths,), daemon=True).start()
     root.mainloop()
     return 0
@@ -9999,7 +10072,7 @@ except Exception:
 _PRO_BUY_URL = "https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143"
 _GH_REPO = "etemcankvrc/AI-Local-Image-Studio"
 _GH_FALLBACK = "https://github.com/etemcankvrc/AI-Local-Image-Studio/releases"
-_FREE_CUR_VER = "3.0.0"
+_FREE_CUR_VER = APP_VERSION
 
 _FREE_I18N = {
     "English": {"bar": "FREE EDITION - PRO adds the Editor, AI Upscale, Image-to-Video & the judge (one-time purchase)",

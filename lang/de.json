@@ -1,4 +1,5 @@
 {
+  "comfy_unavailable": "ComfyUI ist nicht verfügbar. Die integrierte Engine bleibt nutzbar. Details stehen in startup.log.",
   "loc_title": "AI Local Image Studio — Speicherort",
   "loc_intro": "Wählen Sie, wo das Programm seine Dateien speichert. Die Bild-Engine (~6 GB), alle Modelle (je 2–21 GB), Caches und Ihre Bilder landen in diesem Ordner — große Dateien werden nirgendwo sonst gespeichert. Wählen Sie das Laufwerk mit dem meisten freien Speicher.",
   "loc_lang": "Sprache:",

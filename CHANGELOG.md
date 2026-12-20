@@ -7,6 +7,12 @@ editor/retouch tool, a batch upscaler, the judge for self-learning, and **Datase
 at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
 
+## 3.0.1 · 20.12.2026
+
+- Keep the gallery and built-in controls usable if the optional ComfyUI monitor fails to initialize.
+- Show a localized warning if the ComfyUI module is missing. Keep the other advanced settings accessible.
+- Record startup exceptions in `logs/startup.log` with the version, timestamp and traceback. Show the saved path if the main window fails to open.
+
 ## 3.0.0
 
 

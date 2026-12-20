@@ -1,4 +1,5 @@
 {
+  "comfy_unavailable": "ComfyUI açılamadı. Dahili motoru kullanabilirsin. Ayrıntılar için startup.log dosyasına bak.",
   "loc_title": "AI Local Image Studio — Kayıt Konumu",
   "loc_intro": "Programın dosyalarını nereye kaydedeceğini seçin. Görsel motoru (~6 GB), tüm modeller (her biri 2–21 GB), önbellekler ve görselleriniz bu klasöre gider — büyük dosyalar asla başka bir yere yazılmaz. En çok boş alanı olan diski seçin.",
   "loc_lang": "Dil:",
