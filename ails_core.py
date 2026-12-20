@@ -533,11 +533,17 @@ def _other_graphics(hw):
     if IS_WIN:
         try:
             import winreg
+            prefix = "\\registry\\machine\\"
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DEVICEMAP\VIDEO") as key:
                 for i in range(winreg.QueryInfoKey(key)[1]):
-                    path = winreg.EnumValue(key, i)[1]
                     try:
-                        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path.split("\\", 3)[-1]) as dev:
+                        path = winreg.EnumValue(key, i)[1]
+                        if not isinstance(path, str) or not path.lower().startswith(prefix):
+                            continue
+                        subkey = path[len(prefix):]
+                        if not subkey or "\0" in subkey:
+                            continue
+                        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, subkey) as dev:
                             names.append(str(winreg.QueryValueEx(dev, "DriverDesc")[0]))
                     except OSError:
                         continue

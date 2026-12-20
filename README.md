@@ -1,12 +1,12 @@
-# AI Local Image Studio · Free v3.0.1
+# AI Local Image Studio · Free v3.0.2
 
 <table>
 <tr>
 <td width="44%" valign="middle">
 <strong>Download Free</strong><br><br>
-<a href="https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.1/AI_Local_Image_Studio_Setup_v3.0.1_FREE.exe"><strong>Windows installer · Free v3.0.1 (EXE)</strong></a><br><br>
-<a href="https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.1/AI_Local_Image_Studio_3.0.1_FREE.zip"><strong>Free source code · v3.0.1 (ZIP)</strong></a><br><br>
-<a href="https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v3.0.1">Release tag v3.0.1</a> · <a href="https://github.com/etemcankvrc/AI-Local-Image-Studio/releases">All releases</a>
+<a href="https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.2/AI_Local_Image_Studio_Setup_v3.0.2_FREE.exe"><strong>Windows installer · Free v3.0.2 (EXE)</strong></a><br><br>
+<a href="https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.2/AI_Local_Image_Studio_3.0.2_FREE.zip"><strong>Free source code · v3.0.2 (ZIP)</strong></a><br><br>
+<a href="https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v3.0.2">Release tag v3.0.2</a> · <a href="https://github.com/etemcankvrc/AI-Local-Image-Studio/releases">All releases</a>
 </td>
 <td width="56%" align="center" valign="middle">
 <a href="https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143"><img src="media/pro-v3.gif" width="460" alt="PRO features · Illustrated tour"></a><br>
@@ -19,7 +19,9 @@
 
 Generate images locally, train LoRAs and refine faces and hands on your PC.
 
-## Free v3.0.1 · Startup fixes
+## Free v3.0.2 · Windows startup fix
+
+Studio now skips invalid registry entries while detecting graphics cards. This fixes a startup crash that could occur before the main window opened on Windows.
 
 Studio can now open the built-in engine even if the ComfyUI module fails to load. If the main window cannot start, the error dialog shows the log path. Check `logs\startup.log` in your data folder, then `%LOCALAPPDATA%\AI Local Image Studio\logs\startup.log` if the data folder was unavailable. Remove personal information before sharing error lines.
 
@@ -173,15 +175,15 @@ Use one PC's GPU and models from other devices on your network (like Ollama, but
 
 **Option 1 — Windows installer**
 
-**[Windows installer · Free v3.0.1 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.1/AI_Local_Image_Studio_Setup_v3.0.1_FREE.exe)**
+**[Windows installer · Free v3.0.2 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.2/AI_Local_Image_Studio_Setup_v3.0.2_FREE.exe)**
 
 Once installation is complete, open the app from the Start menu or desktop shortcut.
 
-The free v3.0.1 build includes image generation, LoRA training, the 📦 model manager, the 🙂 face & hand fix studio and the phone app (including LoRA training from your phone). The editor, AI upscale, image → video and Dataset Studio are in the **[PRO build](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
+The free v3.0.2 build includes image generation, LoRA training, the 📦 model manager, the 🙂 face & hand fix studio and the phone app (including LoRA training from your phone). The editor, AI upscale, image → video and Dataset Studio are in the **[PRO build](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
 
 **Option 2 — Run from source**
 
-**[Free source code · v3.0.1 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.1/AI_Local_Image_Studio_3.0.1_FREE.zip)**
+**[Free source code · v3.0.2 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.2/AI_Local_Image_Studio_3.0.2_FREE.zip)**
 
 Extract it anywhere, open the folder and run `python ai_local_image_studio.py` (Python 3.10+). On first start the app sets up its own environment in a data folder you choose.
 

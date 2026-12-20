@@ -7,6 +7,11 @@ editor/retouch tool, a batch upscaler, the judge for self-learning, and **Datase
 at **[patreon.com/GTEtemcan](https://www.patreon.com/GTEtemcan)**.
 
 
+## 3.0.2 · 20.12.2026
+
+- Fixed a Windows startup crash during GPU detection when the registry contains numeric or binary values alongside device paths.
+- Continue scanning for graphics cards after an unreadable entry. Added tests for Intel Arc, AMD Radeon and systems with no usable device paths.
+
 ## 3.0.1 · 20.12.2026
 
 - Keep the gallery and built-in controls usable if the optional ComfyUI monitor fails to initialize.

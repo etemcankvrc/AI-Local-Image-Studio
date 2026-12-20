@@ -1,11 +1,13 @@
-# AI Local Image Studio · Free v3.0.1
+# AI Local Image Studio · Free v3.0.2
 
-**[Windows kurulumu · Free v3.0.1 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.1/AI_Local_Image_Studio_Setup_v3.0.1_FREE.exe)**
-**[Free kaynak kodları · v3.0.1 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.1/AI_Local_Image_Studio_3.0.1_FREE.zip)**
+**[Windows kurulumu · Free v3.0.2 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.2/AI_Local_Image_Studio_Setup_v3.0.2_FREE.exe)**
+**[Free kaynak kodları · v3.0.2 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.2/AI_Local_Image_Studio_3.0.2_FREE.zip)**
 
-[Sürüm etiketi v3.0.1](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v3.0.1) · [Tüm sürümler](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases)
+[Sürüm etiketi v3.0.2](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/tag/v3.0.2) · [Tüm sürümler](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases)
 
-## Free v3.0.1 · Açılış düzeltmeleri
+## Free v3.0.2 · Windows açılış düzeltmesi
+
+Studio, ekran kartını algılarken geçersiz kayıt defteri girdilerini artık atlıyor. Böylece Windows’ta bu girdiler yüzünden ana pencere açılmadan yaşanan çökme giderildi.
 
 ComfyUI modülü yüklenemediğinde de Studio açılır ve dahili motoru kullanabilirsin. Ana pencere başlatılamazsa hata iletisinde günlük dosyasının konumunu görebilirsin. Önce veri klasöründeki `logs\startup.log` dosyasına bak. Veri klasörüne erişilemediyse `%LOCALAPPDATA%\AI Local Image Studio\logs\startup.log` dosyasını kontrol et. Hata satırlarını paylaşmadan önce kişisel bilgilerini kaldır.
 
@@ -52,17 +54,17 @@ Görsel üretimi, LoRA eğitimi ve yüz ile el düzeltme işlemleri kendi bilgis
 
 **1. Windows kurulumu**
 
-**[Windows kurulumu · Free v3.0.1 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.1/AI_Local_Image_Studio_Setup_v3.0.1_FREE.exe)**
+**[Windows kurulumu · Free v3.0.2 (EXE)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.2/AI_Local_Image_Studio_Setup_v3.0.2_FREE.exe)**
 
 Kurulumu tamamladıktan sonra programı Başlat menüsünden veya masaüstü kısayolundan açabilirsin.
 
 **2. Kaynak kodu çalıştırma**
 
-**[Free kaynak kodları · v3.0.1 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.1/AI_Local_Image_Studio_3.0.1_FREE.zip)**
+**[Free kaynak kodları · v3.0.2 (ZIP)](https://github.com/etemcankvrc/AI-Local-Image-Studio/releases/download/v3.0.2/AI_Local_Image_Studio_3.0.2_FREE.zip)**
 
 Zip'i bir yere çıkar, klasörün içinde `python ai_local_image_studio.py` çalıştır (Python 3.10+).
 
-Free v3.0.1 içinde: görsel üretimi, LoRA eğitimi, 📦 model yöneticisi, 🙂 yüz ve el düzeltme stüdyosu ve telefon uygulaması (telefondan LoRA eğitimi dahil). Düzenleyici, AI büyütme, görselden video ve Dataset Studio **[PRO sürümde](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
+Free v3.0.2 içinde: görsel üretimi, LoRA eğitimi, 📦 model yöneticisi, 🙂 yüz ve el düzeltme stüdyosu ve telefon uygulaması (telefondan LoRA eğitimi dahil). Düzenleyici, AI büyütme, görselden video ve Dataset Studio **[PRO sürümde](https://www.patreon.com/GTEtemcan/posts/ai-local-image-176779143)**.
 
 İlk açılışta program dosyaların nereye kaydedileceğini sorar ve kendi ortamını orada kurar.
 
