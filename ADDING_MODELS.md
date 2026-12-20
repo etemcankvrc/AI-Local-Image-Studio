@@ -1,6 +1,6 @@
 # Adding your own models — image models, LoRAs and video
 
-🇹🇷 Türkçe: **[MODEL_EKLEME.md](MODEL_EKLEME.md)**
+[English](ADDING_MODELS.md) · [Turkish](MODEL_EKLEME.md)
 
 The models in the app's **📦 Model manager** download with one click. Everything else — bigger FLUX.2 models,
 Qwen-Image, FLUX.3, Civitai checkpoints — you download yourself and drop into a folder. The app **never downloads
