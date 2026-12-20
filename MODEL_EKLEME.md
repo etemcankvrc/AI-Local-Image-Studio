@@ -1,6 +1,6 @@
 # Kendi modellerini ekleme — görsel modelleri, LoRA'lar ve video
 
-🇬🇧 English: **[ADDING_MODELS.md](ADDING_MODELS.md)**
+[English](ADDING_MODELS.md) · [Turkish](MODEL_EKLEME.md)
 
 Programın **📦 Model yöneticisi**ndeki modeller tek tıkla iner. Geri kalanını — daha büyük FLUX.2 modelleri,
 Qwen-Image, FLUX.3, Civitai modelleri — kendin indirip bir klasöre koyarsın. Program bunları **asla kendisi
