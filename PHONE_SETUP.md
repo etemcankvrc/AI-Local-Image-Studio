@@ -3,8 +3,8 @@
 [English](PHONE_SETUP.md) · [Turkish](TELEFON_BENIOKU.md)
 
 Generate images from your phone and review the results while your PC runs the models. Available tools depend on the desktop edition and installed components.
-comes to your phone, where **Save / Share** drops it into your gallery. A picture you pick from the gallery goes
-straight to the editor or to image→video.
+
+Use **Save / Share** to save a result to your phone or send it to another app. In PRO, you can also open a gallery image in the editor or use it as the starting frame for a video.
 
 | Feature | Free | PRO |
 |---|---|---|
