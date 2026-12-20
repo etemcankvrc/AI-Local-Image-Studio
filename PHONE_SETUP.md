@@ -1,9 +1,8 @@
 # 📱 AI Local Image Studio — Phone App
 
-> 🇹🇷 Türkçe: **[TELEFON_BENIOKU.md](TELEFON_BENIOKU.md)**
+[English](PHONE_SETUP.md) · [Turkish](TELEFON_BENIOKU.md)
 
-Use the program on your PC from your phone, **anywhere** (home Wi-Fi is not required — mobile data works too).
-The menus mirror the PC: **Generate · Edit · Video · Upscale · Results**. The work runs on the PC and the result
+Generate images from your phone and review the results while your PC runs the models. Available tools depend on the desktop edition and installed components.
 comes to your phone, where **Save / Share** drops it into your gallery. A picture you pick from the gallery goes
 straight to the editor or to image→video.
 
